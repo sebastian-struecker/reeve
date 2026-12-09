@@ -42,6 +42,7 @@ func TestParseRejects(t *testing.T) {
 		{"no name", "t", strings.Replace(good, "name: Tool\n", "", 1), "name is missing"},
 		{"order zero", "t", strings.Replace(good, "order: 5", "order: 0", 1), "order must be"},
 		{"no launch", "t", strings.Replace(good, "launch: tool\n", "", 1), "launch is missing"},
+		{"enter_worktree without the path", "t", good + "enter_worktree: move in\n", "must name {path}"},
 		{"unknown event", "t", strings.Replace(good, "[PreToolUse]", "[Boot]", 1), `"Boot" is not one of`},
 		{"blocks without PreToolUse", "t", strings.Replace(good, "[PreToolUse]", "[SessionStart]", 1), "blocks_before needs PreToolUse"},
 		{"agent process with a folder", "t", good + "agent_process: [bin/tool]\n", "must be a program's name"},

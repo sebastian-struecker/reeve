@@ -3,6 +3,7 @@
 This repo is set up with reeve, the quality gate for coding agents. reeve checks and blocks in code; these rules say how to work with it.
 
 How to work:
+- Work in a session's worktree, never in the main checkout. If this session already runs in one (`reeve status` lists the worktrees), work there. Otherwise start one with `reeve start <slug> --type feature|fix|chore`, which makes a branch and its worktree from main, and move into it as it says.
 - Run the repo's own commands through reeve: `reeve test`, `reeve lint` and `reeve audit`. They run what the repo set up; extra arguments are passed on.
 - A command the repo marks as bare (such as a bare build) is blocked; the block says what to use instead.
 - `reeve status` shows the sessions.

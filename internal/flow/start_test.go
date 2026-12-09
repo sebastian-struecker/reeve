@@ -141,6 +141,69 @@ func TestLaunchLines(t *testing.T) {
 	}
 }
 
+func TestMoveInLines(t *testing.T) {
+	t.Parallel()
+	claude, _ := provider.Get("claude")
+	fake, _ := provider.Get(providertest.ID)
+	bare := &provider.Provider{Name: "Bare"}
+	tests := []struct {
+		name string
+		ps   []*provider.Provider
+		want []string
+	}{
+		{"no provider: work there", nil, []string{"Run every command in /w (cd there first), and work only there."}},
+		{"claude: its EnterWorktree tool", []*provider.Provider{claude},
+			[]string{"Switch this session into the worktree with the EnterWorktree tool (`path: /w`); if it refuses, run every command in /w (cd there first). Work only there."}},
+		{"a tool that can't move: work there", []*provider.Provider{bare}, []string{"Run every command in /w (cd there first), and work only there."}},
+		{"several: a line each, named", []*provider.Provider{fake, bare},
+			[]string{"Run faketool's chdir /w, and work only there.    (Fake Tool)", "Run every command in /w (cd there first), and work only there.    (Bare)"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := moveInLines("/w", tt.ps); !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOwnTools(t *testing.T) {
+	t.Parallel()
+	a, b := &provider.Provider{ID: "a"}, &provider.Provider{ID: "b"}
+	tests := []struct {
+		name string
+		ids  []string
+		want []*provider.Provider
+	}{
+		{"the agent's tool is listed: only it", []string{"b"}, []*provider.Provider{b}},
+		{"nothing named the tool: all", nil, []*provider.Provider{a, b}},
+		{"the named tool isn't listed: all", []string{"c"}, []*provider.Provider{a, b}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := ownTools([]*provider.Provider{a, b}, tt.ids); !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStartReportForAnAgent(t *testing.T) {
+	t.Parallel()
+	claude, _ := provider.Get("claude")
+	r := startReportFacts{branch: "fix/x", typ: "fix", wt: "/w", providers: []*provider.Provider{claude}}
+	if got := startReport(r); !strings.Contains(got, "  cd /w && claude\n") {
+		t.Errorf("a human is told to launch the agent:\n%s", got)
+	}
+	r.agent = true
+	got := startReport(r)
+	if strings.Contains(got, "cd /w && claude") || !strings.Contains(got, "  Switch this session into the worktree with the EnterWorktree tool (`path: /w`)") {
+		t.Errorf("an agent is told to move in, not to launch another:\n%s", got)
+	}
+}
+
 func startIn(t *testing.T, repo, slug, typ string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer

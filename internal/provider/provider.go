@@ -29,20 +29,21 @@ type Reviewer struct {
 
 // providers/README.md describes each key.
 type Provider struct {
-	ID           string     `yaml:"-"`
-	Name         string     `yaml:"name"`
-	Order        int        `yaml:"order"`
-	Launch       string     `yaml:"launch"`
-	AgentEnv     []string   `yaml:"agent_env"`
-	AgentProcess []string   `yaml:"agent_process"`
-	Events       []string   `yaml:"events"`
-	BlocksBefore bool       `yaml:"blocks_before"`
-	LongCommand  string     `yaml:"long_command"`
-	LocalFiles   []string   `yaml:"local_files"`
-	InstallHint  []string   `yaml:"install_hint"`
-	Reviewers    []Reviewer `yaml:"reviewers"`
-	Breaker      *Reviewer  `yaml:"breaker"`
-	BareHook     bool       `yaml:"bare_hook"`
+	ID            string     `yaml:"-"`
+	Name          string     `yaml:"name"`
+	Order         int        `yaml:"order"`
+	Launch        string     `yaml:"launch"`
+	AgentEnv      []string   `yaml:"agent_env"`
+	AgentProcess  []string   `yaml:"agent_process"`
+	Events        []string   `yaml:"events"`
+	BlocksBefore  bool       `yaml:"blocks_before"`
+	LongCommand   string     `yaml:"long_command"`
+	EnterWorktree string     `yaml:"enter_worktree"`
+	LocalFiles    []string   `yaml:"local_files"`
+	InstallHint   []string   `yaml:"install_hint"`
+	Reviewers     []Reviewer `yaml:"reviewers"`
+	Breaker       *Reviewer  `yaml:"breaker"`
+	BareHook      bool       `yaml:"bare_hook"`
 
 	Driver Driver `yaml:"-"`
 }
@@ -211,6 +212,9 @@ func (p *Provider) basicProblems() []string {
 	}
 	if p.Launch == "" {
 		errs = append(errs, "launch is missing")
+	}
+	if p.EnterWorktree != "" && !strings.Contains(p.EnterWorktree, "{path}") {
+		errs = append(errs, "enter_worktree must name {path}")
 	}
 	return errs
 }

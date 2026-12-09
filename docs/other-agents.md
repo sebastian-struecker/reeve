@@ -10,9 +10,10 @@ reeve too, with less help while the agent works.
 - **Reviewers:** a repo that sets no `reviewers:` gets every listed
   provider's default reviewers; at level `strict` the breaker is the
   first provider's.
-- **Sessions:** `reeve start` prints each provider's launch command and
-  copies its local files into the new worktree; `reeve clean` and reeve's
-  `.gitignore` block know those files.
+- **Sessions:** `reeve start` prints each provider's launch command (to
+  an agent, its own tool's `enter_worktree`) and copies its local files
+  into the new worktree; `reeve clean` and reeve's `.gitignore` block
+  know those files.
 - **Drift:** `reeve check` and done's report warn when a listed
   provider's plugin isn't enabled in this clone.
 

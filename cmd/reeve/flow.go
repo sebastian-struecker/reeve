@@ -10,6 +10,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/flow"
+	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/runx"
 	reevesync "github.com/sebastian-struecker/reeve/internal/sync"
 )
@@ -52,7 +53,8 @@ func runStart(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	if len(pos) != 1 || *typ == "" {
 		return usageErr(stderr, "start", use)
 	}
-	err = flow.Start(flow.StartOptions{Dir: dir, Slug: pos[0], Type: *typ, Stdout: stdout})
+	err = flow.Start(flow.StartOptions{Dir: dir, Slug: pos[0], Type: *typ, Agent: h.inAgent(),
+		AgentTools: agentTools(os.Getenv, provider.All()), Stdout: stdout})
 	if errors.Is(err, flow.ErrUsage) {
 		return usageErr(stderr, "start", strings.TrimPrefix(err.Error(), "usage: ")+"\n"+use)
 	}

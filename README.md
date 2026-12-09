@@ -66,11 +66,13 @@ reeve start greet-name --type feature  # a branch and worktree for the task
 ```
 
 `reeve start` prints the command that opens Claude Code in the new
-worktree. When the work is ready, the agent runs `reeve done`. It runs the
-checks the repo sets in `commands:`, plain shell lines; reeve recognises
-common stacks (Go, Node, Python, Gradle…), and on a terminal `reeve init`
-offers each one's suggested commands and writes the ones you take, with
-the stacks' test file globs ([docs/stacks.md](docs/stacks.md)):
+worktree; an agent that runs it is told to move its session there instead
+(Claude Code's EnterWorktree tool). When the work is ready, the agent
+runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
+shell lines; reeve recognises common stacks (Go, Node, Python, Gradle…),
+and on a terminal `reeve init` offers each one's suggested commands and
+writes the ones you take, with the stacks' test file globs
+([docs/stacks.md](docs/stacks.md)):
 
 ```yaml
 commands:

@@ -19,7 +19,8 @@ published and you're credited unless you'd rather not be.
 
 - A way for an agent inside a reeve session to get past a guard: push
   without `reeve done`, skip git hooks, run a human-only flag or command,
-  delete a test file `main` has, move `main`.
+  delete a test file `main` has, move `main` to anything but the remote's
+  `main`.
 - A secret that the secrets scan should catch and doesn't, or one that reeve
   writes into a log, report or reviewer brief.
 - A problem in the install script, the release archives or their
@@ -34,7 +35,14 @@ starts, or one the agent's own shell forks off twice so it leaves that
 tree), nor a tool reeve doesn't read, such as an MCP server's. Its git hooks
 live in this clone, so a copy of the repo (`git clone`, `cp -r .git`) has
 none, and the one that keeps an agent from moving `main` needs git 2.28 or
-later. A sandbox keeps most of those in; "Running reeve in a sandbox" below
+later. That hook lets an agent fast-forward `main` to the remote's `main`,
+asked live (`reeve clean` and `reeve start` do), so reeve trusts whatever
+the remote's `main` holds: if an agent can merge there, by its token or
+the hosting service's API, it can change the rules reeve reads. Protect `main` on
+the remote if that matters to you. The hook asks the remote without the
+settings an agent's command carries in, and the guards keep an agent from
+changing which remote it asks, but a remote that is a folder on this
+machine is only as safe as that folder. A sandbox keeps most of those in; "Running reeve in a sandbox" below
 says what it can't. Harm an agent can do in ways reeve never claims to guard
 against is not a vulnerability, though you're welcome to report it as an
 issue.

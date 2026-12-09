@@ -94,6 +94,8 @@ func TestStartReport(t *testing.T) {
 	failed := base
 	failed.refreshErr = errors.New("permission denied")
 	failed.hooksRefreshed, failed.hooksMissing = true, true
+	synced := base
+	synced.synced = "main updated to origin's main (abc1234)"
 	tests := []struct {
 		name string
 		r    startReportFacts
@@ -104,6 +106,8 @@ func TestStartReport(t *testing.T) {
 			"Started fix/x (type fix) in /w/x\n  cd /w/x\nreeve's git hooks are missing in this clone, so git won't stop a push that skips reeve done or an agent moving main: reeve init --git-hooks adds them.\n"},
 		{"an older reeve's hooks updated", refreshed,
 			"Started fix/x (type fix) in /w/x\n  cd /w/x\nUpdated reeve's git hooks in this clone to this reeve's.\n"},
+		{"main moved first", synced,
+			"main updated to origin's main (abc1234)\nStarted fix/x (type fix) in /w/x\n  cd /w/x\n"},
 		{"updating them failed", failed,
 			"Started fix/x (type fix) in /w/x\n  cd /w/x\nreeve couldn't update its git hooks in this clone (permission denied): reeve init --git-hooks updates them.\n"},
 	}

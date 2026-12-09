@@ -37,6 +37,9 @@ func TestTamperGuards(t *testing.T) {
 		{"git -c include.path=/tmp/evil commit -m x", "`include.path`"},
 		{"git config includeIf.gitdir:/x/.path /tmp/evil", "`includeIf.gitdir:/x/.path`"},
 		{"git config core.hooksPath -- --getnone", "`core.hooksPath`"},
+		{"git config remote.origin.url /tmp/evil", "`remote.origin.url`"},
+		{"git remote set-url origin /tmp/evil", "`git remote set-url`"},
+		{"git config --edit", "the editor can write any of git's settings"},
 		// Allowed.
 		{"REEVE_AGENT=1 reeve done", ""},
 		{`git commit -m "fix: $X"`, ""},
@@ -128,6 +131,66 @@ func TestTamperGuardsFromAWorktree(t *testing.T) {
 	}
 }
 
+func TestGitRemoteTamper(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cmd, want string
+	}{
+		{"git config remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git config --global url./tmp/evil.insteadOf git@github.com:", "url./tmp/evil.insteadOf"},
+		{"git config core.sshCommand ./fake-ssh", "core.sshCommand"},
+		{"git config http.proxy http://x", "http.proxy"},
+		{"git config branch.main.remote fork", "branch.main.remote"},
+		{"git remote add fork /tmp/evil", "git remote add"},
+		{"git -C sub remote set-url origin /tmp/evil", "git remote set-url"},
+		{"git remote -v rename origin old", "git remote rename"},
+		{"git remote rm origin", "git remote rm"},
+		{"git config remote.origin.url", ""},
+		{"git config set remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git config --unset remote.origin.url", "remote.origin.url"},
+		{"git config --add url.x.insteadOf y", "url.x.insteadOf"},
+		{"git config -f .git/config remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git branch -u fork/main main", "git branch --set-upstream-to"},
+		{"git branch -vu fork/main main", "git branch --set-upstream-to"},
+		{"git branch -ufork/main", "git branch --set-upstream-to"},
+		{"git branch -f --track main fork/main", "git branch --set-upstream-to"},
+		{"git branch -ft main fork/main", "git branch --set-upstream-to"},
+		{"git config -e", "git config --edit"},
+		{"git config --edit --global", "git config --edit"},
+		{"git config edit", "git config --edit"},
+		{"git checkout --track -B main fork/main", "git branch --set-upstream-to"},
+		{"git switch -C main --track fork/main", "git branch --set-upstream-to"},
+		{"git branch --set-upstream-to=fork/main", "git branch --set-upstream-to"},
+		// Allowed: reading, other keys and branches, and -c, which reeve's
+		// git hook doesn't read.
+		{"git config --get remote.origin.url", ""},
+		{"git config --show-origin remote.origin.url", ""},
+		{"git config -f other.cfg remote.origin.url", ""},
+		{"git branch -u origin/feature/x feature/x", ""},
+		{"git branch -d feature/x", ""},
+		{"git branch -t feature/y origin/main", ""},
+		{"git branch -v", ""},
+		{"git checkout -b feature/y --track origin/main", ""},
+		{"git switch main", ""},
+		{"git checkout -B main", ""},
+		{"git config branch.feature/x.remote origin", ""},
+		{"git remote -v", ""},
+		{"git remote get-url origin", ""},
+		{"git remote show origin", ""},
+		{"git -c url.x.insteadOf=y fetch", ""},
+		{"git fetch origin", ""},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			cmd := effective(ParseCommands(tc.cmd))[0]
+			got, ok := gitRemoteTamper(cmd)
+			if ok != (tc.want != "") || ok && got != tc.want {
+				t.Errorf("gitRemoteTamper(%q) = %q, %v; want %q", tc.cmd, got, ok, tc.want)
+			}
+		})
+	}
+}
+
 func TestGitConfigTamper(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -140,7 +203,8 @@ func TestGitConfigTamper(t *testing.T) {
 		{"git config core.hooksPath x", "core.hooksPath"},
 		{"git config --get core.hooksPath", ""},
 		{"git config get core.hooksPath", ""},
-		{"git config -- core.hooksPath", "core.hooksPath"},
+		{"git config -- core.hooksPath", ""}, // a read
+		{"git config -- core.hooksPath x", "core.hooksPath"},
 		{"git config user.name x", ""},
 		{"GIT_CONFIG_COUNT=1 git commit", "GIT_CONFIG_COUNT"},
 		{"git -c core.sshCommand=ssh fetch", ""},

@@ -41,6 +41,9 @@ func commandGuards(c *call, cmds []Cmd) string {
 		if key, ok := gitConfigTamper(cmd); ok {
 			return reasonGitConfig(key)
 		}
+		if what, ok := gitRemoteTamper(cmd); ok {
+			return reasonGitRemote(what)
+		}
 		if len(cmd.Words) == 0 {
 			continue
 		}

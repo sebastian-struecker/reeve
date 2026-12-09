@@ -21,14 +21,18 @@ type CleanOptions struct {
 	Stdout io.Writer
 }
 
-// Clean removes the worktree and local branch of every reeve branch merged
-// into main. Dirty worktrees, unmerged branches and .git/reeve/ stay.
+// Clean brings main up to the remote's main, then removes the worktree and
+// local branch of every reeve branch merged into main. Dirty worktrees, the
+// one it runs in, unmerged branches and .git/reeve/ stay.
 func Clean(o CleanOptions) error {
 	repo, err := gitx.MainWorktree(o.Dir)
 	if err != nil {
 		return err
 	}
-	n, _, err := cleanRepo(repo, o.Stdout)
+	if line := syncMain(repo); line != "" {
+		fmt.Fprintln(o.Stdout, line)
+	}
+	n, _, err := cleanRepo(repo, o.Dir, o.Stdout)
 	if n == 0 && err == nil {
 		fmt.Fprintln(o.Stdout, "nothing to clean: no merged reeve branches")
 	}
@@ -36,8 +40,9 @@ func Clean(o CleanOptions) error {
 }
 
 // cleanRepo returns how many merged sessions it reported (removed or kept)
-// and removed. A failing session doesn't stop the rest.
-func cleanRepo(repo string, w io.Writer) (reported, removed int, err error) {
+// and removed. A failing session doesn't stop the rest. The worktree holding
+// here stays: removing it pulls the folder from under the shell in it.
+func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error) {
 	sessions, err := state.ListSessions(repo)
 	if err != nil {
 		return 0, 0, err
@@ -48,7 +53,7 @@ func cleanRepo(repo string, w io.Writer) (reported, removed int, err error) {
 			continue
 		}
 		reported++
-		if reason, err := cleanSession(repo, s); err != nil {
+		if reason, err := cleanSession(repo, here, s); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s.Branch, err))
 			continue
 		} else if reason != "" {
@@ -100,8 +105,11 @@ func sameContent(a, b string) bool {
 	return errA == nil && errB == nil && bytes.Equal(da, db)
 }
 
-func cleanSession(repo string, s state.Session) (string, error) {
+func cleanSession(repo, here string, s state.Session) (string, error) {
 	if s.Worktree != "" {
+		if within(here, s.Worktree) {
+			return fmt.Sprintf("you are in its worktree %s; move to %s and run reeve clean again", s.Worktree, repo), nil
+		}
 		if reason, err := cleanWorktree(repo, s.Worktree); err != nil || reason != "" {
 			return reason, err
 		}
@@ -132,4 +140,18 @@ func cleanWorktree(repo, wt string) (string, error) {
 		os.Remove(parent) // reeve's ../<repo>-worktrees, only if now empty
 	}
 	return "", nil
+}
+
+// within: path is dir or inside it, links resolved.
+func within(path, dir string) bool {
+	if path == "" {
+		return false
+	}
+	p, err1 := filepath.EvalSymlinks(path)
+	d, err2 := filepath.EvalSymlinks(dir)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(d, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

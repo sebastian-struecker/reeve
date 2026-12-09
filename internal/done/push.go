@@ -11,15 +11,7 @@ import (
 )
 
 func (r *run) pushRemote() (remote string, ok bool, err error) {
-	remotes, err := gitx.Remotes(r.root)
-	if err != nil || len(remotes) == 0 {
-		return "", false, err
-	}
-	b, set, err := gitx.ConfigGet(r.root, "branch."+r.branch+".remote")
-	if err != nil {
-		return "", false, err
-	}
-	return pickRemote(remotes, b, set, r.branch)
+	return gitx.BranchRemote(r.root, r.branch)
 }
 
 // remoteReachable asks the push remote for the branch before the checks run,
@@ -119,28 +111,6 @@ func gitReason(out string) string {
 }
 
 var exitStatus = regexp.MustCompile(` \(exit status \d+\)$`)
-
-// pickRemote picks branch.<b>.remote, else origin, else the only remote; ok is
-// false with no remote. Several remotes and none picked is an error asking you
-// to set branch.<b>.remote: reeve adds no config key of its own.
-func pickRemote(remotes []string, branchRemote string, set bool, branch string) (remote string, ok bool, err error) {
-	if len(remotes) == 0 {
-		return "", false, nil
-	}
-	has := map[string]bool{}
-	for _, x := range remotes {
-		has[x] = true
-	}
-	switch {
-	case set && has[branchRemote]:
-		return branchRemote, true, nil
-	case has["origin"]:
-		return "origin", true, nil
-	case len(remotes) == 1:
-		return remotes[0], true, nil
-	}
-	return "", false, fmt.Errorf("the repo has several remotes (%s) and none is origin; choose one: git config branch.%s.remote <remote>", strings.Join(remotes, ", "), branch)
-}
 
 // push pushes only the session's branch, refs/heads/<b>:refs/heads/<b>. A copy
 // that diverged (reeve done rebased) is re-pushed with --force-with-lease on its

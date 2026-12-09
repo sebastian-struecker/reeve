@@ -49,6 +49,8 @@ func Start(o StartOptions) error {
 	if !gitx.ValidBranchName(o.Dir, BranchName(o.Type, o.Slug)) {
 		return fmt.Errorf("%w: slug %q doesn't make a valid branch name", ErrUsage, o.Slug)
 	}
+	// Hooks first: an older reeve's would refuse an agent's sync of main.
+	synced, refreshed, refreshErr := prepareMain(o.Dir)
 	f, err := gatherStart(o.Dir, o.Slug)
 	if err != nil {
 		return err
@@ -60,15 +62,25 @@ func Start(o StartOptions) error {
 	if err := createSession(f.repo, f.wt, branch, o.Type); err != nil {
 		return err
 	}
-	// Before the report reads them, so it names only what is still missing.
-	refreshed, refreshErr := reevesync.RefreshGitHooks(f.repo)
 	r := gatherStartReport(f, branch, o.Type)
+	r.synced = synced
 	if r.agent = o.Agent; r.agent {
 		r.providers = ownTools(r.providers, o.AgentTools)
 	}
 	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
 	return nil
+}
+
+// prepareMain refreshes an older reeve's git hooks, then brings main up to
+// the remote's main, so the session starts from what was merged there.
+func prepareMain(dir string) (synced string, refreshed []string, refreshErr error) {
+	repo, err := gitx.MainWorktree(dir)
+	if err != nil {
+		return "", nil, nil
+	}
+	refreshed, refreshErr = reevesync.RefreshGitHooks(repo)
+	return syncMain(repo), refreshed, refreshErr
 }
 
 // argsRefusal checks the type and that the slug makes one folder.
@@ -192,8 +204,9 @@ type startReportFacts struct {
 	providers       []*provider.Provider
 	agent           bool
 	hooksMissing    bool
-	hooksRefreshed  bool  // an older reeve's hooks were rewritten
-	refreshErr      error // rewriting them failed
+	hooksRefreshed  bool   // an older reeve's hooks were rewritten
+	refreshErr      error  // rewriting them failed
+	synced          string // what happened to main, or ""
 }
 
 func gatherStartReport(f startFacts, branch, typ string) startReportFacts {
@@ -205,6 +218,9 @@ func gatherStartReport(f startFacts, branch, typ string) startReportFacts {
 
 func startReport(r startReportFacts) string {
 	var b strings.Builder
+	if r.synced != "" {
+		b.WriteString(r.synced + "\n")
+	}
 	fmt.Fprintf(&b, "Started %s (type %s) in %s\n", r.branch, r.typ, r.wt)
 	lines := launchLines(r.wt, r.providers)
 	if r.agent {

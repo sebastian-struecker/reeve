@@ -26,7 +26,7 @@ const hookMarker = "# reeve git hook"
 // hookVersion goes up with every change to the hooks' text (a test holds it
 // to that), so reeve start rewrites only an older reeve's hooks: never a newer
 // reeve's, nor one edited by hand since this reeve wrote it.
-const hookVersion = 2
+const hookVersion = 3
 
 var versionLine = regexp.MustCompile(`(?m)^` + hookMarker + ` version: ([0-9]+)$`)
 
@@ -107,7 +107,8 @@ exec reeve check --quiet
 ` + hookMarker + ` (reeve init; reeve remove takes it out).
 ` + hookMarker + ` version: ` + strconv.Itoa(hookVersion) + `
 # reeve reads its rules from main, so an agent may not move main (commit, reset,
-# merge, update-ref, delete); its work goes on a session branch.
+# merge, update-ref, delete); its work goes on a session branch. It may
+# fast-forward main to the remote's main, as reeve clean and reeve start do.
 input=$(cat)
 prev="$(dirname "$0")/reference-transaction` + prevSuffix + `"
 if [ -x "$prev" ]; then
@@ -127,7 +128,47 @@ if git symbolic-ref -q refs/heads/main >/dev/null; then
 	echo 'reeve: main is a symbolic ref, so an agent may not update refs until a human makes it a branch again.' >&2
 	exit 1
 fi
-packed="$(git rev-parse --git-common-dir)/packed-refs"
+common=$(CDPATH= cd -P -- "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
+packed="$common/packed-refs"
+# The main worktree, as git lists it first and reeve reads a relative remote
+# URL from (reeve clean fetches there).
+top=$(env -i PATH="$PATH" GIT_DIR="$common" git worktree list --porcelain </dev/null | sed -n '1s/^worktree //p')
+# clean_git runs git on this clone from there, with none of the settings or
+# programs the agent's command carries in (-c, GIT_SSH_COMMAND, another
+# HOME, ...).
+clean_git() {
+	[ -n "$top" ] || return 1
+	u=$(id -un) || return 1
+	case "$u" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	eval "home=~$u"
+	n=$#
+	for v in SSH_AUTH_SOCK TMPDIR http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY; do
+		x=$(printenv "$v") && set -- "$@" "$v=$x"
+	done
+	set -- "$@" PATH="$PATH" HOME="$home" GIT_DIR="$common" git
+	# Move git's own arguments, the first n, behind the environment.
+	while [ "$n" -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
+	(CDPATH= cd -P -- "$top" && env -i "$@" </dev/null)
+}
+# The remote is picked as reeve done picks main's: branch.main.remote, origin,
+# or the only one, and asked live.
+remote_main() {
+	remotes=$(clean_git remote) || return 1
+	r=$(clean_git config --local branch.main.remote)
+	if [ -n "$r" ] && printf '%s\n' "$remotes" | grep -qxF -- "$r"; then :
+	elif printf '%s\n' "$remotes" | grep -qx origin; then r=origin
+	elif [ "$(printf '%s\n' "$remotes" | grep -c .)" = 1 ]; then r=$remotes
+	else return 1
+	fi
+	clean_git ls-remote -- "$r" refs/heads/main | cut -f1
+}
+# fast_forward <new>: new is the remote's main, and main only moves on from
+# where it is (git hands update-ref's move without an old value as zeros).
+fast_forward() {
+	[ -n "$cur" ] || return 1
+	git merge-base --is-ancestor "$cur" "$1" 2>/dev/null || return 1
+	[ "$1" = "$(remote_main)" ]
+}
 printf '%s\n' "$input" | {
 	while read -r old new ref; do
 		[ "$ref" = refs/heads/main ] || continue
@@ -136,11 +177,12 @@ printf '%s\n' "$input" | {
 		case "$new" in *[!0]*) ;; *)
 			[ "$old" = "$cur" ] && grep -qx "$cur refs/heads/main" "$packed" 2>/dev/null && continue ;;
 		esac
+		fast_forward "$new" && continue
 		exit 1
 	done
 	exit 0
 } && exit 0
-echo 'reeve: an agent may not move main: reeve reads its rules from there. Work on a session branch (reeve start) and finish with reeve done; a human updates main.' >&2
+echo 'reeve: an agent may not move main, except to fast-forward it to the remote'"'"'s main, as reeve clean does: reeve reads its rules from there. Work on a session branch (reeve start) and finish with reeve done.' >&2
 exit 1
 `,
 	}

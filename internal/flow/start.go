@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -20,10 +21,16 @@ import (
 var ErrUsage = errors.New("usage")
 
 type StartOptions struct {
-	Dir    string
-	Slug   string
-	Type   string
-	Stdout io.Writer
+	Dir  string
+	Slug string
+	Type string
+	// Agent: an agent runs reeve start, so it is told to move into the
+	// worktree rather than how a human launches a new agent there.
+	Agent bool
+	// AgentTools are the providers the environment names as the agent's
+	// tool; only their way of moving in is printed, when the repo lists one.
+	AgentTools []string
+	Stdout     io.Writer
 }
 
 func BranchName(typ, slug string) string { return typ + "/" + slug }
@@ -56,6 +63,9 @@ func Start(o StartOptions) error {
 	// Before the report reads them, so it names only what is still missing.
 	refreshed, refreshErr := reevesync.RefreshGitHooks(f.repo)
 	r := gatherStartReport(f, branch, o.Type)
+	if r.agent = o.Agent; r.agent {
+		r.providers = ownTools(r.providers, o.AgentTools)
+	}
 	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
 	return nil
@@ -180,6 +190,7 @@ func clearEarlierSession(repo, branch string) error {
 type startReportFacts struct {
 	branch, typ, wt string
 	providers       []*provider.Provider
+	agent           bool
 	hooksMissing    bool
 	hooksRefreshed  bool  // an older reeve's hooks were rewritten
 	refreshErr      error // rewriting them failed
@@ -195,7 +206,11 @@ func gatherStartReport(f startFacts, branch, typ string) startReportFacts {
 func startReport(r startReportFacts) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Started %s (type %s) in %s\n", r.branch, r.typ, r.wt)
-	for _, line := range launchLines(r.wt, r.providers) {
+	lines := launchLines(r.wt, r.providers)
+	if r.agent {
+		lines = moveInLines(r.wt, r.providers)
+	}
+	for _, line := range lines {
 		b.WriteString("  " + line + "\n")
 	}
 	if r.hooksRefreshed && r.refreshErr == nil {
@@ -223,6 +238,47 @@ func launchLines(wt string, ps []*provider.Provider) []string {
 	var out []string
 	for _, p := range ps {
 		out = append(out, fmt.Sprintf("cd %s && %s    (%s)", wt, p.Launch, p.Name))
+	}
+	return out
+}
+
+// ownTools keeps the providers named as the agent's tool, or all of them
+// when none of those is listed (or nothing named the tool).
+func ownTools(ps []*provider.Provider, ids []string) []*provider.Provider {
+	var own []*provider.Provider
+	for _, p := range ps {
+		if slices.Contains(ids, p.ID) {
+			own = append(own, p)
+		}
+	}
+	if len(own) == 0 {
+		return ps
+	}
+	return own
+}
+
+// neutralMoveIn is for a tool that can't move its session into a worktree.
+const neutralMoveIn = "Run every command in {path} (cd there first), and work only there."
+
+// moveInLines tell the agent that ran reeve start to work in the worktree:
+// one line per provider, named when there are several.
+func moveInLines(wt string, ps []*provider.Provider) []string {
+	say := func(p *provider.Provider) string {
+		s := neutralMoveIn
+		if p != nil && p.EnterWorktree != "" {
+			s = p.EnterWorktree
+		}
+		return strings.ReplaceAll(s, "{path}", wt)
+	}
+	switch len(ps) {
+	case 0:
+		return []string{say(nil)}
+	case 1:
+		return []string{say(ps[0])}
+	}
+	var out []string
+	for _, p := range ps {
+		out = append(out, fmt.Sprintf("%s    (%s)", say(p), p.Name))
 	}
 	return out
 }

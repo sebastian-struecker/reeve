@@ -11,6 +11,10 @@ versions, and each such change is listed here.
   audit`: a repo's first branch no longer skips the lint and test steps it
   sets up. A slot where the branch drops or changes one of main's lines
   still waits for the merge and asks you.
+- An agent that runs `reeve start` is told to move its session into the
+  new worktree and work only there (in Claude Code, with its EnterWorktree
+  tool), instead of how to launch another agent there. reeve's rules tell
+  the agent to start new work this way, never in the main checkout.
 
 ## 0.13.0
 

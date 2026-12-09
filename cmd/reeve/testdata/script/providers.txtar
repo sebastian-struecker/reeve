@@ -58,6 +58,12 @@ exec git commit -q -m 'Set up reeve'
 reeve start thing --type chore
 stdout 'cd .*both-worktrees/thing && claude    \(Claude Code\)$'
 stdout 'cd .*both-worktrees/thing && faketool    \(Fake Tool\)$'
+# An agent is told only its own tool's way into the worktree.
+env FAKETOOL_AGENT=1
+reeve start other --type chore
+stdout 'Run faketool''s chdir .*both-worktrees/other, and work only there\.$'
+! stdout 'EnterWorktree'
+env FAKETOOL_AGENT=
 cd ../both-worktrees/thing
 exists .claude/settings.local.json
 exists .faketool/settings.json

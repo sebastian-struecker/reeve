@@ -20,8 +20,15 @@ exec git -C ../app-worktrees/coverage status --porcelain --untracked-files=all
 exec git status --porcelain --untracked-files=all
 ! stdout .
 
-# A merged session is listed as such until reeve clean removes it.
+# An agent that starts a session is told to move into its worktree, not to
+# launch another agent there.
+env CLAUDECODE=1
 reeve start tidy --type chore
+stdout 'EnterWorktree tool \(`path: .*app-worktrees/tidy`\)'
+! stdout '&& claude'
+env CLAUDECODE=
+
+# A merged session is listed as such until reeve clean removes it.
 exec git -C ../app-worktrees/tidy commit -q --allow-empty -m 'tidy up'
 exec git merge -q --ff-only chore/tidy
 reeve status

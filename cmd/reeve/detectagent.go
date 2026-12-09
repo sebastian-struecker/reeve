@@ -22,6 +22,21 @@ func detectAgent(getenv func(string) string, ps []*provider.Provider, above func
 	return above()
 }
 
+// agentTools are the providers whose agent_env is set: the tool running reeve,
+// when its environment says so.
+func agentTools(getenv func(string) string, ps []*provider.Provider) []string {
+	var ids []string
+	for _, p := range ps {
+		for _, v := range p.AgentEnv {
+			if getenv(v) != "" {
+				ids = append(ids, p.ID)
+				break
+			}
+		}
+	}
+	return ids
+}
+
 // agentAbove: a provider's agent_process is among reeve's parent processes.
 func agentAbove(ps []*provider.Provider) bool {
 	var names []string

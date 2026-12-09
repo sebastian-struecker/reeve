@@ -25,6 +25,7 @@ agent_env: [FAKETOOL_AGENT]
 events: [PreToolUse, PostToolUse]
 blocks_before: false
 long_command: "with faketool's run_long command"
+enter_worktree: "Run faketool's chdir {path}, and work only there."
 local_files: [.faketool/settings.json]
 install_hint: [faketool plugin add reeve]
 reviewers:

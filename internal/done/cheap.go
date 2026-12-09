@@ -27,19 +27,12 @@ func (r *run) runCheap(fs []func() Step) bool {
 	return !anyFailed(steps)
 }
 
-// recordChanges keeps the files the branch changes against main.
+// recordChanges keeps the files the branch changes against main, a rename
+// as a delete plus an add.
 func (r *run) recordChanges() error {
-	files, err := r.changedFiles()
-	if err != nil {
-		return err
-	}
-	r.files = files
-	return nil
-}
-
-// changedFiles lists a rename as a delete plus an add.
-func (r *run) changedFiles() ([]gitx.FileStatus, error) {
-	return gitx.DiffFiles(r.root, gitx.BranchRef(gitx.DefaultBranch), "HEAD")
+	var err error
+	r.files, err = gitx.DiffFiles(r.root, gitx.BranchRef(gitx.DefaultBranch), "HEAD")
+	return err
 }
 
 // branchConfigStep fails on a branch config that doesn't load: merged, it

@@ -10,16 +10,12 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 )
 
-func (r *run) pushRemote() (remote string, ok bool, err error) {
-	return gitx.BranchRemote(r.root, r.branch)
-}
-
 // remoteReachable asks the push remote for the branch before the checks run,
 // so the human hears in a second, not after the review, that the push will
 // fail. It only warns: offline, or in a sandbox without the remote's host,
 // the checks are still worth running. Several remotes and none picked fails.
 func (r *run) remoteReachable() bool {
-	remote, ok, err := r.pushRemote()
+	remote, ok, err := gitx.BranchRemote(r.root, r.branch)
 	if err != nil {
 		r.record(Step{Name: "remote", Status: Failed, Note: err.Error()})
 		fmt.Fprintf(r.o.Stderr, "reeve done: %v\n", err)
@@ -116,7 +112,7 @@ var exitStatus = regexp.MustCompile(` \(exit status \d+\)$`)
 // that diverged (reeve done rebased) is re-pushed with --force-with-lease on its
 // sha; nothing else is ever forced. Without a remote it succeeds after the local checks.
 func (r *run) push() int {
-	remote, ok, err := r.pushRemote()
+	remote, ok, err := gitx.BranchRemote(r.root, r.branch)
 	if err != nil {
 		r.record(Step{Name: "push", Status: Failed, Note: err.Error()})
 		fmt.Fprintf(r.o.Stderr, "reeve done: %v\n", err)

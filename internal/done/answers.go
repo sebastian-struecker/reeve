@@ -3,6 +3,7 @@ package done
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -89,17 +90,7 @@ func answerFinding(w *state.WorkDir, branch string, st *store, o AnswerOptions) 
 }
 
 func knownFinding(fs []review.Finding, id string) bool {
-	_, ok := findingByID(fs, id)
-	return ok
-}
-
-func findingByID(fs []review.Finding, id string) (review.Finding, bool) {
-	for _, f := range fs {
-		if f.ID == id {
-			return f, true
-		}
-	}
-	return review.Finding{}, false
+	return slices.ContainsFunc(fs, func(f review.Finding) bool { return f.ID == id })
 }
 
 // normalAnswer trims the answer and spells "fixed" in any case as Fixed.

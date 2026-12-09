@@ -45,7 +45,7 @@ func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, 
 	if err != nil {
 		return nil, "", err
 	}
-	b.Dependencies, b.Delta = dependencyEdits(present(since)), true
+	b.Dependencies, b.Delta = dependencyEdits(addedOrChanged(since)), true
 	return b, "", nil
 }
 

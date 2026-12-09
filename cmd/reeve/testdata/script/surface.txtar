@@ -1,0 +1,23 @@
+# The installed binary passes arguments on to the repo's own commands:
+# after --, --help too. reeve's own --help, usage errors and the help text are cmd tests.
+
+initrepo repo
+cd repo
+mkdir .reeve
+cp $WORK/config.yaml .reeve/config.yaml
+exec git add .reeve
+exec git commit -q -m 'reeve config'
+
+reeve test --help
+stdout '^Usage of reeve test:$'
+reeve test -- --help
+stdout '^test --help$'
+reeve lint -- --help
+stdout '^lint --help$'
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+commands:
+  test: echo test
+  lint: echo lint

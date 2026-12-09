@@ -1,0 +1,28 @@
+# Claude Code. providers/README.md describes each key.
+name: Claude Code
+order: 10
+launch: claude
+agent_env: [CLAUDECODE]
+agent_process: [claude]
+events: [PreToolUse, PostToolUse, SessionStart]
+blocks_before: true
+long_command: "with the Bash tool and a 10-minute timeout (`timeout: 600000`)"
+local_files: [.claude/settings.local.json]
+# A bare `reeve hook <event>`, with no --provider, is Claude Code's.
+bare_hook: true
+install_hint:
+  - claude plugin marketplace add sebastian-struecker/reeve
+  - claude plugin install reeve@reeve --scope local
+
+# The reviewer may read the repo but not change it: --tools leaves no Bash,
+# Edit or Write; --strict-mcp-config, because --tools doesn't cover MCP
+# tools; --setting-sources user, so a branch can't change its own reviewer
+# through the worktree's .claude settings or hooks.
+reviewers:
+  - id: opus
+    run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
+    lens: general
+breaker:
+  id: breaker
+  run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
+  lens: breaker

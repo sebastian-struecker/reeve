@@ -1,0 +1,19 @@
+# Complexity and loop checks; go vet and staticcheck run on their own in make check.
+version: "2"
+linters:
+  default: none
+  enable:
+    - gocognit # functions too tangled to follow
+    - nestif # deeply nested if chains
+    - intrange # counting loops that can be for i := range n
+    - copyloopvar # loop-variable copies Go 1.22 made needless
+  settings:
+    gocognit:
+      min-complexity: 30
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [gocognit, nestif]
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

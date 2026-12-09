@@ -1,0 +1,164 @@
+package hook
+
+import "strings"
+
+// The parser's readers of quoted, escaped and substituted text.
+
+func (p *parser) backslash() {
+	if p.i+1 >= len(p.src) {
+		p.i++
+		return
+	}
+	// Backslash-newline joins lines; it starts no word.
+	if p.src[p.i+1] != '\n' {
+		p.inWord = true
+		p.word.WriteByte(p.src[p.i+1])
+	}
+	p.i += 2
+}
+
+func (p *parser) singleQuoted() {
+	p.inWord = true
+	p.i++
+	end := strings.IndexByte(p.src[p.i:], '\'')
+	if end < 0 {
+		end = len(p.src) - p.i
+	}
+	p.word.WriteString(p.src[p.i : p.i+end])
+	p.i += end + 1
+}
+
+func (p *parser) backquoted() {
+	body := p.until('`')
+	p.nested(body)
+	p.word.WriteString("`" + body + "`")
+}
+
+func (p *parser) dollar() {
+	rest := p.src[p.i:]
+	switch {
+	case strings.HasPrefix(rest, "$'"):
+		p.i += 2
+		for p.i < len(p.src) && p.src[p.i] != '\'' {
+			if p.src[p.i] == '\\' && p.i+1 < len(p.src) {
+				p.i++
+			}
+			p.word.WriteByte(p.src[p.i])
+			p.i++
+		}
+		p.i++
+	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
+		p.i += 2
+		p.word.WriteString("$(" + p.balanced(')') + ")")
+	case strings.HasPrefix(rest, "$("):
+		p.word.WriteString("$(" + p.sub(p.i+2) + ")")
+	case strings.HasPrefix(rest, "${"):
+		p.i += 2
+		p.word.WriteString("${" + p.balanced('}') + "}")
+	default:
+		p.word.WriteByte('$')
+		p.i++
+	}
+}
+
+func (p *parser) doubleQuoted() {
+	p.inWord = true
+	p.i++
+	for p.i < len(p.src) {
+		c := p.src[p.i]
+		switch c {
+		case '"':
+			p.i++
+			return
+		case '\\':
+			if p.i+1 < len(p.src) && strings.IndexByte("\"\\$`\n", p.src[p.i+1]) >= 0 {
+				if p.src[p.i+1] != '\n' {
+					p.word.WriteByte(p.src[p.i+1])
+				}
+				p.i += 2
+				continue
+			}
+			p.word.WriteByte(c)
+			p.i++
+		case '`':
+			p.i++
+			p.backquoted()
+		case '$':
+			if strings.HasPrefix(p.src[p.i:], "$'") { // not special inside "…"
+				p.word.WriteByte('$')
+				p.i++
+				continue
+			}
+			p.dollar()
+		default:
+			p.word.WriteByte(c)
+			p.i++
+		}
+	}
+}
+
+func (p *parser) until(b byte) string {
+	start := p.i
+	for p.i < len(p.src) && p.src[p.i] != b {
+		if p.src[p.i] == '\\' {
+			p.i++
+		}
+		p.i++
+	}
+	end := min(p.i, len(p.src))
+	p.i = end + 1
+	return p.src[start:end]
+}
+
+// balanced skips quoted text and nested pairs, and the closer.
+func (p *parser) balanced(closer byte) string {
+	opener := byte('(')
+	if closer == '}' {
+		opener = '{'
+	}
+	start, depth := p.i, 1
+	for p.i < len(p.src) {
+		switch c := p.src[p.i]; {
+		case c == '\\':
+			p.i += 2
+			continue
+		case c == '\'':
+			p.skipSingleQuoted()
+			continue
+		case c == '"':
+			p.skipDoubleQuoted()
+		case c == opener:
+			depth++
+		case c == closer:
+			if depth--; depth == 0 {
+				body := p.src[start:p.i]
+				p.i++
+				return body
+			}
+		}
+		p.i++
+	}
+	end := min(p.i, len(p.src))
+	p.i = end
+	return p.src[start:end]
+}
+
+// skipSingleQuoted moves past the closing quote, or to the end without one.
+func (p *parser) skipSingleQuoted() {
+	if end := strings.IndexByte(p.src[p.i+1:], '\''); end >= 0 {
+		p.i += end + 2
+		return
+	}
+	p.i = len(p.src)
+}
+
+// skipDoubleQuoted stops on the closing quote.
+func (p *parser) skipDoubleQuoted() {
+	p.i++
+	for p.i < len(p.src) && p.src[p.i] != '"' {
+		if p.src[p.i] == '\\' {
+			p.i++
+		}
+		p.i++
+	}
+}

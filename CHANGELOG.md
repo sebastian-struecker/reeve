@@ -1,0 +1,29 @@
+# Changelog
+
+What changed in each release that users would notice. reeve is before 1.0:
+commands, flags and `.reeve/config.yaml` may still change between minor
+versions, and each such change is listed here.
+
+## Unreleased
+
+## 0.13.0
+
+- `reeve status` shows how each session's last `reeve done` ended:
+  pushed, findings to answer, failed, or waiting for your approval, and
+  whether the branch has commits since.
+- A step that waits for your approval shows `wait`, not `ok`, and the
+  report's Result says nothing was pushed while it waits.
+- When `reeve done` fails, it also names what the push will need you to
+  approve, so you hear of it on the first run.
+- `reeve done` says "the checks passed" before the push, not "every step
+  passed".
+- `reeve done` asks the push remote right after the rebase, so you hear
+  in a second, not after the checks and the review, that it can't reach
+  it. The checks still run.
+- When `reeve done` can't reach the push remote, it prints git's reason in
+  one line, not git's whole message. When the remote's URL is a relative
+  path, which git reads from the session's worktree and not the clone, it
+  says so and gives the `git remote set-url` with the absolute path.
+- `reeve init` ends with a short "Before your first reeve done" list
+  when the config still lacks the test and lint commands or a reviewer,
+  in place of lines spread through its output.

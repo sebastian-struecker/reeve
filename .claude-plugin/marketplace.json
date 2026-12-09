@@ -1,0 +1,14 @@
+{
+  "name": "reeve",
+  "owner": { "name": "Sebastian Strücker" },
+  "metadata": {
+    "description": "reeve, the quality gate for coding agents: its Claude Code plugin."
+  },
+  "plugins": [
+    {
+      "name": "reeve",
+      "source": "./providers/claude/plugin",
+      "description": "The quality gate for coding agents: the reeve CLI and its Claude Code hooks."
+    }
+  ]
+}

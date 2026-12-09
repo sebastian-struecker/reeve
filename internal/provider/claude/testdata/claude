@@ -1,0 +1,37 @@
+#!/bin/sh
+# Minimal stub claude for internal/provider/claude's unit tests; it never runs the
+# real Claude Code. It records every call as "[<physical cwd>] <args>" in
+# $REEVE_STUB_LOG, lists and adds marketplaces in $REEVE_STUB_STATE, and fails any
+# call whose args contain $REEVE_STUB_FAIL. Testscripts use the Go fake in
+# cmd/reeve/fakeclaude_test.go instead, which also edits settings files.
+log="${REEVE_STUB_LOG:-/dev/null}"
+state="${REEVE_STUB_STATE:-}"
+echo "[$(pwd -P)] $*" >> "$log"
+
+if [ -n "$REEVE_STUB_FAIL" ]; then
+	case "$*" in *"$REEVE_STUB_FAIL"*)
+		echo "stub claude: refusing: $*" >&2
+		exit 1
+	;; esac
+fi
+
+case "$*" in
+"plugin marketplace list"*)
+	printf '['
+	sep=''
+	if [ -n "$state" ] && [ -f "$state/marketplaces" ]; then
+		while read -r name; do
+			printf '%s{"name": "%s", "source": "directory"}' "$sep" "$name"
+			sep=', '
+		done < "$state/marketplaces"
+	fi
+	printf ']\n'
+	;;
+"plugin marketplace add "*)
+	if [ -n "$state" ]; then
+		mkdir -p "$state"
+		echo reeve >> "$state/marketplaces"
+	fi
+	;;
+esac
+exit 0

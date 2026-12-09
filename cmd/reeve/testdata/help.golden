@@ -1,0 +1,20 @@
+reeve, the quality gate for coding agents
+
+usage: reeve <command> [arguments]
+
+commands:
+  answer     answer a review finding: reeve answer <id> fixed|"reason"
+  audit      run the repo's dependency audits (each commands.audit line; extra arguments go to a single line)
+  check      lint, secrets scan and drift; --quiet: failures only
+  clean      remove worktrees and branches of merged reeve sessions
+  done       finish the session: rebase, checks, review, tests, push
+  hook       internal: called by a provider's plugin (reeve hook [--provider <id>] <event>)
+  init       set reeve up in this repo (files, .gitignore block, plugin)
+  lint       run the repo's linters (each commands.lint line; extra arguments go to a single line)
+  remove     take reeve out of this repo (human-only, asks y/N)
+  report     print the last reeve done report: reeve report [branch]
+  rules      print the rules an agent follows (--provider <id>: in that tool's words)
+  start      start a session: reeve start <slug> --type feature|fix|chore
+  status     list this repo's reeve sessions
+  test       run the repo's tests (each commands.test line; extra arguments go to a single line)
+  version    print the reeve version

@@ -1,0 +1,76 @@
+package hook
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/sebastian-struecker/reeve/internal/event"
+	"github.com/sebastian-struecker/reeve/internal/provider"
+	"github.com/sebastian-struecker/reeve/internal/providertest"
+)
+
+func claudeRules() string {
+	p, _ := provider.Get("claude")
+	return Rules(p)
+}
+
+func mustProvider(t *testing.T, id string) *provider.Provider {
+	t.Helper()
+	p, ok := provider.Get(id)
+	if !ok {
+		t.Fatalf("no provider %s", id)
+	}
+	return p
+}
+
+// The session start answer is the rules, in the provider's words, within
+// Claude Code's 10,000-character cap on context.
+func TestSessionStartGivesTheRules(t *testing.T) {
+	t.Parallel()
+	c := &call{in: &event.Call{Provider: "claude"}}
+	out := sessionStart(c, nil)
+	if out.res == nil || out.res.Context != claudeRules() {
+		t.Fatalf("got %+v", out.res)
+	}
+	if n := len(out.res.Context); n > 10000 {
+		t.Fatalf("context is %d characters, over Claude Code's 10,000 cap", n)
+	}
+}
+
+func TestRulesSayHowToFinish(t *testing.T) {
+	t.Parallel()
+	rules := claudeRules()
+	for _, want := range []string{"`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, and stop", "`git push`", "`--no-verify`", "a test file that exists on main"} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("rules lack %q", want)
+		}
+	}
+	// Without a provider, the rules name no tool.
+	placeholder := regexp.MustCompile(`\{[a-z_]+\}`)
+	neutral := Rules(nil)
+	if placeholder.MatchString(neutral) || strings.Contains(neutral, "Bash") || !strings.Contains(neutral, "up to 10 minutes") ||
+		strings.Contains(neutral, "Blocked by the hooks") {
+		t.Errorf("neutral rules:\n%s", neutral)
+	}
+	if r := claudeRules(); placeholder.MatchString(r) || !strings.Contains(r, "Blocked by the hooks, and why:") {
+		t.Errorf("claude rules:\n%s", r)
+	}
+	fake := mustProvider(t, providertest.ID)
+	if r := Rules(fake); placeholder.MatchString(r) || fake.LongCommand == "" || !strings.Contains(r, fake.LongCommand) || strings.Contains(r, "timeout: 600000") {
+		t.Errorf("the fake tool's rules use its own words for a long command:\n%s", r)
+	}
+}
+
+// A new command is added here and to the rules.
+func TestRulesNameOnlyExistingCommands(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{"status": true, "done": true, "remove": true,
+		"test": true, "lint": true, "audit": true,
+		"answer": true, "report": true, "stacks": true}
+	for _, m := range regexp.MustCompile("`reeve ([a-z]+)").FindAllStringSubmatch(rulesText, -1) {
+		if !known[m[1]] {
+			t.Errorf("rules name `reeve %s`, which doesn't exist yet", m[1])
+		}
+	}
+}

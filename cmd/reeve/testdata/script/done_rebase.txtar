@@ -1,0 +1,66 @@
+# reeve done rebases on local main first; a conflict aborts the rebase and
+# leaves the branch exactly as it was (exit 1).
+
+initrepo repos/app
+cd repos/app
+mkdir .reeve
+cp $WORK/config.yaml .reeve/config.yaml
+exec git add .reeve
+exec git commit -q -m 'reeve config'
+reeve start thing --type feature
+
+# Main moves on; the session's own work is rebased on top of it.
+cp $WORK/one main.txt
+exec git add main.txt
+exec git commit -q -m 'main moves'
+cd ../app-worktrees/thing
+cp $WORK/one work.txt
+exec git add work.txt
+exec git commit -q -m 'work'
+reeve done
+stdout '^ok +rebase on main +[0-9.]+s$'
+stdout '^Report: .*/\.git/reeve/report-feature__thing\.md$'
+exec git log --format=%s
+cmp stdout $WORK/rebased.log
+
+# reeve report prints the report.
+reeve report
+stdout '^# reeve done: feature/thing$'
+stdout '^- Result: every step passed, every finding answered$'
+stdout '^\| rebase on main \| ok \| [0-9.]+s \|  \|$'
+
+# A conflict: rebase --abort, the branch as before, exit 1.
+cd $WORK/repos/app
+cp $WORK/one clash.txt
+exec git add clash.txt
+exec git commit -q -m 'main clash'
+cd ../app-worktrees/thing
+cp $WORK/two clash.txt
+exec git add clash.txt
+exec git commit -q -m 'work clash'
+exec git rev-parse HEAD
+cp stdout $WORK/before.sha
+exits 1 reeve done
+stdout '^failed +rebase on main +[0-9.]+s$'
+stderr '^reeve done: rebase on main stopped on a conflict in: clash.txt$'
+stderr 'the branch is as it was'
+exec git rev-parse HEAD
+cmp stdout $WORK/before.sha
+exec git status --porcelain
+! stdout .
+exec git status
+! stdout 'rebase'
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+reviewers: []
+-- one --
+one
+-- two --
+two
+-- rebased.log --
+work
+main moves
+reeve config
+init

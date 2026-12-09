@@ -1,0 +1,11 @@
+{
+  "name": "reeve",
+  "description": "The quality gate for coding agents: guards, edit checks and the done pipeline, driven by the reeve CLI.",
+  "version": "0.13.0",
+  "author": { "name": "Sebastian Strücker" },
+  "homepage": "https://github.com/sebastian-struecker/reeve",
+  "repository": "https://github.com/sebastian-struecker/reeve",
+  "license": "MIT",
+  "keywords": ["quality", "guards", "review", "workflow"],
+  "icon": "./.claude-plugin/icon.png"
+}

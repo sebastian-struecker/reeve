@@ -1,0 +1,71 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/sebastian-struecker/reeve/internal/done"
+)
+
+func init() {
+	commands["done"] = command{"finish the session: rebase, checks, review, tests, push", runDone}
+	commands["answer"] = command{`answer a review finding: reeve answer <id> fixed|"reason"`, runAnswer}
+	commands["report"] = command{"print the last reeve done report: reeve report [branch]", runReport}
+}
+
+func runReport(_ host, dir string, args []string, stdout, stderr io.Writer) int {
+	fs := newFlags("report", stderr)
+	if err := fs.Parse(args); err != nil {
+		return parseExit(fs, err, stdout)
+	}
+	if fs.NArg() > 1 {
+		return usageErr(stderr, "report", "usage: reeve report [branch]")
+	}
+	if err := done.PrintReport(dir, fs.Arg(0), stdout); err != nil {
+		return fail(stderr, "report", err)
+	}
+	return exitOK
+}
+
+func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
+	const use = "usage: reeve done [--draft] [--skip-review] [--skip-checks] [--skip-tests] [--force]"
+	fs := newFlags("done", stderr)
+	draft := fs.Bool("draft", false, "run everything, never push")
+	var sk done.Skips
+	fs.BoolVar(&sk.Review, "skip-review", false, "human-only: skip the reviewers")
+	fs.BoolVar(&sk.Checks, "skip-checks", false, "human-only: skip lint and audit and the secrets scan")
+	fs.BoolVar(&sk.Tests, "skip-tests", false, "human-only: skip reeve test")
+	fs.BoolVar(&sk.Force, "force", false, "human-only: push with unanswered findings")
+	if err := fs.Parse(args); err != nil {
+		return parseExit(fs, err, stdout)
+	}
+	if fs.NArg() > 0 {
+		return usageErr(stderr, "done", "takes no arguments; "+use)
+	}
+	return done.Run(done.Options{Dir: dir, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
+		TTY: h.canApprove(), Draft: *draft, Skips: sk, Version: version})
+}
+
+func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {
+	const use = `usage: reeve answer <finding-id> fixed|"reason for not fixing"`
+	if len(args) == 1 && isHelp(args[0]) {
+		fmt.Fprintln(stdout, use) // asking for help is not an error
+		return exitOK
+	}
+	if len(args) != 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[0], "-") {
+		return usageErr(stderr, "answer", use)
+	}
+	got, err := done.Answer(done.AnswerOptions{Dir: dir, ID: args[0], Answer: args[1]})
+	if errors.Is(err, done.ErrUnknownFinding) {
+		fmt.Fprintf(stderr, "reeve answer: %s\n", strings.TrimPrefix(err.Error(), done.ErrUnknownFinding.Error()+": "))
+		return exitFail
+	}
+	if err != nil {
+		return fail(stderr, "answer", err)
+	}
+	fmt.Fprintf(stdout, "answered %s: %s\n", args[0], got)
+	return exitOK
+}

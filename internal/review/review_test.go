@@ -1,0 +1,264 @@
+package review
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/runx"
+	"github.com/sebastian-struecker/reeve/internal/testenv"
+)
+
+func TestParseReadsAJSONArray(t *testing.T) {
+	t.Parallel()
+	out := `[{"severity":"High","kind":"Missing Error Check","file":"a.go","line":12,"title":"err ignored","detail":"check it"},
+	{"severity":"low","kind":"naming","file":"b.go","line":"7","title":"bad name","detail":""}]`
+	got := Parse("opus", out)
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	want := Finding{ID: NewID("opus", "a.go", "err ignored"), Reviewer: "opus", Severity: "high", Kind: "missing-error-check", File: "a.go", Line: 12, Title: "err ignored", Detail: "check it"}
+	if got[0] != want || len(got[0].ID) != 8 {
+		t.Fatalf("first %+v", got[0])
+	}
+	if got[1].Line != 7 {
+		t.Fatalf("a line given as a string: %+v", got[1])
+	}
+}
+
+func TestParseFindsTheArray(t *testing.T) {
+	t.Parallel()
+	for name, out := range map[string]string{
+		"code fence":      "```json\n[{\"title\":\"x\",\"file\":\"a.go\"}]\n```",
+		"prose around":    "Here are my findings:\n[{\"title\":\"x\",\"file\":\"a.go\"}]\nThat's all.",
+		"whitespace only": " [{\"title\":\"x\",\"file\":\"a.go\"}] \n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := Parse("opus", out)
+			if len(got) != 1 || got[0].Title != "x" || got[0].File != "a.go" {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestParseEmptyArrayIsNoFindings(t *testing.T) {
+	t.Parallel()
+	if got := Parse("opus", " [] \n"); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestParseGarbageBecomesOneFinding(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ out, detail string }{
+		"prose":     {"I could not review this, sorry.", "I could not review this, sorry."},
+		"no output": {"  \n", "(no output)"},
+		"bad json":  {"[not json]", "[not json]"},
+		"long cut":  {strings.Repeat("x", maxRaw+10), strings.Repeat("x", maxRaw) + "…"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := Parse("opus", tc.out)
+			if len(got) != 1 {
+				t.Fatalf("got %+v", got)
+			}
+			f := got[0]
+			if f.Kind != UnreadableKind || f.Reviewer != "opus" || f.Severity != "medium" || f.Detail != tc.detail || !Unusable(f) {
+				t.Errorf("got %+v", f)
+			}
+		})
+	}
+}
+
+func TestFromRaw(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		raw  rawFinding
+		want Finding
+	}{
+		"severity lowered and trimmed":           {rawFinding{Severity: " HIGH ", Title: "t"}, Finding{Severity: "high", Kind: "unspecified", Title: "t"}},
+		"no severity is medium":                  {rawFinding{Title: "t"}, Finding{Severity: "medium", Kind: "unspecified", Title: "t"}},
+		"no title takes the detail's first line": {rawFinding{Detail: "first\nsecond"}, Finding{Severity: "medium", Kind: "unspecified", Title: "first", Detail: "first\nsecond"}},
+		"line as a number":                       {rawFinding{Title: "t", Line: float64(3)}, Finding{Severity: "medium", Kind: "unspecified", Title: "t", Line: 3}},
+		"line as text":                           {rawFinding{Title: "t", Line: " 9 "}, Finding{Severity: "medium", Kind: "unspecified", Title: "t", Line: 9}},
+		"line unreadable is none":                {rawFinding{Title: "t", Line: "nine"}, Finding{Severity: "medium", Kind: "unspecified", Title: "t"}},
+		"file and title trimmed":                 {rawFinding{File: " a.go ", Title: " t "}, Finding{Severity: "medium", Kind: "unspecified", File: "a.go", Title: "t"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			want := tc.want
+			want.Reviewer = "opus"
+			want.ID = NewID("opus", want.File, want.Title)
+			if got := fromRaw("opus", tc.raw); got != want {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestParseKeepsSameTitledFindingsApart(t *testing.T) {
+	t.Parallel()
+	got := Parse("opus", `[{"file":"a.go","line":1,"title":"err ignored"},{"file":"a.go","line":9,"title":"err ignored"},{"file":"a.go","line":12,"title":"err ignored"}]`)
+	id := NewID("opus", "a.go", "err ignored")
+	if len(got) != 3 || got[0].ID != id || got[1].ID != id+"-2" || got[2].ID != id+"-3" {
+		t.Fatalf("got %+v", got)
+	}
+	if m := Merge(got); len(m) != 3 {
+		t.Fatalf("merged %+v", m)
+	}
+}
+
+func TestIDsAreStable(t *testing.T) {
+	t.Parallel()
+	a := NewID("opus", "a.go", "title")
+	if a != NewID("opus", "a.go", "title") || a == NewID("breaker", "a.go", "title") || a == NewID("opus", "b.go", "title") || a == NewID("opus", "a.go", "other") {
+		t.Fatal("ids not stable or not distinct")
+	}
+}
+
+func TestMergeKeepsTheFirstOfEachID(t *testing.T) {
+	t.Parallel()
+	a := []Finding{{ID: "1", Severity: "low", Title: "first"}}
+	b := []Finding{{ID: "1", Severity: "high", Title: "second"}, {ID: "2", Severity: "low", Title: "third"}}
+	got := Merge(a, b)
+	if len(got) != 2 || got[0].Title != "first" || got[1].ID != "2" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestSortRanks(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct{ first, second Finding }{
+		"severity first":        {Finding{Severity: "high", Reviewer: "z"}, Finding{Severity: "medium", Reviewer: "a"}},
+		"unknown severity last": {Finding{Severity: "low"}, Finding{Severity: "urgent"}},
+		"then reviewer":         {Finding{Severity: "low", Reviewer: "codex", File: "z"}, Finding{Severity: "low", Reviewer: "opus", File: "a"}},
+		"then file":             {Finding{File: "a.go", Line: 9}, Finding{File: "b.go", Line: 1}},
+		"then line":             {Finding{File: "a.go", Line: 2, Title: "z"}, Finding{File: "a.go", Line: 10, Title: "a"}},
+		"then title":            {Finding{File: "a.go", Title: "a"}, Finding{File: "a.go", Title: "b"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fs := []Finding{tc.second, tc.first}
+			Sort(fs)
+			if fs[0] != tc.first {
+				t.Errorf("got %+v", fs)
+			}
+		})
+	}
+}
+
+func TestOutcome(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	cases := map[string]struct {
+		x       exit
+		stdout  string
+		stderr  string
+		kind    string
+		wantErr string
+	}{
+		"exit 0 parses stdout":         {x: exit{}, stdout: `[{"title":"t","file":"f"}]`, kind: "unspecified"},
+		"timeout is a finding":         {x: exit{err: runx.ErrTimeout}, kind: TimeoutKind},
+		"other error passes through":   {x: exit{err: boom}, wantErr: "boom"},
+		"signal is interrupted":        {x: exit{signaled: true}, wantErr: "reviewer fake was interrupted"},
+		"non-zero exit carries stderr": {x: exit{code: 4}, stderr: " boom \n", wantErr: "reviewer fake failed (exit 4): boom"},
+		"long stderr keeps its end":    {x: exit{code: 1}, stderr: "head" + strings.Repeat("x", 2000), wantErr: "(exit 1): …" + strings.Repeat("x", 2000)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := outcome("fake", tc.x, time.Minute, tc.stdout, tc.stderr)
+			if tc.wantErr != "" {
+				if err == nil || !strings.HasSuffix(err.Error(), tc.wantErr) || got != nil {
+					t.Fatalf("got %+v, err %v", got, err)
+				}
+				return
+			}
+			if err != nil || len(got) != 1 || got[0].Kind != tc.kind || got[0].Reviewer != "fake" {
+				t.Fatalf("got %+v, err %v", got, err)
+			}
+		})
+	}
+}
+
+func TestTimeoutFindingIsUnusable(t *testing.T) {
+	t.Parallel()
+	got, _ := outcome("slow", exit{err: runx.ErrTimeout}, 3*time.Second, "", "")
+	f := got[0]
+	if f.Title != "reviewer timed out after 3s" || f.ID != NewID("slow", "", f.Title) || !Unusable(f) {
+		t.Fatalf("got %+v", f)
+	}
+}
+
+func TestKindIsCappedAt40(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"Missing Error Check":     "missing-error-check",
+		"  --odd__chars!! ":       "odd-chars",
+		strings.Repeat("ab ", 30): strings.Repeat("ab-", 12) + "ab", // 38: the next word would pass 40
+		strings.Repeat("x", 60):   strings.Repeat("x", 40),
+		"   ":                     "unspecified",
+	}
+	for in, want := range cases {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFindingString(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		f    Finding
+		want string
+	}{
+		"file and line": {Finding{ID: "id", Severity: "high", Kind: "k", File: "a.go", Line: 3, Title: "t", Reviewer: "opus"}, "id high k a.go:3 t (opus)"},
+		"file only":     {Finding{ID: "id", Severity: "low", Kind: "k", File: "a.go", Title: "t", Reviewer: "opus"}, "id low k a.go t (opus)"},
+		"no place":      {Finding{ID: "id", Severity: "low", Kind: "k", Title: "t", Reviewer: "reeve"}, "id low k t (reeve)"},
+	}
+	for name, tc := range cases {
+		if got := tc.f.String(); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// The shell boundary: the brief on stdin, REEVE_REVIEWER set, dir as the cwd.
+func TestRunGivesTheBriefOnStdinWithReeveReviewerSet(t *testing.T) {
+	testenv.Integration(t)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rv := config.Reviewer{ID: "fake", Run: `cat > brief.txt; printf '%s' "$REEVE_REVIEWER" > env.txt; pwd > pwd.txt; echo '[{"title":"t","file":"f"}]'`}
+	got, err := Run(dir, rv, "THE BRIEF")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Reviewer != "fake" {
+		t.Fatalf("got %+v", got)
+	}
+	for file, want := range map[string]string{"brief.txt": "THE BRIEF", "env.txt": "1", "pwd.txt": dir + "\n"} {
+		b, _ := os.ReadFile(filepath.Join(dir, file))
+		if string(b) != want {
+			t.Errorf("%s = %q, want %q", file, b, want)
+		}
+	}
+}
+
+// The process boundary: a reviewer past its timeout is killed.
+func TestRunTimesOutAsAFinding(t *testing.T) {
+	testenv.Integration(t)
+	got, err := run(t.TempDir(), config.Reviewer{ID: "slow", Run: "sleep 5"}, "", 200*time.Millisecond)
+	if err != nil || len(got) != 1 || got[0].Kind != TimeoutKind {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}

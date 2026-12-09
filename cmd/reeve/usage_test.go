@@ -1,0 +1,93 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"strings"
+	"testing"
+)
+
+// Each usage error exits 2 with its message on stderr, before reeve touches a
+// repo: they run in an empty folder.
+func TestUsageErrors(t *testing.T) {
+	t.Chdir(t.TempDir())
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "--bogus"}, "flag provided but not defined: -bogus\nUsage of reeve status:\n"},
+		{[]string{"status", "x"}, "reeve status: usage: reeve status\n"},
+		{[]string{"clean", "x"}, "reeve clean: usage: reeve clean\n"},
+		{[]string{"remove", "x"}, "reeve remove: usage: reeve remove\n"},
+		{[]string{"init", "--level", "sloppy"}, `reeve init: level "sloppy" is not one of standard, strict` + "\n"},
+		{[]string{"init", "--provider", "emacs"}, `reeve init: provider "emacs" is not one of claude`},
+		{[]string{"init", "--git-hooks", "--no-git-hooks"}, "reeve init: usage: reeve init [--level standard|strict]"},
+		{[]string{"init", "extra"}, "reeve init: usage: reeve init"},
+		{[]string{"init", "--upgrade", "--level", "strict"}, "| reeve init --upgrade\n"},
+		{[]string{"init", "--upgrade", "extra"}, "| reeve init --upgrade\n"},
+		{[]string{"start", "x"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
+		{[]string{"start", "--type", "fix"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
+		{[]string{"start", "x", "--type", "bug"}, "reeve start: --type must be one of feature|fix|chore\nusage: reeve start <slug> --type feature|fix|chore\n"},
+		{[]string{"start", "a/b", "--type", "fix"}, `reeve start: slug "a/b" must be one path segment, not starting with . or -` + "\n"},
+		{[]string{"check", "x"}, "reeve check: usage: reeve check [--quiet]\n"},
+		{[]string{"done", "x"}, "reeve done: takes no arguments; usage: reeve done [--draft]"},
+		{[]string{"answer"}, `reeve answer: usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"},
+		{[]string{"answer", "-x", "fixed"}, "reeve answer: usage: reeve answer"},
+		{[]string{"report", "a", "b"}, "reeve report: usage: reeve report [branch]\n"},
+		{[]string{"rules", "--provider", "nope"}, `reeve rules: provider "nope" is not one of claude`},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			var out, errb bytes.Buffer
+			if code := run(human, tt.args, &out, &errb); code != exitUsage {
+				t.Errorf("exit %d", code)
+			}
+			if !strings.Contains(errb.String(), tt.want) {
+				t.Errorf("stderr %q\nwant   %q", errb.String(), tt.want)
+			}
+			if out.Len() > 0 {
+				t.Errorf("stdout %q", out.String())
+			}
+		})
+	}
+}
+
+func TestUsageGolden(t *testing.T) {
+	t.Parallel()
+	want, err := os.ReadFile("testdata/help.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	usage(&b)
+	if b.String() != string(want) {
+		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+// --help prints to stdout and exits 0, with what each flag takes.
+func TestHelpText(t *testing.T) {
+	t.Chdir(t.TempDir())
+	tests := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"init", "--help"}, []string{"\n  -level string\n", "standard or strict", "\n  -upgrade\n"}},
+		{[]string{"start", "--help"}, []string{"\n  -type string\n", "feature, fix or chore"}},
+		{[]string{"answer", "--help"}, []string{`usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"}},
+		{[]string{"test", "--help"}, []string{"Usage of reeve test:\n"}},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			var out, errb bytes.Buffer
+			if code := run(human, tt.args, &out, &errb); code != exitOK {
+				t.Errorf("exit %d, stderr %q", code, errb.String())
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(out.String(), w) {
+					t.Errorf("missing %q in %q", w, out.String())
+				}
+			}
+		})
+	}
+}

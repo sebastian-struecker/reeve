@@ -1,0 +1,16 @@
+# Scripts run isolated: HOME inside the work dir, and a
+# fake claude first on PATH that records its calls and never runs Claude.
+exec sh -c 'case "$HOME" in "$WORK"/*) echo home-isolated;; esac'
+stdout home-isolated
+exec sh -c 'command -v claude'
+stdout '^'$WORK'/.bin/claude$'
+exec claude plugin marketplace list --json
+grep 'plugin marketplace list' $WORK/claude.log
+
+# reeve is the installed one, first on PATH.
+exec sh -c 'command -v reeve'
+stdout '/dist/bin/reeve$'
+
+initrepo repo
+exec git -C repo symbolic-ref --short HEAD
+stdout '^main$'

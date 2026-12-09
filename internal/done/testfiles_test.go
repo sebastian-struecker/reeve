@@ -1,0 +1,71 @@
+package done
+
+import (
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/state"
+	"github.com/sebastian-struecker/reeve/internal/testenv"
+)
+
+func TestTestDeletes(t *testing.T) {
+	t.Parallel()
+	isTest := func(p string) bool { return strings.HasSuffix(p, "_test.go") }
+	got := testDeletes([]gitx.Deletion{
+		{Path: "a_test.go"},                    // deleted
+		{Path: "b_test.go", To: "b.go"},        // renamed away
+		{Path: "c_test.go", To: "x/c_test.go"}, // test to test: free
+		{Path: "main.go"},                      // not a test
+		{Path: "util.go", To: "util_test.go"},  // not a test on main
+	}, isTest)
+	if want := []string{"a_test.go", "b_test.go"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
+}
+
+func TestTestFilesNote(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		deletes   []string
+		asks      bool
+		status    Status
+		note, out string
+	}{
+		{"none", nil, true, OK, "none deleted", ""},
+		{"asked", []string{"a_test.go", "b_test.go"}, true, Wait, "2 deleted: needs your approval", "a_test.go\nb_test.go"},
+		{"approvals off", []string{"a_test.go"}, false, OK, "1 deleted", ""},
+	} {
+		if status, note, out := testFilesNote(tc.deletes, tc.asks); status != tc.status || note != tc.note || out != tc.out {
+			t.Errorf("%s: %s %q %q", tc.name, status, note, out)
+		}
+	}
+}
+
+// Boundary: a deleted test file read from git against main; without a
+// terminal the run hands over for the human's approval.
+func TestDeletingATestFileNeedsYou(t *testing.T) {
+	testenv.Integration(t)
+	dir := session(t, config.VersionLine()+"providers: [claude]\nlevel: standard\nreviewers: []\ntests: [\"**/*_test.go\"]\n")
+	testenv.Git(t, dir, "checkout", "-q", "main")
+	testenv.Write(t, filepath.Join(dir, "x_test.go"), "package x\n")
+	testenv.Git(t, dir, "add", ".")
+	testenv.Git(t, dir, "commit", "-q", "-m", "a test")
+	testenv.Git(t, dir, "checkout", "-q", "feature/x")
+	testenv.Git(t, dir, "rebase", "-q", "main")
+	testenv.Git(t, dir, "rm", "-q", "x_test.go")
+	testenv.Git(t, dir, "commit", "-q", "-m", "drop the test")
+	code, out, errs := runDone(t, dir)
+	if code != ExitNeedsYou || !strings.Contains(out, "1 deleted: needs your approval") || !strings.Contains(out, "Needs you: deleting 1 test file to approve") {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	w, _ := state.Open(dir)
+	var o state.Outcome
+	if _, err := state.ReadJSON(w.Outcome("feature/x"), &o); err != nil || o.State != "waiting for your approval" || o.Head != testenv.Git(t, dir, "rev-parse", "HEAD") {
+		t.Errorf("outcome %+v, %v", o, err)
+	}
+}

@@ -1,0 +1,53 @@
+package done
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/textx"
+)
+
+// testDeletes are main's test files the branch deletes, or renames to a
+// path that isn't a test file; a rename from one test file to another is free.
+func testDeletes(dels []gitx.Deletion, isTest func(string) bool) []string {
+	var out []string
+	for _, d := range dels {
+		if isTest(d.Path) && (d.To == "" || !isTest(d.To)) {
+			out = append(out, d.Path)
+		}
+	}
+	return out
+}
+
+// recordTestDeletes keeps the test files main has that the branch takes
+// away, judged by main's tests: globs, for the approval.
+func (r *run) recordTestDeletes() error {
+	dels, err := gitx.Deletions(r.root, r.mainSHA, "HEAD")
+	if err != nil {
+		return err
+	}
+	r.testDeletes = testDeletes(dels, r.settings.IsTestFile)
+	return nil
+}
+
+// testFilesStep reports what recordTestDeletes found; it never fails, and
+// waits when the deletes need approval.
+func (r *run) testFilesStep(s *Step) {
+	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, r.settings.Approvals.Asks())
+}
+
+func testFilesNote(deletes []string, asks bool) (status Status, note, output string) {
+	if len(deletes) == 0 {
+		return OK, "none deleted", ""
+	}
+	note = fmt.Sprintf("%d deleted", len(deletes))
+	if !asks {
+		return OK, note, "" // the unasked note names them
+	}
+	return Wait, note + ": needs your approval", strings.Join(deletes, "\n")
+}
+
+func testFileCount(n int) string {
+	return fmt.Sprintf("%d test %s", n, textx.Plural(n, "file", "files"))
+}

@@ -1,0 +1,37 @@
+# After the other languages: a package.json next to another stack is
+# usually tooling or a frontend.
+name: Node/TypeScript
+order: 60
+files: [package.json, package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lockb, bun.lock]
+tests: ["**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", "**/__tests__/**"]
+detect: package.json
+reads: package-json
+
+vars:
+  pm:
+    - {file: pnpm-lock.yaml, value: pnpm}
+    - {file: yarn.lock, value: yarn}
+    - {any_file: &bun [bun.lock, bun.lockb], value: bun}
+    - {value: npm}
+  exec: # runs a local bin, never downloading one
+    - {file: pnpm-lock.yaml, value: "pnpm exec "}
+    - {file: yarn.lock, value: "yarn "}
+    - {any_file: *bun, value: "bun run "}
+    - {value: "npx --no-install "}
+  audit: # needs a lockfile; none for Yarn 1 and bun
+    - {file: pnpm-lock.yaml, value: pnpm audit --audit-level high}
+    - {file: [yarn.lock, .yarnrc.yml], value: yarn npm audit --all --severity high}
+    - {any_file: [package-lock.json, npm-shrinkwrap.json], value: npm audit --audit-level=high}
+    - {value: ""}
+
+test:
+  - {script: test, cmd: "{pm} run test"}
+lint:
+  - {script: lint, cmd: "{pm} run lint"}
+# A var, so a member's own lockfile picks it as it picks {pm}.
+audit: "{audit}"
+analyze:
+  - {file: tsconfig.json, cmd: "{exec}tsc --noEmit"}
+  - any_file: [eslint.config.js, eslint.config.mjs, eslint.config.cjs, eslint.config.ts,
+               .eslintrc, .eslintrc.js, .eslintrc.cjs, .eslintrc.json, .eslintrc.yml, .eslintrc.yaml]
+    cmd: "{exec}eslint ."

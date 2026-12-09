@@ -1,0 +1,135 @@
+package flow
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/sebastian-struecker/reeve/internal/fsx"
+	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/state"
+	"github.com/sebastian-struecker/reeve/internal/textx"
+)
+
+type CleanOptions struct {
+	Dir    string
+	Stdout io.Writer
+}
+
+// Clean removes the worktree and local branch of every reeve branch merged
+// into main. Dirty worktrees, unmerged branches and .git/reeve/ stay.
+func Clean(o CleanOptions) error {
+	repo, err := gitx.MainWorktree(o.Dir)
+	if err != nil {
+		return err
+	}
+	n, _, err := cleanRepo(repo, o.Stdout)
+	if n == 0 && err == nil {
+		fmt.Fprintln(o.Stdout, "nothing to clean: no merged reeve branches")
+	}
+	return err
+}
+
+// cleanRepo returns how many merged sessions it reported (removed or kept)
+// and removed. A failing session doesn't stop the rest.
+func cleanRepo(repo string, w io.Writer) (reported, removed int, err error) {
+	sessions, err := state.ListSessions(repo)
+	if err != nil {
+		return 0, 0, err
+	}
+	var errs []error
+	for _, s := range sessions {
+		if !s.Merged {
+			continue
+		}
+		reported++
+		if reason, err := cleanSession(repo, s); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.Branch, err))
+			continue
+		} else if reason != "" {
+			fmt.Fprintf(w, "kept %s: %s\n", s.Branch, reason)
+			continue
+		}
+		removed++
+		fmt.Fprintf(w, "removed %s (merged into %s)\n", s.Branch, gitx.DefaultBranch)
+	}
+	return reported, removed, errors.Join(errs...)
+}
+
+// keepReason says why a worktree must stay, or "": changes, or ignored files
+// that git worktree remove would delete (.env, local configs). The settings
+// file reeve start copied in counts only when it differs from main's.
+func keepReason(repo, wt string) (string, error) {
+	list, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true})
+	if err != nil {
+		return "", err
+	}
+	sameLocal := func(path string) bool {
+		return slices.Contains(allLocalFiles(), path) && sameContent(filepath.Join(wt, path), filepath.Join(repo, path))
+	}
+	return keepReasonFrom(wt, list, sameLocal), nil
+}
+
+// keepReasonFrom: sameLocal says whether path is a local file the same as
+// main's copy.
+func keepReasonFrom(wt string, list []gitx.Change, sameLocal func(path string) bool) string {
+	var ignored []string
+	for _, c := range list {
+		if c.Code != "!!" {
+			return fmt.Sprintf("its worktree %s has uncommitted changes", wt)
+		}
+		if !sameLocal(c.Path) {
+			ignored = append(ignored, c.Path)
+		}
+	}
+	if len(ignored) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("its worktree %s has %d ignored %s (%s); move or delete %s, then run reeve clean again",
+		wt, len(ignored), textx.Plural(len(ignored), "file", "files"), strings.Join(ignored, ", "), textx.Plural(len(ignored), "it", "them"))
+}
+
+func sameContent(a, b string) bool {
+	da, errA := os.ReadFile(a)
+	db, errB := os.ReadFile(b)
+	return errA == nil && errB == nil && bytes.Equal(da, db)
+}
+
+func cleanSession(repo string, s state.Session) (string, error) {
+	if s.Worktree != "" {
+		if reason, err := cleanWorktree(repo, s.Worktree); err != nil || reason != "" {
+			return reason, err
+		}
+	}
+	// IsMerged checked the branch against main, so -D is safe; -d would
+	// compare with HEAD, which may be another branch.
+	if err := gitx.DeleteBranch(repo, s.Branch); err != nil {
+		return "", err
+	}
+	return "", state.UnsetType(repo, s.Branch)
+}
+
+// cleanWorktree removes a session's worktree, or returns why it stays.
+func cleanWorktree(repo, wt string) (string, error) {
+	if filepath.Clean(wt) == filepath.Clean(repo) {
+		return fmt.Sprintf("it is checked out in the main worktree %s", repo), nil
+	}
+	if !fsx.Present(wt) { // deleted by hand: drop git's record
+		return "", gitx.PruneWorktrees(repo)
+	}
+	if reason, err := keepReason(repo, wt); err != nil || reason != "" {
+		return reason, err
+	}
+	if err := gitx.RemoveWorktree(repo, wt, false); err != nil {
+		return "", err
+	}
+	if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
+		os.Remove(parent) // reeve's ../<repo>-worktrees, only if now empty
+	}
+	return "", nil
+}

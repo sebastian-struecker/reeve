@@ -1,0 +1,136 @@
+// Package review runs reeve done's reviewers: each reviewer's `run` line gets
+// the brief on stdin, and their findings are parsed and merged.
+package review
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/runx"
+)
+
+// Finding: the builder answers each.
+type Finding struct {
+	ID       string `json:"id"`
+	Reviewer string `json:"reviewer"` // the reviewer's id
+	Severity string `json:"severity"` // high, medium or low: ranks; at strict, declining a high one needs approval
+	Kind     string `json:"kind"`     // short kebab slug
+	File     string `json:"file"`
+	Line     int    `json:"line,omitempty"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail,omitempty"`
+}
+
+// NewID hashes reviewer, file and title, so a finding keeps its id across runs.
+func NewID(reviewer, file, title string) string {
+	sum := sha256.Sum256([]byte(reviewer + "\x00" + file + "\x00" + title))
+	return hex.EncodeToString(sum[:4])
+}
+
+// Env silences reeve hook in a reviewer, so a plugin it loads doesn't interfere.
+var Env = []string{"REEVE_REVIEWER=1"}
+
+const Timeout = 10 * time.Minute
+
+const TimeoutKind = "reviewer-timeout"
+
+// Unusable reports whether f stands for a review that didn't happen rather
+// than a problem in the code.
+func Unusable(f Finding) bool { return f.Kind == UnreadableKind || f.Kind == TimeoutKind }
+
+// Run kills a reviewer past Timeout and gives a TimeoutKind finding; a
+// non-zero exit is an error carrying the end of stderr.
+func Run(dir string, rv config.Reviewer, brief string) ([]Finding, error) {
+	return run(dir, rv, brief, Timeout)
+}
+
+func run(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
+	var out, errb bytes.Buffer
+	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, timeout, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
+	return outcome(rv.ID, exit{code, signaled, err}, timeout, out.String(), errb.String())
+}
+
+type exit struct {
+	code     int
+	signaled bool
+	err      error
+}
+
+func outcome(reviewer string, x exit, timeout time.Duration, stdout, stderr string) ([]Finding, error) {
+	switch {
+	case errors.Is(x.err, runx.ErrTimeout):
+		title := fmt.Sprintf("reviewer timed out after %s", timeout)
+		return []Finding{{
+			ID: NewID(reviewer, "", title), Reviewer: reviewer, Severity: "medium", Kind: TimeoutKind, Title: title,
+			Detail: "The reviewer was stopped, so this change wasn't reviewed; the next reeve done reviews it again.",
+		}}, nil
+	case x.err != nil:
+		return nil, x.err
+	case x.signaled:
+		return nil, fmt.Errorf("reviewer %s was interrupted", reviewer)
+	case x.code != 0:
+		msg := strings.TrimSpace(stderr)
+		if len(msg) > 2000 {
+			msg = "…" + msg[len(msg)-2000:]
+		}
+		return nil, fmt.Errorf("reviewer %s failed (exit %d): %s", reviewer, x.code, msg)
+	}
+	return Parse(reviewer, stdout), nil
+}
+
+// severityRank puts unknown last.
+func severityRank(s string) int {
+	switch s {
+	case "high":
+		return 0
+	case "medium":
+		return 1
+	case "low":
+		return 2
+	}
+	return 3
+}
+
+// Merge keeps the first of each id and ranks by severity, then reviewer, file,
+// line and title.
+func Merge(lists ...[]Finding) []Finding {
+	seen := map[string]bool{}
+	var out []Finding
+	for _, l := range lists {
+		for _, f := range l {
+			if !seen[f.ID] {
+				seen[f.ID] = true
+				out = append(out, f)
+			}
+		}
+	}
+	Sort(out)
+	return out
+}
+
+// Sort ranks findings in place, as Merge does.
+func Sort(fs []Finding) {
+	sort.SliceStable(fs, func(i, j int) bool {
+		a, b := fs[i], fs[j]
+		if ra, rb := severityRank(a.Severity), severityRank(b.Severity); ra != rb {
+			return ra < rb
+		}
+		if a.Reviewer != b.Reviewer {
+			return a.Reviewer < b.Reviewer
+		}
+		if a.File != b.File {
+			return a.File < b.File
+		}
+		if a.Line != b.Line {
+			return a.Line < b.Line
+		}
+		return a.Title < b.Title
+	})
+}

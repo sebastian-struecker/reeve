@@ -1,0 +1,48 @@
+name: Bug report
+description: reeve did something wrong, or something it shouldn't
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. A way around one of reeve's guards is a security problem: please report it as described in SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what reeve did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The commands you ran, and the relevant part of `.reeve/config.yaml` if it matters.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: reeve's output, or the report `reeve report` prints. Remove anything private first.
+      render: text
+  - type: input
+    id: reeve-version
+    attributes:
+      label: reeve version
+      description: The output of `reeve version`.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and CPU
+      placeholder: macOS 15 arm64, Ubuntu 24.04 amd64, …
+    validations:
+      required: true
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`, if the bug involves the plugin or a hook.

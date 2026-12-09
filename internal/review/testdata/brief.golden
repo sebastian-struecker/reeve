@@ -1,0 +1,24 @@
+You are reviewing a change on branch feature/cov (task "cov", type feature). Your working directory is the repo at the change's state: you can read any file in it, but you can't edit anything.
+
+Review this change as a careful senior engineer. Look for bugs, missing error handling, security problems, missing or weak tests, unclear code, and anything that goes against the repo's own conventions (read its CLAUDE.md or AGENTS.md if there is one).
+Also flag workarounds that others will copy, because agents copy what the codebase shows:
+- timing hacks: sleeps, timeouts, retries or animation-frame tricks that hide an ordering problem;
+- new copies of deprecated or legacy patterns;
+- workarounds justified only by a comment.
+This is a feature. Check that tests cover the new behaviour: at least one would fail without this change (untested-behaviour). Check that the change does what the task name and commits say, and no more (out-of-scope-change).
+
+## Commit messages
+
+Show disabled connectors
+
+Users asked where they went, so they show greyed out.
+
+## Diff against main
+
+diff --git a/src/cov.go b/src/cov.go
+-skip()
++grey()
+
+Reply with only a JSON array, no other text:
+[{"severity": "high|medium|low", "kind": "short-kebab-slug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
+kind names the kind of problem (for example missing-error-check, timing-hack); use the same slug for the same kind every time. Reply [] when you find nothing worth fixing.

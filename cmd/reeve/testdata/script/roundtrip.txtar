@@ -1,0 +1,90 @@
+# Round trip: reeve init, commit, a session, reeve remove, commit leaves the
+# tree identical to before init, git status clean, no reeve keys in
+# .git/config and no .git/reeve/. On the way, reeve remove refuses while the
+# session is unmerged, and N keeps everything.
+env REEVETEST_TTY=1
+
+# Variant 1: a repo without .gitignore.
+initrepo repos/app
+cd repos/app
+exec git rev-parse 'HEAD^{tree}'
+cp stdout $WORK/tree.before
+cp .git/config $WORK/config.before
+
+reeve init --provider claude
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+reeve start thing --type feature
+exec git -C ../app-worktrees/thing commit -q --allow-empty -m 'thing'
+stdin $WORK/yes
+! reeve remove
+stderr 'feature/thing \(unmerged\)'
+exists .reeve/config.yaml
+
+exec git merge -q --no-edit feature/thing
+stdin $WORK/no
+! reeve remove
+stdout 'removed feature/thing'
+stdout 'Will remove'
+stdout 'Nothing else removed'
+exists .reeve/config.yaml
+
+stdin $WORK/yes
+reeve remove
+stdout 'reeve is removed'
+stdout 'git commit -m "chore: remove reeve"$'
+grep '^\['$WORKREAL'/repos/app\] plugin uninstall reeve@reeve --scope local$' $WORK/claude.log
+exec git add -A .reeve .gitignore
+exec git commit -q -m 'Remove reeve'
+
+exec git rev-parse 'HEAD^{tree}'
+cmp stdout $WORK/tree.before
+exec git status --porcelain --ignored --untracked-files=all
+! stdout .
+cmp .git/config $WORK/config.before
+! exec git config --get-regexp 'reeve'
+! exists .git/reeve
+! exists ../app-worktrees
+
+# Variant 2: an existing .gitignore without a trailing newline, an
+# existing .claude/ folder with a tracked file, and a plain user branch.
+initrepo $WORK/repos/lib
+cd $WORK/repos/lib
+exec sh -c 'printf "node_modules/\n*.log" > .gitignore'
+cp .gitignore $WORK/gitignore.mine
+grep -count=1 'log$' .gitignore
+mkdir .claude
+cp $WORK/settings.shared .claude/settings.json
+exec git add .gitignore .claude/settings.json
+exec git commit -q -m 'mine'
+exec git branch mine
+exec git rev-parse 'HEAD^{tree}'
+cp stdout $WORK/tree2.before
+cp .git/config $WORK/config2.before
+
+reeve init --provider claude
+exec sh -c 'echo "commits: plain" >> .reeve/config.yaml'
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+stdin $WORK/yes
+reeve remove
+stdout 'git commit -m "Remove reeve"$'
+exec git add -A .reeve .gitignore
+exec git commit -q -m 'Remove reeve'
+
+exec git rev-parse 'HEAD^{tree}'
+cmp stdout $WORK/tree2.before
+cmp .gitignore $WORK/gitignore.mine
+exec git status --porcelain --ignored --untracked-files=all
+! stdout .
+cmp .git/config $WORK/config2.before
+! exists .git/reeve
+exists .claude/settings.json
+! exists .claude/settings.local.json
+
+-- yes --
+y
+-- no --
+n
+-- settings.shared --
+{"permissions": {}}

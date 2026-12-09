@@ -1,0 +1,5 @@
+[project]
+name = "app"
+dependencies = ["pytest>=8"]
+
+[tool.ruff]

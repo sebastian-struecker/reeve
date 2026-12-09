@@ -1,0 +1,50 @@
+{
+  "description": "reeve, the quality gate for coding agents: guards, reeve's rules at session start and edit checks, all decided by the reeve CLI on PATH",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "-c",
+              "command -v reeve >/dev/null 2>&1 || { echo 'reeve not on PATH; install reeve or disable the reeve plugin' >&2; exit 2; }; exec reeve hook --provider claude PreToolUse"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "-c",
+              "command -v reeve >/dev/null 2>&1 || { echo 'reeve not on PATH; install reeve or disable the reeve plugin' >&2; exit 1; }; exec reeve hook --provider claude PostToolUse"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "-c",
+              "command -v reeve >/dev/null 2>&1 || { echo 'reeve not on PATH; install reeve or disable the reeve plugin' >&2; exit 1; }; exec reeve hook --provider claude SessionStart"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

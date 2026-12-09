@@ -1,0 +1,11 @@
+name: Swift
+order: 50
+files: [Package.swift, Package.resolved, Podfile, Podfile.lock]
+tests: ["**/Tests/**/*.swift"]
+detect: Package.swift
+
+test: swift test
+lint:
+  - {any_file: &swiftlint [.swiftlint.yml, .swiftlint.yaml], cmd: swiftlint}
+analyze:
+  - {any_file: *swiftlint, cmd: swiftlint}

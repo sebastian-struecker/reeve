@@ -1,0 +1,75 @@
+# reeve init installs git hooks by default: git itself stops a push that skips
+# reeve done and runs reeve check on commit. A hook that was there first
+# still runs, and reeve remove puts it back.
+
+initrepo repos/app
+cd repos/app
+exec git init -q --bare $WORK/remote.git
+exec git remote add origin $WORK/remote.git
+mkdir .git/hooks
+cp $WORK/own-hook .git/hooks/pre-commit
+chmod 755 .git/hooks/pre-commit
+
+reeve init --provider none
+stdout 'git hooks for this clone'
+cp $WORK/config.yaml .reeve/config.yaml
+exec git add .reeve
+exec git commit -q -m 'Set up reeve'
+exists $WORK/own-hook-ran
+
+# A human pushes main as usual; an agent's push is stopped.
+exec git push -q origin main
+env CLAUDECODE=1
+! exec git push -q origin main:refs/heads/other
+stderr 'push with `reeve done`'
+env CLAUDECODE=
+
+# A session branch pushed by hand is stopped; --no-verify gets past it.
+# reeve done's push goes through, from an agent too.
+reeve start thing --type chore
+cd ../app-worktrees/thing
+cp $WORK/own-hook work.txt
+exec git add work.txt
+exec git commit -q -m 'work'
+! exec git push -q origin chore/thing
+stderr 'push this by hand: git push --no-verify'
+exec git push -q --no-verify origin chore/thing:refs/heads/by-hand
+env CLAUDECODE=1
+reeve done
+env CLAUDECODE=
+stdout 'pushed chore/thing to origin'
+exec git -C $WORK/remote.git rev-parse --verify -q refs/heads/chore/thing
+
+# A commit reeve check fails is stopped: here a token in a file the commit
+# adds fails the secrets scan.
+cd $WORK/repos/app
+exec git checkout -q -b add-key
+exec sh -c 'printf "key=AKIA%s\\n" ABCD2345ABCD2345 > key.txt'
+exec git add key.txt
+! exec git commit -q -m 'add a key'
+stderr 'failed +secrets scan'
+stderr 'key.txt:1: aws-access-key'
+exec git checkout -q -f main
+
+# reeve remove takes the hooks out and puts the first one back.
+exec git worktree remove --force ../app-worktrees/thing
+exec git branch -D chore/thing add-key
+env REEVETEST_TTY=1
+stdin $WORK/yes
+reeve remove
+stdout 'reeve''s git hooks in this clone'
+! exists .git/hooks/pre-push
+! exists .git/hooks/pre-commit.pre-reeve
+cmp .git/hooks/pre-commit $WORK/own-hook
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: []
+reviewers:
+  - id: fake
+    run: echo '[]'
+-- own-hook --
+#!/bin/sh
+touch "$WORK/own-hook-ran"
+-- yes --
+y

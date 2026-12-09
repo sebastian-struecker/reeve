@@ -1,0 +1,78 @@
+# Providers
+
+A provider is an agent tool reeve works with. reeve is a CLI; a provider
+connects one tool to it. This folder is for contributors: what a repo gets
+from a provider, and how to work with a tool that has none, are in
+[docs/other-agents.md](../docs/other-agents.md). Each provider is one
+folder here:
+
+```
+<id>/
+  provider.yaml   what reeve needs to know about the tool
+  plugin/         the tool's plugin, holding no logic
+```
+
+reeve embeds every `provider.yaml` when it is built. The ID is the folder's
+name, lowercase; a repo lists the ones it uses as `providers:` in
+`.reeve/config.yaml`, and `reeve init --provider` takes them (several joined with
+commas, or `none`).
+
+| Folder | Tool | Plugin installed by |
+|--------|------|---------------------|
+| `claude/` | Claude Code | `reeve init --provider claude`, for this clone only |
+
+## provider.yaml
+
+| Key | Meaning |
+|-----|---------|
+| `name` | The tool's name, as messages and the README's Providers table show it. |
+| `order` | A positive number, unique among the providers. Lower comes first: in `reeve init`'s list, and for the breaker. |
+| `launch` | The command that starts the tool; `reeve start` prints `cd <worktree> && <launch>`. |
+| `agent_env` | Environment variables the tool sets for the commands its agent runs. Any of them set means "an agent ran this": human-only flags are refused and `reeve done` asks nobody to approve. |
+| `agent_process` | The tool's program names (optional). reeve run below one of them counts as run by an agent, even with the `agent_env` variables unset: human-only flags are refused and `reeve done` asks nobody to approve. |
+| `events` | The hook events the plugin sends: `PreToolUse`, `PostToolUse`, `SessionStart`. |
+| `blocks_before` | `true` when a `PreToolUse` answer can stop the tool call. Without it, the guards report after the call instead of blocking it. |
+| `long_command` | How the agent runs a command that may take ten minutes, as reeve's rules say it: "Run it `<long_command>`". |
+| `local_files` | Untracked files the plugin keeps in the repo (relative paths). `reeve start` copies them into a new worktree, `reeve clean` ignores an unchanged copy, `reeve remove` deletes them when they are left empty, and reeve's `.gitignore` block lists them. |
+| `install_hint` | The commands that install the plugin by hand, one per line: `reeve init` and the drift check show them. |
+| `reviewers` | Default reviewers, as in `.reeve/config.yaml` (`id`, `run`, `lens`). Their IDs must be unique across all providers. |
+| `breaker` | The default breaker reviewer, used at level `strict`. |
+| `bare_hook` | `true` for the provider a plain `reeve hook <event>`, with no `--provider`, is for. At most one provider sets it; Claude Code does, because its plugin called reeve that way before 0.3. |
+
+## The driver
+
+What can't be data is Go, in `internal/provider/<id>/`, registered in
+`internal/provider`'s `drivers`:
+
+- `Decode` reads one hook payload into `event.Call`; `Encode` writes
+  `event.Result` in the tool's format.
+- `CheckInstall`, `Install`, `Uninstall` and `Enabled` run the tool's CLI
+  to enable the plugin for one clone. Only layer 1 starts programs, so the
+  driver does this itself.
+
+## How a hook calls reeve
+
+Each hook runs a short `sh` guard, then hands over to reeve:
+
+```sh
+command -v reeve >/dev/null 2>&1 || { echo 'reeve not on PATH; install reeve or disable the reeve plugin' >&2; exit 2; }
+exec reeve hook --provider claude PreToolUse
+```
+
+Without reeve on PATH the hook fails with that message instead of a "command
+not found". `PreToolUse` exits 2, which blocks the tool call; the other
+events exit 1, which only reports.
+
+`reeve hook` reads the payload on stdin, decides, writes the answer on stdout
+in the tool's format and exits 0. Unknown events and payloads it can't
+read are let through. `reeve hook <Event>` without `--provider` means
+`claude`, for plugins older than 0.3.
+
+The plugin's manifest version is the release version: Claude Code updates
+an installed plugin only when it changes. The marketplace that serves the
+Claude Code plugin is `.claude-plugin/marketplace.json` at the root of
+this repo.
+
+## Add a provider
+
+See "Add a provider" in [AGENTS.md](../AGENTS.md).

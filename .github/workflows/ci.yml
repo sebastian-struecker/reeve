@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; runs on main all finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    # Linux only: releases are cross-compiled, and macOS minutes count ten
+    # times against the quota.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        # actions/checkout inits a SHA-1 repo and cannot fetch this SHA-256 one.
+        # The token goes on the git command line only, so no later step finds
+        # it in a git config.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraHeader="$auth" clone "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git -c http.extraHeader="$auth" fetch origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install the claude CLI, which validates the manifests
+        run: npm install -g @anthropic-ai/claude-code@2.1.337
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - run: make check
+      - name: Known vulnerabilities
+        run: make vuln
+      - name: Release check
+        # On a release pull request (a plugin version with no tag yet), the
+        # committed formula must match the archives this runner builds;
+        # otherwise the release after the merge would fail.
+        # Listing origin's tags needs the token, passed to that one git call.
+        # A failure fails the step instead of reading as no release pending.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          auth="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          v=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$auth" sh scripts/release-version.sh --pending)
+          if [ -n "$v" ]; then make release-check; else echo "no release pending"; fi

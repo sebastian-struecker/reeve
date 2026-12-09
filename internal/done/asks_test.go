@@ -1,0 +1,177 @@
+package done
+
+import (
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
+)
+
+func TestMainChecks(t *testing.T) {
+	t.Parallel()
+	s, err := config.Merge(config.ConfigPath, []byte(config.VersionLine()+`commands:
+  test: [make test, {dir: web, run: npm test}]
+  lint: scripts/lint.sh
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []check{{"", "make test", "test (make test)"}, {"web", "npm test", "test (web: npm test)"}, {"", "scripts/lint.sh", "lint (scripts/lint.sh)"}}
+	if got := mainChecks(s); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+// reader reads files from a map, as one version of the repo.
+func reader(files map[string]string) readAt {
+	return func(f string) ([]byte, bool) {
+		data, ok := files[f]
+		return []byte(data), ok
+	}
+}
+
+func TestEntryAsks(t *testing.T) {
+	t.Parallel()
+	main := map[string]string{"Makefile": "test:\n\tgo test ./...\n", "scripts/lint.sh": "echo lint\n", "web/package.json": `{"scripts":{"test":"vitest"},"dependencies":{}}`}
+	checks := []check{{"", "make test", "test (make test)"}, {"", "scripts/lint.sh", "lint (scripts/lint.sh)"}, {"web", "npm test", "test (web: npm test)"}}
+	with := func(f, data string) map[string]string {
+		m := maps.Clone(main)
+		if data == "" {
+			delete(m, f)
+		} else {
+			m[f] = data
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		name string
+		head map[string]string
+		want []string
+	}{
+		{"an unchanged tree asks nothing", main, nil},
+		{"a second key that differs only in case asks", with("web/package.json", `{"scripts":{"test":"true"},"Scripts":{"test":"vitest"}}`), []string{"web/package.json changed on this branch, and main's test (web: npm test) run it"}},
+		{"a new dependency asks nothing", with("web/package.json", `{"scripts":{"test":"vitest"},"dependencies":{"a":"1"}}`), nil},
+		{"a changed script asks", with("web/package.json", `{"scripts":{"test":"true"}}`), []string{"web/package.json changed on this branch, and main's test (web: npm test) run it"}},
+		{"a changed Makefile asks", with("Makefile", "test:\n\ttrue\n"), []string{"Makefile changed on this branch, and main's lint (scripts/lint.sh), test (make test) run it"}},
+		{"a deleted script asks", with("scripts/lint.sh", ""), []string{"scripts/lint.sh deleted on this branch, and main's lint (scripts/lint.sh) run it"}},
+		{"an added justfile asks", with("justfile", "test:\n"), []string{"justfile added on this branch, and main's lint (scripts/lint.sh), test (make test) run it"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, a := range lineAsks(checks, reader(main), reader(tc.head)) {
+				got = append(got, a.Detail)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %q", got)
+			}
+		})
+	}
+}
+
+func TestRunFiles(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ dir, cmd, want string }{
+		{"", "go test ./...", "Makefile GNUmakefile makefile justfile Justfile package.json"},
+		{"api", "./scripts/test.sh -v $X /usr/bin/x a=b/c", "api/Makefile api/GNUmakefile api/makefile api/justfile api/Justfile api/package.json api/scripts/test.sh"},
+		{"", "sh 'ci/run.sh' https://x/y", "Makefile GNUmakefile makefile justfile Justfile package.json ci/run.sh"},
+		{"", "./scripts/test.sh; python check.py&&echo ok", "Makefile GNUmakefile makefile justfile Justfile package.json scripts/test.sh check.py"},
+	} {
+		if got := strings.Join(runFiles(tc.dir, tc.cmd), " "); got != tc.want {
+			t.Errorf("runFiles(%q, %q) = %q", tc.dir, tc.cmd, got)
+		}
+	}
+}
+
+func TestWeakenedAsks(t *testing.T) {
+	t.Parallel()
+	web := config.Line{Dir: "web", Run: "npm test"}
+	main := config.Commands{Test: config.Lines{{Run: "make test"}, web}, Audit: config.Lines{{Run: "govulncheck ./..."}}}
+	for _, tc := range []struct {
+		name   string
+		branch config.Commands
+		gone   string // the folder the branch deleted
+		want   []ask
+	}{
+		{name: "the same lines ask nothing", branch: main},
+		{name: "dropping a deleted folder's line asks nothing", branch: config.Commands{Test: config.Lines{{Run: "make test"}}, Audit: main.Audit}, gone: "web"},
+		{name: "spacing alone asks nothing", branch: config.Commands{Test: config.Lines{{Run: " make  test"}, web}, Audit: main.Audit}},
+		{name: "an added line or slot asks nothing", branch: config.Commands{Test: append(config.Lines{{Run: "x"}}, main.Test...), Lint: config.Lines{{Run: "y"}}, Audit: main.Audit}},
+		{name: "a line moved to another folder asks", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "api", Run: "npm test"}}, Audit: main.Audit},
+			want: []ask{{Part: "the change to commands.test",
+				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `api: npm test`); the branch's lines run once merged"}}},
+		{name: "a changed and a dropped line ask", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "web", Run: "true"}}},
+			want: []ask{{Part: "the change to commands.test, commands.audit",
+				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `web: true`); " +
+					"commands.audit: `govulncheck ./...` dropped or changed (the branch has none); the branch's lines run once merged"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gone := func(dir string) bool { return dir != "" && dir == tc.gone }
+			if got := weakenedAsks(main, tc.branch, gone); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %+v", got)
+			}
+		})
+	}
+}
+
+func TestTestsAsk(t *testing.T) {
+	t.Parallel()
+	main := []string{"**/*_test.go", "e2e/**"}
+	for _, tc := range []struct {
+		name   string
+		branch []string
+		detail string
+	}{
+		{"the same globs", main, ""},
+		{"an added glob", append([]string{"**/*.spec.ts"}, main...), ""},
+		{"a dropped glob", []string{"**/*_test.go"}, "tests: `e2e/**` dropped on this branch; the files they match stop counting as tests once merged"},
+		{"none left", nil, "tests: `**/*_test.go`, `e2e/**` dropped on this branch; the files they match stop counting as tests once merged"},
+	} {
+		a, ok := testsAsk(main, tc.branch)
+		if ok != (tc.detail != "") || a.Detail != tc.detail {
+			t.Errorf("%s: %+v, %v", tc.name, a, ok)
+		}
+	}
+}
+
+func TestLevelAsk(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		main, branch config.Level
+		part         string
+	}{
+		{config.Standard, "", ""},
+		{config.Standard, config.Strict, ""},
+		{config.Strict, "", "lowering level to standard"},
+		{config.Strict, config.Strict, ""},
+	} {
+		a, ok := levelAsk(tc.main, tc.branch)
+		if a.Part != tc.part || ok != (tc.part != "") {
+			t.Errorf("%s -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
+		}
+	}
+}
+
+func TestApprovalsAsk(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		main, branch config.Approvals
+		part         string
+	}{
+		{"", "", ""},
+		{config.ApprovalsAsk, config.ApprovalsAsk, ""},
+		{"", config.ApprovalsOff, "turning approvals off"},
+		{config.ApprovalsAsk, config.ApprovalsOff, "turning approvals off"},
+		{config.ApprovalsOff, config.ApprovalsOff, ""},
+		{config.ApprovalsOff, "", ""},
+	} {
+		a, ok := approvalsAsk(tc.main, tc.branch)
+		if a.Part != tc.part || ok != (tc.part != "") {
+			t.Errorf("%q -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
+		}
+	}
+}

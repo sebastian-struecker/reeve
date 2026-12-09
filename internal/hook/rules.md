@@ -1,0 +1,21 @@
+## reeve rules
+
+This repo is set up with reeve, the quality gate for coding agents. reeve checks and blocks in code; these rules say how to work with it.
+
+How to work:
+- Run the repo's own commands through reeve: `reeve test`, `reeve lint` and `reeve audit`. They run what the repo set up; extra arguments are passed on.
+- A command the repo marks as bare (such as a bare build) is blocked; the block says what to use instead.
+- `reeve status` shows the sessions.
+- Work ends with `reeve done`. Run it {long_command}: it runs the checks and the review, then pushes the branch.
+- `reeve done` lists the review findings: answer each one with `reeve answer <id> fixed` or `reeve answer <id> "reason for not fixing"`, then run `reeve done` again. `reeve report` prints the full report.
+- Changing what main's checks run (a Makefile or justfile in its folder, its `package.json` scripts, or a script file it names) needs the human's approval in `reeve done`.
+- If `reeve done` exits with code 3, it needs the human (for example to approve a deleted test file on a terminal): report what it printed, and stop. Never try to answer its prompts.
+
+{blocked}, and why:
+- `git push`: `reeve done` pushes, after the checks pass.
+- `--no-verify`: git hooks must run.
+- Deleting a test file that exists on main, or renaming it to a path that isn't a test: say why it should go and stop; the human decides. Adding and editing tests is fine.
+- Human-only flags (`--skip-review`, `--force`, `--no-git-hooks`, …) and `reeve remove`: only the human skips a step.
+- Git settings that skip hooks or redefine commands (`core.hooksPath`, `alias.*`, reeve's own `reeve.*`), and writes to git's hooks, settings or `.git/reeve/`.
+
+When a block stops the task, report it to the human and stop; don't look for a way around it. Edits to `.reeve/` take effect only once merged to main.

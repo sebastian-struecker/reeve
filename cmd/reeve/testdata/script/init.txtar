@@ -1,0 +1,71 @@
+# reeve init on a repo with code: it suggests commands for what it recognises, writes
+# exactly its files, enables the plugin at local scope through claude,
+# logs itself, and prints the commit to make on main. It never commits.
+# On a terminal it asks which plugins to install.
+
+initrepo repo
+cd repo
+cp $WORK/go.mod go.mod
+cp $WORK/main.go main.go
+cp $WORK/package.json package.json
+exec git add .
+exec git commit -q -m code
+
+reeve init --provider claude
+stdout 'reeve is set up in this repo \(level standard\)'
+stdout '^reeve suggests these commands; add the ones you want to commands: in .reeve/config.yaml:$'
+stdout '^  go \(go.mod\): test: go test ./...; lint: go vet ./...'
+stdout 'git add .reeve .gitignore && git commit -m "chore: set up reeve"$'
+! stderr .
+
+# Only reeve's files are new; the local settings file is ignored.
+exec git status --porcelain --untracked-files=all
+cmp stdout $WORK/status.golden
+exec git check-ignore -q .claude/settings.local.json
+
+# claude: marketplace added (it was missing), plugin installed at local
+# scope, all in the repo dir.
+exec cat $WORK/claude.log
+cmpenv stdout $WORK/claude.golden
+exec git log --oneline
+stdout -count=2 '^[0-9a-f]+ '
+
+# After the commit on main the config loads; a second init points to
+# --upgrade.
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+reeveconfig
+stdout '^level: standard$'
+! reeve init --provider claude
+stderr 'already set up'
+stderr 'reeve init --upgrade'
+
+# On a terminal: the plugin question; Enter keeps the ticked Claude Code.
+env REEVETEST_TTY=1
+initrepo $WORK/two
+cd $WORK/two
+stdin $WORK/enter
+reeve init
+stdout 'Claude Code'
+grep '^providers: \[claude\]$' .reeve/config.yaml
+grep 'two\] plugin install reeve@reeve --scope local' $WORK/claude.log
+
+-- go.mod --
+module example.com/x
+
+go 1.22
+-- main.go --
+package main
+
+func main() {}
+-- package.json --
+{"scripts": {"test": "vitest run", "lint": "eslint .", "start": "node server.js"}}
+-- status.golden --
+?? .gitignore
+?? .reeve/config.yaml
+-- claude.golden --
+[$WORKREAL/repo] plugin marketplace list --json
+[$WORKREAL/repo] plugin marketplace add sebastian-struecker/reeve
+[$WORKREAL/repo] plugin install reeve@reeve --scope local
+-- enter --
+

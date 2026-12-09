@@ -1,0 +1,7 @@
+name: Docker
+order: 80
+detect: Dockerfile
+standalone: true
+
+analyze:
+  - {cmd: hadolint Dockerfile}

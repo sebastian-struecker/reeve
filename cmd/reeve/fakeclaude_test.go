@@ -1,0 +1,141 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// fakeClaude stands in for the claude CLI in testscripts. It logs each call
+// as "[<physical cwd>] <args>" to $REEVE_STUB_LOG and emulates:
+//   - plugin marketplace list --json: the marketplaces in $REEVE_STUB_STATE;
+//   - plugin marketplace add <source>: records "reeve";
+//   - plugin install|uninstall <id> --scope local: sets or deletes
+//     enabledPlugins[<id>] in ./.claude/settings.local.json, keeping other
+//     keys (an emptied enabledPlugins stays {}, as claude 2.1.334 leaves it).
+//
+// REEVE_STUB_FAIL=<text> fails any call whose args contain <text>.
+func fakeClaude() int {
+	args := os.Args[1:]
+	line := strings.Join(args, " ")
+	wd, _ := os.Getwd()
+	if real, err := filepath.EvalSymlinks(wd); err == nil {
+		wd = real
+	}
+	if log := os.Getenv("REEVE_STUB_LOG"); log != "" {
+		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err == nil {
+			fmt.Fprintf(f, "[%s] %s\n", wd, line)
+			f.Close()
+		}
+	}
+	if fail := os.Getenv("REEVE_STUB_FAIL"); fail != "" && strings.Contains(line, fail) {
+		fmt.Fprintf(os.Stderr, "stub claude: refusing: %s\n", line)
+		return 1
+	}
+	state := os.Getenv("REEVE_STUB_STATE")
+	switch {
+	case hasPrefix(args, "-p"): // a reviewer: read the brief, find nothing
+		io.Copy(io.Discard, os.Stdin)
+		fmt.Println("[]")
+	case hasPrefix(args, "plugin", "marketplace", "list"):
+		var list []map[string]string
+		if data, err := os.ReadFile(filepath.Join(state, "marketplaces")); err == nil {
+			for _, name := range strings.Fields(string(data)) {
+				list = append(list, map[string]string{"name": name, "source": "directory"})
+			}
+		}
+		out, _ := json.Marshal(list)
+		if list == nil {
+			out = []byte("[]")
+		}
+		fmt.Println(string(out))
+	case hasPrefix(args, "plugin", "marketplace", "add"):
+		os.MkdirAll(state, 0o755)
+		f, err := os.OpenFile(filepath.Join(state, "marketplaces"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Fprintln(f, "reeve")
+		f.Close()
+		fmt.Println("Successfully added marketplace: reeve")
+	case hasPrefix(args, "plugin", "install") && len(args) > 2 && scopeLocal(args):
+		if err := editSettings(true, func(enabled map[string]any) { enabled[args[2]] = true }); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Printf("Successfully installed plugin: %s (scope: local)\n", args[2])
+	case hasPrefix(args, "plugin", "uninstall") && len(args) > 2 && scopeLocal(args):
+		if err := editSettings(false, func(enabled map[string]any) { delete(enabled, args[2]) }); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		fmt.Printf("Successfully uninstalled plugin: %s (scope: local)\n", args[2])
+	}
+	return 0
+}
+
+func hasPrefix(args []string, prefix ...string) bool {
+	return len(args) >= len(prefix) && slices.Equal(args[:len(prefix)], prefix)
+}
+
+func scopeLocal(args []string) bool {
+	i := slices.Index(args, "--scope")
+	return i >= 0 && i+1 < len(args) && args[i+1] == "local"
+}
+
+// Without create, editSettings leaves a missing settings file missing.
+func editSettings(create bool, edit func(map[string]any)) error {
+	path := filepath.Join(".claude", "settings.local.json")
+	settings := map[string]any{}
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	case !create:
+		return nil
+	}
+	enabled, _ := settings["enabledPlugins"].(map[string]any)
+	if enabled == nil {
+		enabled = map[string]any{}
+	}
+	edit(enabled)
+	settings["enabledPlugins"] = enabled
+	if err := os.MkdirAll(".claude", 0o755); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(settings, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(out, '\n'), 0o644)
+}
+
+// fakeTool is the fake provider's tool; `faketool review` logs where it ran
+// and finds nothing.
+func fakeTool() int {
+	if len(os.Args) < 2 || os.Args[1] != "review" {
+		fmt.Fprintln(os.Stderr, "faketool: only review is faked")
+		return 2
+	}
+	io.Copy(io.Discard, os.Stdin)
+	wd, _ := os.Getwd()
+	if log := os.Getenv("FAKETOOL_LOG"); log != "" {
+		if f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+			fmt.Fprintf(f, "review in %s (REEVE_REVIEWER=%s)\n", filepath.Base(filepath.Dir(wd))+"/"+filepath.Base(wd), os.Getenv("REEVE_REVIEWER"))
+			f.Close()
+		}
+	}
+	fmt.Println("[]")
+	return 0
+}

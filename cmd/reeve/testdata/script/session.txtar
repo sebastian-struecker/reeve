@@ -1,0 +1,46 @@
+# Sessions from start to clean: reeve start branches from main into
+# ../<repo>-worktrees/<slug>/, reeve status lists the repo's sessions, reeve clean
+# removes the merged ones. reeve never leaves an untracked file in the repo or
+# a worktree.
+
+initrepo repos/app
+cd repos/app
+reeve init --provider claude
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+exec git status --porcelain --untracked-files=all
+! stdout .
+
+reeve start coverage --type feature
+stdout '^Started feature/coverage \(type feature\) in '$WORKREAL'/repos/app-worktrees/coverage$'
+stdout 'cd .*app-worktrees/coverage && claude$'
+! stdout 'Running sessions'
+exec git -C ../app-worktrees/coverage status --porcelain --untracked-files=all
+! stdout .
+exec git status --porcelain --untracked-files=all
+! stdout .
+
+# A merged session is listed as such until reeve clean removes it.
+reeve start tidy --type chore
+exec git -C ../app-worktrees/tidy commit -q --allow-empty -m 'tidy up'
+exec git merge -q --ff-only chore/tidy
+reeve status
+stdout '^feature/coverage +feature +'$WORKREAL'/repos/app-worktrees/coverage$'
+stdout '^chore/tidy +chore +.*merged: run `reeve clean`'
+reeve clean
+stdout '^removed chore/tidy \(merged into main\)$'
+! stdout 'coverage'
+! exists ../app-worktrees/tidy
+
+# The work is merged: reeve clean removes it; nothing is left but the ignored
+# settings file.
+exec git -C ../app-worktrees/coverage commit -q --allow-empty -m 'coverage'
+exec git merge -q --no-edit feature/coverage
+reeve clean
+stdout 'removed feature/coverage'
+! exists ../app-worktrees
+exec git status --porcelain --ignored --untracked-files=all
+cmp stdout $WORK/ignored.status
+
+-- ignored.status --
+!! .claude/settings.local.json

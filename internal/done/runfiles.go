@@ -1,0 +1,103 @@
+package done
+
+import (
+	"encoding/json"
+	"fmt"
+	"path"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// readAt reads a repo-relative file as one version has it (main's or the
+// branch's); ok is false when that version has no such file.
+type readAt func(file string) (data []byte, ok bool)
+
+// runners are the files in a check's folder that say what its command runs.
+var runners = []string{"Makefile", "GNUmakefile", "makefile", "justfile", "Justfile", "package.json"}
+
+// runFiles lists the files a check run in dir depends on that a branch can
+// edit: the runners in dir and the repo paths the command names
+// (`./scripts/test.sh`, `scripts/lint.sh`).
+func runFiles(dir, command string) []string {
+	var out []string
+	for _, f := range runners {
+		out = append(out, path.Join(dir, f))
+	}
+	for _, w := range strings.FieldsFunc(command, func(r rune) bool { return strings.ContainsRune(" \t\n;&|()<>", r) }) {
+		w = strings.Trim(w, `'"`)
+		if repoPath(w) {
+			out = append(out, path.Join(dir, w))
+		}
+	}
+	return out
+}
+
+var scriptExts = []string{".sh", ".bash", ".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".php"}
+
+// repoPath: a word that names a file in the repo, not a flag, a variable or
+// an absolute path; `./...` is a package pattern.
+func repoPath(w string) bool {
+	if w == "" || strings.ContainsAny(w[:1], "-$/~") || strings.Contains(w, "://") || strings.ContainsAny(w, "=*") || strings.Contains(w, "...") {
+		return false
+	}
+	return strings.Contains(w, "/") || slices.Contains(scriptExts, path.Ext(w))
+}
+
+// runPart is what matters of a run file: a package.json's scripts, any
+// other file whole, so a new dependency asks nothing.
+func runPart(file string, data []byte) string {
+	if path.Base(file) != "package.json" {
+		return string(data)
+	}
+	var p map[string]json.RawMessage // exact keys: a struct field matches "Scripts" too
+	if json.Unmarshal(data, &p) != nil {
+		return string(data)
+	}
+	return string(p["scripts"])
+}
+
+// lineAsks: main's lines run in the branch's tree, so a branch that edits
+// a file one of them runs changes main's check.
+func lineAsks(checks []check, main, head readAt) []ask {
+	steps := map[string][]string{}
+	var order []string
+	for _, c := range checks {
+		for _, f := range runFiles(c.dir, c.command) {
+			if _, seen := steps[f]; !seen {
+				order = append(order, f)
+			}
+			if !slices.Contains(steps[f], c.step) {
+				steps[f] = append(steps[f], c.step)
+			}
+		}
+	}
+	var out []ask
+	for _, f := range order {
+		if a, ok := runFileAsk(f, main, head, steps[f]); ok {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
+	m, onMain := main(file)
+	h, onHead := head(file)
+	if onMain == onHead && (!onMain || runPart(file, m) == runPart(file, h)) {
+		return ask{}, false
+	}
+	steps = slices.Clone(steps)
+	sort.Strings(steps)
+	how := "changed"
+	switch {
+	case !onHead:
+		how = "deleted"
+	case !onMain:
+		how = "added"
+	}
+	return ask{
+		Part:   "the change to " + file,
+		Detail: fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", ")),
+	}, true
+}

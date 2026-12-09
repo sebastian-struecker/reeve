@@ -1,0 +1,22 @@
+name: Gradle
+order: 20
+files: [build.gradle, build.gradle.kts, settings.gradle, settings.gradle.kts, libs.versions.toml]
+tests: ["**/src/test/**", "**/src/*Test/**"]
+detect: [build.gradle.kts, build.gradle, settings.gradle.kts, settings.gradle]
+reads: gradle-project
+
+vars:
+  gradle:
+    - {file: gradlew, value: ./gradlew}
+    - {value: gradle}
+
+# Plugin declarations, not mere mentions: the application plugin, not
+# com.android.application or applicationId.
+test: "{gradle} test"
+lint:
+  - {contains: &detekt io.gitlab.arturbosch.detekt, cmd: "{gradle} detekt"}
+  - {contains: org.jlleitschuh.gradle.ktlint, cmd: "{gradle} ktlintCheck"}
+  - {contains: com.diffplug.spotless, cmd: "{gradle} spotlessCheck"}
+analyze:
+  - {contains: *detekt, file: gradlew, cmd: "{gradle} detekt"}
+  - {contains: *detekt, cmd: "{gradle} detekt"}

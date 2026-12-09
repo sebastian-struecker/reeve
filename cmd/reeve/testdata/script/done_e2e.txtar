@@ -1,0 +1,108 @@
+# reeve done end to end with a local bare remote and a fake reviewer: the
+# agent's runs stop at a finding, then at a deleted test file that needs
+# the human; the human's reruns on a terminal reuse the results, and push
+# once the human approves.
+
+initrepo repos/app
+exec git init -q --bare $WORK/remote.git
+cd repos/app
+reeve init
+cp $WORK/config.yaml .reeve/config.yaml
+cp $WORK/hello app.txt
+cp $WORK/old-test old_test.go
+exec git add -A
+exec git commit -q -m 'Set up reeve'
+exec git remote add origin $WORK/remote.git
+exec git remote -v
+! stdout 'https?://|git@|ssh://'
+
+reeve start greet --type fix
+cd ../app-worktrees/greet
+
+# The agent: the change, and a test file main has deleted.
+cp $WORK/hello-bye app.txt
+exec git rm -q old_test.go
+exec git add -A
+exec git commit -q -m 'say bye'
+
+cp $WORK/one-finding $WORK/findings
+exits 1 reeve done
+stdout '^ok +secrets scan +[0-9.]+s'
+stdout '^1 finding to answer:$'
+cp stdout $WORK/out
+exec sh -c 'sed -n "s/^  \([0-9a-f]\{8\}\) .*/\1/p" "$WORK/out" > "$WORK/id"'
+exec sh -c 'reeve answer "$(cat "$WORK/id")" "bye is meant to be short"'
+stdout 'answered [0-9a-f]{8}: not fixing: bye is meant to be short'
+
+# Everything passes; the deleted test file needs the human: exit 3.
+cp $WORK/none $WORK/findings
+exits 3 reeve done
+stdout '^Needs you: deleting 1 test file to approve. Run `reeve done` in your terminal.$'
+! exec git -C $WORK/remote.git rev-parse --verify -q refs/heads/fix/greet
+
+# The human on a terminal: the test passed on this tree, so it doesn't run
+# again; a "no" pushes nothing.
+rm $WORK/test-ran
+env REEVETEST_TTY=1
+stdin $WORK/no
+exits 1 reeve done
+stdout 'passed on this tree before'
+! exists $WORK/test-ran
+stdout '^  old_test.go$'
+stdout 'Approve deleting 1 test file\? \[y/N\]'
+stderr 'the changes weren''t approved, so nothing was pushed'
+! exec git -C $WORK/remote.git rev-parse --verify -q refs/heads/fix/greet
+
+# "y" approves and pushes.
+stdin $WORK/yes
+reeve done
+stdout 'passed on this tree before'
+! exists $WORK/test-ran
+stdout 'pushed fix/greet to origin'
+stdout '^reeve done: 1 finding declined; put this in the pull request''s description'
+stdout '^  - Not fixing: bye is meant to be short$'
+exists $WORK/repos/app/.git/reeve/declined-fix__greet.md
+exec git rev-parse HEAD
+cp stdout $WORK/head
+exec git -C $WORK/remote.git rev-parse refs/heads/fix/greet
+cmp stdout $WORK/head
+exec git rev-parse --abbrev-ref '@{upstream}'
+stdout '^origin/fix/greet$'
+
+reeve report
+stdout '## Disagreements \(not fixing\)'
+stdout 'Not fixing: bye is meant to be short'
+stdout 'approved on the terminal'
+
+exec git status --porcelain --untracked-files=all
+! stdout .
+exec git -C $WORK/repos/app status --porcelain --untracked-files=all
+! stdout .
+exec git worktree list
+! stdout reeve-review
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+level: standard
+commands:
+  test: touch "$WORK/test-ran"
+tests: ["**/*_test.go"]
+reviewers:
+  - id: fake
+    run: cat "$WORK/findings"
+-- hello --
+hello
+-- old-test --
+package app
+-- hello-bye --
+hello
+bye
+-- one-finding --
+[{"severity":"low","kind":"naming","file":"app.txt","line":2,"title":"bye is terse","detail":"say goodbye"}]
+-- none --
+[]
+-- no --
+n
+-- yes --
+y

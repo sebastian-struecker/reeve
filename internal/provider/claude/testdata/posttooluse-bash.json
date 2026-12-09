@@ -1,0 +1,24 @@
+{
+  "session_id": "e115beb5-bb75-483d-8390-4e7c1d1db6a2",
+  "transcript_path": "/Users/dev/.claude/projects/-tmp-reeve-scratch-repo1/e115beb5-bb75-483d-8390-4e7c1d1db6a2.jsonl",
+  "cwd": "/tmp/reeve-scratch/repo1",
+  "prompt_id": "50af9290-9d8c-4630-b501-27498b245349",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "git status --short"
+  },
+  "tool_response": {
+    "stdout": "",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01MjnFdZrNYCTW64WwEyodV5",
+  "duration_ms": 1321
+}

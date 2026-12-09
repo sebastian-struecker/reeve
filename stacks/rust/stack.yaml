@@ -1,0 +1,5 @@
+name: Rust
+order: 100
+files: [Cargo.toml, Cargo.lock]
+tests: ["**/tests/**/*.rs"]
+detect: Cargo.toml

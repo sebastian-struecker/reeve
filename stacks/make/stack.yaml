@@ -1,0 +1,15 @@
+name: Make
+order: 70
+detect: Makefile
+reads: makefile
+
+test:
+  - {target: test, cmd: make test}
+  - {target: check, cmd: make check}
+lint:
+  - {target: lint, cmd: make lint}
+  - {target: [fmt-check, vet], cmd: make fmt-check vet}
+  - {target: fmt-check, cmd: make fmt-check}
+  - {target: vet, cmd: make vet}
+audit:
+  - {target: audit, cmd: make audit}

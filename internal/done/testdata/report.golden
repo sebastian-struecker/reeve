@@ -1,0 +1,49 @@
+# reeve done: feature/x
+
+- When: 2026-12-05 10:30 (took 61.5s)
+- Level: strict
+- Commit: 0123456 on main fedcba9
+- Result: failed: test; 1 finding to answer
+
+## Disagreements (not fixing)
+
+- b53c17c5 low bug b.go slow loop (opus)
+  - Not fixing: runs once at start
+
+## To answer
+
+- 92eb47b1 medium bug c.go:9 off by one (breaker)
+  - The test:
+    func TestX(t *testing.T) {}
+
+## Fixed
+
+- 9b412152 high bug a.go:3 error ignored (opus)
+  - os.Remove's error is dropped.
+
+## Checks
+
+| Step | Result | Time | Note |
+|---|---|---|---|
+| rebase on main | ok | 0.1s |  |
+| lint | ok | 2.0s |  |
+| secrets scan | skipped | 0.0s | skipped by --skip-checks |
+| review opus | ok | 58.0s | 2 findings |
+| test | failed | 12.0s | exit 1 |
+
+## Skips
+
+- --skip-checks (human-only)
+- secrets scan: skipped by --skip-checks
+
+## Approvals
+
+None.
+
+## Drift
+
+- the reeve plugin for Claude Code isn't enabled for this repo; fix: claude plugin install reeve@reeve --scope local
+
+## Notes
+
+- full review: the reviewers changed since the last review

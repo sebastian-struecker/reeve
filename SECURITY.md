@@ -1,0 +1,104 @@
+# Security policy
+
+reeve runs on every tool call of a coding agent and decides what the agent may
+do, so a way around its guards is a security problem too.
+
+## Reporting a vulnerability
+
+Please don't open a public issue. Report it privately through GitHub:
+**Security → Report a vulnerability** on this repository
+([direct link](https://github.com/sebastian-struecker/reeve/security/advisories/new)).
+
+Include what you found, how to reproduce it, the reeve version (`reeve version`),
+your OS and, if it matters, your Claude Code version.
+
+You'll get an answer within a week. Once a fix is released, the advisory is
+published and you're credited unless you'd rather not be.
+
+## What counts
+
+- A way for an agent inside a reeve session to get past a guard: push
+  without `reeve done`, skip git hooks, run a human-only flag or command,
+  delete a test file `main` has, move `main`.
+- A secret that the secrets scan should catch and doesn't, or one that reeve
+  writes into a log, report or reviewer brief.
+- A problem in the install script, the release archives or their
+  checksums.
+- reeve running a command from a branch that only `main` should be able to set.
+
+reeve is the quality gate for coding agents you already trust to run on your
+machine; it is not a sandbox. Its guards read the commands an agent runs
+through its tools; they don't see a script that runs detached, outside the
+agent's process tree (one a scheduler, a service or another terminal
+starts, or one the agent's own shell forks off twice so it leaves that
+tree), nor a tool reeve doesn't read, such as an MCP server's. Its git hooks
+live in this clone, so a copy of the repo (`git clone`, `cp -r .git`) has
+none, and the one that keeps an agent from moving `main` needs git 2.28 or
+later. A sandbox keeps most of those in; "Running reeve in a sandbox" below
+says what it can't. Harm an agent can do in ways reeve never claims to guard
+against is not a vulnerability, though you're welcome to report it as an
+issue.
+
+## Running reeve in a sandbox
+
+A sandbox around the agent that can deny writes to paths keeps the files
+reeve's guards depend on out of reach of everything the agent runs, including
+what the hook doesn't see. A script a scheduler or service starts for the
+agent runs outside the sandbox, and neither can stop it. reeve ships no
+sandbox. Make these read-only for the agent:
+
+- `.git/hooks/`, where the pre-commit, pre-push and
+  reference-transaction hooks live.
+- `.git/config` and your global git config (`~/.gitconfig`,
+  `~/.config/git/`), which can set `core.hooksPath` and aliases. `reeve init`,
+  `reeve start`, `reeve clean` and `reeve remove` write `.git/config`, so run them
+  outside the sandbox. `reeve done` still pushes, but can't record the
+  branch's upstream.
+- The installed reeve (`~/.local/bin/reeve`, or wherever `REEVE_PREFIX` or
+  Homebrew put it) and the agent's reeve plugin.
+
+A session tested this way, with writes allowed only to the worktree, the
+clone's `.git/` (but `hooks/` and `config`), the temporary folder and the
+toolchain's caches, runs the whole journey: commits with the pre-commit
+hook, `reeve done`, the push. For Claude Code's sandbox, in the repo's
+`.claude/settings.json` (`reeve start` puts worktrees beside the clone, in
+`<clone>-worktrees/`, outside the working folder of the session that
+started them):
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {
+      "allowWrite": ["/path/to/clone/.git"],
+      "denyWrite": ["/path/to/clone/.git/hooks", "/path/to/clone/.git/config", "~/.gitconfig", "~/.config/git", "~/.local/bin"]
+    },
+    "network": {
+      "allowedDomains": ["github.com", "api.anthropic.com"]
+    }
+  }
+}
+```
+
+The network list needs the remote's host for the push and what the
+reviewers call; add your package registries for the tests. The plugin's
+hooks run outside Claude Code's sandbox, so they keep reading
+`.git/reeve/` and `main`.
+
+`.git/refs/` has to stay writable for the agent's commits, so a script
+the hook doesn't see, without the agent's environment, can still move
+`main`.
+
+`.git/reeve/` has to stay writable, because `reeve done` writes its review and
+report there. Both also trust what is kept there: the hook the settings
+it cached from `main`, `reeve done` the answers to findings. A write there
+that the hook misses can change them, and a sandbox doesn't close that gap.
+
+A sandbox can't tell `reeve done`'s push from any other, so the pre-push hook
+stays the push guard. A push the reeve hook doesn't see, such as a detached
+script's, can skip it with `--no-verify` or `REEVE_DONE_PUSH=1`, or push
+from a copy of the repo.
+
+## Supported versions
+
+Only the latest release gets fixes.

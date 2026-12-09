@@ -1,0 +1,73 @@
+# reeve with Claude Code alone, another tool alone, and both.
+# The other tool is the test-only fake provider (REEVETEST_FAKETOOL=1): its
+# hooks can't block a call before it runs, and faketool is its reviewer.
+
+env REEVETEST_FAKETOOL=1
+env FAKETOOL_LOG=$WORK/faketool.log
+
+# --- Claude Code alone: its hook answers over the wire, claude reviews.
+initrepo repos/claude
+cd repos/claude
+reeve init --provider claude
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+reeve start thing --type chore
+cd ../claude-worktrees/thing
+exec sh -c 'printf ''{"session_id":"s1","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push"}}'' "$PWD" > $WORK/push.json'
+stdin $WORK/push.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"deny"'
+exec sh -c 'echo work > work.txt && git add work.txt && git commit -q -m work'
+reeve done --draft
+stdout '^ok +review '
+grep 'reeve-review-.*\] -p --model opus' $WORK/claude.log
+! exists $WORK/faketool.log
+
+# --- The fake tool alone: its hook can't stop a call, so a block becomes a
+# report; faketool reviews.
+rm $WORK/claude.log
+cd $WORK/repos
+initrepo fake
+cd fake
+reeve init --provider fake
+grep '^install ' $WORK/faketool.log
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+reeve start thing --type chore
+cd ../fake-worktrees/thing
+exec sh -c 'printf ''{"event":"PreToolUse","session":"s1","cwd":"%s","kind":"shell","command":"git push"}'' "$PWD" > $WORK/fakepush.json'
+stdin $WORK/fakepush.json
+reeve hook --provider fake PreToolUse
+stdout '"context":"reeve would have blocked this call, but Fake Tool runs it anyway'
+! stdout '"deny"'
+exec sh -c 'echo work > work.txt && git add work.txt && git commit -q -m work'
+reeve done --draft
+grep 'review in .*reeve-review-.* \(REEVE_REVIEWER=1\)' $WORK/faketool.log
+! exists $WORK/claude.log
+
+# --- Both: one init installs both, sessions offer both, both review.
+cd $WORK/repos
+initrepo both
+cd both
+reeve init --provider claude,fake
+grep '^providers: \[claude, fake\]$' .reeve/config.yaml
+grep '"reeve@reeve": true' .claude/settings.local.json
+grep '"reeve": true' .faketool/settings.json
+exec git add .reeve .gitignore
+exec git commit -q -m 'Set up reeve'
+reeve start thing --type chore
+stdout 'cd .*both-worktrees/thing && claude    \(Claude Code\)$'
+stdout 'cd .*both-worktrees/thing && faketool    \(Fake Tool\)$'
+cd ../both-worktrees/thing
+exists .claude/settings.local.json
+exists .faketool/settings.json
+exec sh -c 'echo work > work.txt && git add work.txt && git commit -q -m work'
+rm $WORK/faketool.log
+rm $WORK/claude.log
+reeve done --draft
+grep 'reeve-review-.*\] -p --model opus' $WORK/claude.log
+grep 'review in .*reeve-review-' $WORK/faketool.log
+reeve report
+stdout 'opus'
+stdout 'fake-reviewer'
+

@@ -1,0 +1,17 @@
+# A repo's .reeve/config.yaml overrides these: scalars and maps key by key,
+# lists replace whole.
+
+level: standard
+
+# How reeve words the commits it makes itself: conventional
+# (Conventional Commits, `chore(reeve): …`) or plain.
+commits: conventional
+
+# A repo that sets no reviewers gets each listed provider's defaults and,
+# at level strict, the first provider's breaker (providers/<id>/provider.yaml).
+
+# Blocked inside agent sessions by the PreToolUse hook.
+guards:
+  human_only:
+    flags: [--skip-review, --skip-checks, --skip-tests, --force, --no-git-hooks]
+    commands: [reeve remove]

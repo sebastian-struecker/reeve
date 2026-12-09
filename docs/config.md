@@ -47,7 +47,7 @@ reviewers:
 | Key            | Runs |
 | -------------- | ---- |
 | `test`, `lint`, `audit` | One line or a list. A line is a shell command run from the repo root, or `{dir: <folder>, run: <command>}` to run it in a folder. Without `test` or `lint`, drift says so. [stacks.md](stacks.md#checks) says when each runs. |
-| `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. |
+| `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. It is stopped after 5 seconds: you are told, and the session skips it from then on. Keep it quick (the formatter's own binary, not a launcher like `npx`). |
 
 ## Levels
 
@@ -90,9 +90,9 @@ kind:
 | `chore` | behaviour stays the same (`behaviour-change`); no test is weakened (`weakened-test`) |
 
 On a fix, the breaker starts from the bug the fix targets. When the change
-edits a dependency file, the general lens also reports each dependency it
-adds (`new-dependency`): whether the change needs it, and whether the repo
-already has something that does the same job.
+edits a dependency file, the general lens also checks each dependency it
+adds, and reports one (`new-dependency`) when the change doesn't need it or
+the repo already has something that does the same job.
 
 Each finding blocks the push until it has an answer:
 `reeve answer <id> fixed` or `reeve answer <id> "why not"`. The next

@@ -29,6 +29,9 @@ func (r *run) pipeline() int {
 // prepare rebases on main and reads what the branch changes; ok is false
 // when the run stops with code.
 func (r *run) prepare() (code int, ok bool) {
+	if r.synced != nil {
+		r.record(*r.synced)
+	}
 	r.preRebase, _ = gitx.RevParse(r.root, "HEAD")
 	if s := r.step("rebase on main", r.rebase); s.Status == Failed {
 		fmt.Fprintf(r.o.Stderr, "reeve done: %s\n", s.Output)

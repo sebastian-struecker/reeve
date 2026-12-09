@@ -1,4 +1,4 @@
-# reeve done rebases on local main first; a conflict aborts the rebase and
+# reeve done rebases on main first; a conflict aborts the rebase and
 # leaves the branch exactly as it was (exit 1).
 
 initrepo repos/app
@@ -51,6 +51,28 @@ exec git status --porcelain
 exec git status
 ! stdout 'rebase'
 
+# Merged on the remote: an agent's reeve done first brings main up to the
+# remote's main, so it rebases on and reviews against what was merged.
+cd $WORK/repos/app
+exec git init -q --bare -b main $WORK/remote.git
+exec git remote add origin $WORK/remote.git
+exec git push -q --no-verify origin main
+reeve start synced --type feature
+exec git clone -q $WORK/remote.git $WORK/other
+cp $WORK/one $WORK/other/merged.txt
+exec git -C $WORK/other add merged.txt
+exec git -C $WORK/other commit -q -m 'merged elsewhere'
+exec git -C $WORK/other push -q origin main
+cd ../app-worktrees/synced
+cp $WORK/one synced.txt
+exec git add synced.txt
+exec git commit -q -m 'synced work'
+env CLAUDECODE=1
+reeve done
+stdout '^ok +sync main +[0-9.]+s  main updated to origin''s main \([0-9a-f]{7}\)$'
+exec git log --format=%s -3
+cmp stdout $WORK/synced.log
+
 -- config.yaml --
 version: $CONFIG_VERSION
 providers: [claude]
@@ -64,3 +86,7 @@ work
 main moves
 reeve config
 init
+-- synced.log --
+synced work
+merged elsewhere
+main clash

@@ -2,6 +2,7 @@ package hook
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/event"
@@ -24,6 +25,8 @@ type Options struct {
 	Dir      string           // reeve's own working folder, for a payload without a cwd
 	Reviewer bool             // REEVE_REVIEWER=1: one of reeve's own reviewers runs this
 	Now      func() time.Time // nil means time.Now
+	// FormatTimeout stops commands.format_check; 0 means formatTimeout.
+	FormatTimeout time.Duration
 }
 
 func (o Options) now() time.Time {
@@ -34,9 +37,10 @@ func (o Options) now() time.Time {
 }
 
 type call struct {
-	in *event.Call
-	f  facts
-	at time.Time // when the hook started
+	in            *event.Call
+	f             facts
+	at            time.Time // when the hook started
+	formatTimeout time.Duration
 }
 
 // A handler gathers what its event needs from the repo and decides; Run
@@ -77,7 +81,10 @@ func Run(name string, o Options, read func() (*event.Call, error)) (res *event.R
 	if err != nil { // not a reeve repo, or git failed outside one: stay out of the way
 		return nil
 	}
-	c := &call{in: in, f: repo, at: at}
+	c := &call{in: in, f: repo, at: at, formatTimeout: o.FormatTimeout}
+	if c.formatTimeout == 0 {
+		c.formatTimeout = formatTimeout
+	}
 	return c.answer(name, repo, h)
 }
 
@@ -108,13 +115,13 @@ func (c *call) answer(name string, r *Repo, h handler) *event.Result {
 		r.logError(name, o.err, c.at)
 	}
 	out := c.fitProvider(name, o.res)
-	if r.ConfigErr == nil || !firstWarning(r, c.sessionKey()) {
+	if r.ConfigErr == nil || !firstWarning(r, configMarker, c.sessionKey()) {
 		return out
 	}
 	if out == nil {
 		out = &event.Result{}
 	}
-	out.Message = configWarning(r.ConfigErr)
+	out.Message = strings.TrimSpace(configWarning(r.ConfigErr) + "\n" + out.Message)
 	return out
 }
 

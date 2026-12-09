@@ -36,7 +36,7 @@ tree), nor a tool reeve doesn't read, such as an MCP server's. Its git hooks
 live in this clone, so a copy of the repo (`git clone`, `cp -r .git`) has
 none, and the one that keeps an agent from moving `main` needs git 2.28 or
 later. That hook lets an agent fast-forward `main` to the remote's `main`,
-asked live (`reeve clean` and `reeve start` do), so reeve trusts whatever
+asked live (`reeve clean`, `reeve start` and `reeve done` do), so reeve trusts whatever
 the remote's `main` holds: if an agent can merge there, by its token or
 the hosting service's API, it can change the rules reeve reads. Protect `main` on
 the remote if that matters to you. The hook asks the remote without the

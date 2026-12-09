@@ -46,14 +46,40 @@ const TimeoutKind = "reviewer-timeout"
 func Unusable(f Finding) bool { return f.Kind == UnreadableKind || f.Kind == TimeoutKind }
 
 // Run kills a reviewer past Timeout and gives a TimeoutKind finding; a
-// non-zero exit is an error carrying the end of stderr.
+// non-zero exit is an error carrying the end of stderr. An answer reeve
+// can't read is asked for once more.
 func Run(dir string, rv config.Reviewer, brief string) ([]Finding, error) {
 	return run(dir, rv, brief, Timeout)
 }
 
 func run(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
+	start := time.Now()
+	fs, err := runOnce(dir, rv, brief, timeout, timeout)
+	if err != nil {
+		return fs, err
+	}
+	if limit, ok := retry(fs, time.Since(start), timeout); ok {
+		return runOnce(dir, rv, brief, limit, timeout)
+	}
+	return fs, nil
+}
+
+// retry: a malformed answer is most often a slip in the JSON, not the
+// review, so it is asked for once more, within what is left of timeout. A
+// first run that took more than half of it leaves too little: its answer
+// stands, since an agent's command limit is about as long as timeout.
+func retry(fs []Finding, took, timeout time.Duration) (time.Duration, bool) {
+	if len(fs) != 1 || fs[0].Kind != UnreadableKind || took > timeout/2 {
+		return 0, false
+	}
+	return timeout - took, true
+}
+
+// runOnce stops the reviewer at limit, but a timeout finding names the whole
+// timeout: its title makes its id, which must stay the same across runs.
+func runOnce(dir string, rv config.Reviewer, brief string, limit, timeout time.Duration) ([]Finding, error) {
 	var out, errb bytes.Buffer
-	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, timeout, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
+	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, limit, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
 	return outcome(rv.ID, exit{code, signaled, err}, timeout, out.String(), errb.String())
 }
 

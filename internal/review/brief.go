@@ -112,11 +112,13 @@ func answerText(answer string) string {
 
 // dependencies asks the general lens about each new dependency; the audit
 // checks the known advisories, this asks whether the repo needs it at all.
+// A needed one is no finding: the diff already shows it, and an answer of
+// "needed" only fills the declined list.
 func (b Brief) dependencies(s *strings.Builder) {
 	if len(b.Dependencies) == 0 || b.Lens == "breaker" {
 		return
 	}
-	fmt.Fprintf(s, "## Dependency files\n\nThis change edits %s. Report each dependency it adds (new-dependency): say whether the change needs it, and whether the repo already has something that does the same job. A changed version alone is no finding.\n\n", strings.Join(b.Dependencies, ", "))
+	fmt.Fprintf(s, "## Dependency files\n\nThis change edits %s. Check each dependency it adds, and report one (new-dependency) only when the change doesn't need it, or the repo already has something that does the same job; say which. A dependency the change needs is no finding, nor is a changed version.\n\n", strings.Join(b.Dependencies, ", "))
 }
 
 func (b Brief) diff(s *strings.Builder) {

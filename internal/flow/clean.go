@@ -29,7 +29,7 @@ func Clean(o CleanOptions) error {
 	if err != nil {
 		return err
 	}
-	if line := syncMain(repo); line != "" {
+	if line, _ := syncMain(repo); line != "" {
 		fmt.Fprintln(o.Stdout, line)
 	}
 	n, _, err := cleanRepo(repo, o.Dir, o.Stdout)

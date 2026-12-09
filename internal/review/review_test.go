@@ -254,6 +254,65 @@ func TestRunGivesTheBriefOnStdinWithReeveReviewerSet(t *testing.T) {
 	}
 }
 
+func TestRetry(t *testing.T) {
+	t.Parallel()
+	unreadable := Parse("opus", "not json")[0]
+	timedOut := Finding{Kind: TimeoutKind}
+	found := Finding{Kind: "bug"}
+	const limit = 10 * time.Minute
+	for name, tc := range map[string]struct {
+		fs   []Finding
+		took time.Duration
+		want time.Duration // 0: no retry
+	}{
+		"unreadable answer gets what is left": {[]Finding{unreadable}, 3 * time.Minute, 7 * time.Minute},
+		"unreadable after half the limit":     {[]Finding{unreadable}, 6 * time.Minute, 0},
+		"no findings":                         {nil, time.Minute, 0},
+		"findings":                            {[]Finding{found}, time.Minute, 0},
+		"timed out":                           {[]Finding{timedOut}, time.Minute, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := retry(tc.fs, tc.took, limit)
+			if got != tc.want || ok != (tc.want != 0) {
+				t.Errorf("retry = %v, %v; want %v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+// The process boundary: an unreadable answer runs the reviewer once more,
+// and only once.
+func TestRunAsksAgainAfterAnUnreadableAnswer(t *testing.T) {
+	testenv.Integration(t)
+	slip := config.Reviewer{ID: "slip", Run: `echo run >> runs.txt; if [ -e tried ]; then echo '[{"title":"t","file":"f"}]'; else touch tried; echo 'not json'; fi`}
+	dir := t.TempDir()
+	got, err := Run(dir, slip, "")
+	if err != nil || len(got) != 1 || got[0].Title != "t" {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	garbled := config.Reviewer{ID: "garbled", Run: `echo run >> runs.txt; echo 'not json'`}
+	dir = t.TempDir()
+	got, err = Run(dir, garbled, "")
+	if err != nil || len(got) != 1 || got[0].Kind != UnreadableKind {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "runs.txt")); string(b) != "run\nrun\n" {
+		t.Fatalf("runs: %q", b)
+	}
+}
+
+// The process boundary: a retry stopped at what was left of the time still
+// names the whole timeout, so the finding keeps its id.
+func TestRetryTimeoutKeepsItsID(t *testing.T) {
+	testenv.Integration(t)
+	rv := config.Reviewer{ID: "slip", Run: `if [ -e tried ]; then sleep 5; else touch tried; echo 'not json'; fi`}
+	got, err := run(t.TempDir(), rv, "", time.Second)
+	if err != nil || len(got) != 1 || got[0].Kind != TimeoutKind || got[0].Title != "reviewer timed out after 1s" {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
 // The process boundary: a reviewer past its timeout is killed.
 func TestRunTimesOutAsAFinding(t *testing.T) {
 	testenv.Integration(t)

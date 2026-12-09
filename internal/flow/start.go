@@ -166,9 +166,7 @@ func createSession(repo, wt, branch, typ string) (err error) {
 		gitx.RemoveWorktree(repo, wt, true)
 		gitx.DeleteBranch(repo, branch)
 		state.UnsetType(repo, branch)
-		if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
-			os.Remove(parent) // only if empty
-		}
+		removeWorktreesFolder(repo, wt)
 		err = fmt.Errorf("%w (the new worktree and branch were removed again)", err)
 	}()
 	if err := copySettings(repo, wt); err != nil {

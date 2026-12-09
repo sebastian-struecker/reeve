@@ -140,10 +140,16 @@ func cleanWorktree(repo, wt string) (string, error) {
 	if err := gitx.RemoveWorktree(repo, wt, false); err != nil {
 		return "", err
 	}
-	if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
-		os.Remove(parent) // reeve's ../<repo>-worktrees, only if now empty
-	}
+	removeWorktreesFolder(repo, wt)
 	return "", nil
+}
+
+// removeWorktreesFolder removes reeve's ../<repo>-worktrees, if wt was in it
+// and it is now empty.
+func removeWorktreesFolder(repo, wt string) {
+	if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
+		os.Remove(parent)
+	}
 }
 
 // within: path is dir or inside it, links resolved.

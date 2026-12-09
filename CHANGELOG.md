@@ -6,6 +6,9 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- The rules reeve gives agents say that a review finding asking to change
+  what the work covers, such as a new command, test suite or check, is
+  yours to decide: the agent asks you before answering it.
 - A `commands:` line a branch adds runs on that branch, after main's, in
   `reeve done`, `reeve check`, `reeve test`, `reeve lint` and `reeve
   audit`: a repo's first branch no longer skips the lint and test steps it

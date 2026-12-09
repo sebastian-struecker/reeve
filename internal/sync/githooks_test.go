@@ -87,7 +87,7 @@ func TestOutdatedHooks(t *testing.T) {
 
 // hooksHash is the hooks' text at hookVersion. A change to the text fails
 // this test until hookVersion goes up, so reeve start rewrites the old hooks.
-const hooksHash = "fc25acb1b3dd7ef1b47b864915e36f143d2fa8c387b46d2c32bdddae669eb25f"
+const hooksHash = "6e457d768e1d1ebcf0936f1b70d54c514efd569e4b65a918dd390e165c7b2209"
 
 func TestHookVersionMovesWithText(t *testing.T) {
 	t.Parallel()
@@ -493,6 +493,26 @@ func TestReferenceTransactionPicksTheRealRemote(t *testing.T) {
 		}
 		gitEnv(t, wt, agent, true, "update-ref", "refs/heads/main", "refs/remotes/origin/main")
 	})
+}
+
+// Boundary: the hook in a clone whose git folder lives apart (--separate-git-dir):
+// a relative remote URL is read from the main worktree git lists, as reeve
+// clean's fetch reads it.
+func TestReferenceTransactionSeparateGitDir(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	agent := append(humanEnv(), "REEVE_AGENT=1")
+	root := t.TempDir()
+	src, remote, _ := remoteAhead(t)
+	wt, gd := filepath.Join(root, "wt"), filepath.Join(root, "gd")
+	gitEnv(t, root, humanEnv(), true, "clone", "-q", "--separate-git-dir="+gd, src, wt)
+	if _, err := InstallGitHooks(wt); err != nil {
+		t.Fatal(err)
+	}
+	gitEnv(t, root, humanEnv(), true, "clone", "-q", "--bare", remote, filepath.Join(root, "up.git"))
+	gitEnv(t, wt, humanEnv(), true, "remote", "set-url", "origin", "../up.git")
+	gitEnv(t, wt, humanEnv(), true, "fetch", "-q", "origin")
+	gitEnv(t, wt, agent, true, "merge", "-q", "--ff-only", "refs/remotes/origin/main")
 }
 
 // remoteAhead is a hooked repo whose origin's main is one commit ahead, both

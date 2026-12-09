@@ -130,10 +130,14 @@ if git symbolic-ref -q refs/heads/main >/dev/null; then
 fi
 common=$(CDPATH= cd -P -- "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
 packed="$common/packed-refs"
-# clean_git runs git on this clone with none of the settings or programs the
-# agent's command carries in (-c, GIT_SSH_COMMAND, another HOME, ...), from
-# the clone's folder, where reeve done reads a relative remote URL from.
+# The main worktree, as git lists it first and reeve reads a relative remote
+# URL from (reeve clean fetches there).
+top=$(env -i PATH="$PATH" GIT_DIR="$common" git worktree list --porcelain </dev/null | sed -n '1s/^worktree //p')
+# clean_git runs git on this clone from there, with none of the settings or
+# programs the agent's command carries in (-c, GIT_SSH_COMMAND, another
+# HOME, ...).
 clean_git() {
+	[ -n "$top" ] || return 1
 	u=$(id -un) || return 1
 	case "$u" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
 	eval "home=~$u"
@@ -144,7 +148,7 @@ clean_git() {
 	set -- "$@" PATH="$PATH" HOME="$home" GIT_DIR="$common" git
 	# Move git's own arguments, the first n, behind the environment.
 	while [ "$n" -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
-	(CDPATH= cd -P -- "$common/.." && env -i "$@" </dev/null)
+	(CDPATH= cd -P -- "$top" && env -i "$@" </dev/null)
 }
 # The remote is picked as reeve done picks main's: branch.main.remote, origin,
 # or the only one, and asked live.

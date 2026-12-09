@@ -3,6 +3,7 @@ package slots
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -16,11 +17,28 @@ type Step struct {
 	Line config.Line
 
 	NotBlocking bool // set by Plan: its failure is shown but doesn't fail the run
+	Added       bool // set by Plan: the branch's config has the line and main's doesn't
 }
 
 // Name is like "test (go test ./...)" or "test (web: npm test)".
 func (s Step) Name() string {
 	return fmt.Sprintf("%s (%s)", s.Slot, s.Line)
+}
+
+// ForArgs: extra arguments target main's lines, so the lines a branch adds sit
+// out a run with arguments, unless main has none; held counts them.
+func ForArgs(steps []Step, args []string) (out []Step, held int) {
+	if len(args) == 0 || !slices.ContainsFunc(steps, func(s Step) bool { return !s.Added }) {
+		return steps, 0
+	}
+	for _, s := range steps {
+		if s.Added {
+			held++
+			continue
+		}
+		out = append(out, s)
+	}
+	return out, held
 }
 
 // Steps are slot's command lines, in the config's order.
@@ -40,7 +58,18 @@ func (s Step) Run(root string, args []string, st Streams) (code int, signaled bo
 // need a single step. A lone blocking step's exit code passes through;
 // otherwise any blocking failure gives 1.
 func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
-	steps := e.Plan(slot)
+	if e.BranchErr != nil {
+		fmt.Fprintf(st.Stderr, "reeve %s: this branch's %s doesn't load, so the lines it adds don't run: %v\n", slot, config.ConfigPath, e.BranchErr)
+	}
+	if e.Branch != nil {
+		if added, waits := e.Settings.Commands.AddedIn(e.Branch.Commands, slot, nil); waits && len(added) > 0 {
+			fmt.Fprintf(st.Stderr, "reeve %s: the %d line(s) this branch adds run once merged: it also changes main's commands.%s\n", slot, len(added), slot)
+		}
+	}
+	steps, held := ForArgs(e.Plan(slot), args)
+	if held > 0 {
+		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)
+	}
 	switch {
 	case len(steps) == 0:
 		return 0, ErrNotSet{slot}
@@ -95,5 +124,5 @@ func stepsSummary(slot string, failed, notBlocking []string, single bool) []stri
 // Plan asks git what the worktree changed against main, for the audit.
 func (e *Env) Plan(slot string) []Step {
 	files, err := gitx.WorktreeChanges(e.Root, gitx.BranchRef(gitx.DefaultBranch))
-	return Plan(PlanInput{Settings: e.Settings.Settings, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
+	return Plan(PlanInput{Settings: e.Settings.Settings, Branch: e.Branch, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
 }

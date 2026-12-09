@@ -107,6 +107,39 @@ func TestRunSteps(t *testing.T) {
 	if _, _, _, err := runSteps(t, root, settings(t, config.VersionLine())); !errors.As(err, &ErrNotSet{}) {
 		t.Fatalf("no lines: %v", err)
 	}
+
+	// A branch config that doesn't load says so, and main's line still runs.
+	var errb bytes.Buffer
+	env := &Env{Root: root, Settings: one, BranchErr: errors.New("bad yaml")}
+	if code, err := env.RunSteps("test", nil, Streams{Stdout: &bytes.Buffer{}, Stderr: &errb}); err != nil || code != 3 || !strings.Contains(errb.String(), "doesn't load, so the lines it adds don't run: bad yaml") {
+		t.Fatalf("broken branch config: code %d, err %v, stderr %q", code, err, errb.String())
+	}
+}
+
+// Extra arguments go to main's lines; the branch's sit out, unless main has none.
+func TestForArgs(t *testing.T) {
+	t.Parallel()
+	m, a := Step{Line: config.Line{Run: "m"}}, Step{Line: config.Line{Run: "a"}, Added: true}
+	cases := []struct {
+		name  string
+		steps []Step
+		args  []string
+		want  []Step
+		held  int
+	}{
+		{"no arguments", []Step{m, a}, nil, []Step{m, a}, 0},
+		{"arguments", []Step{m, a}, []string{"-run", "X"}, []Step{m}, 1},
+		{"none on main", []Step{a}, []string{"-run", "X"}, []Step{a}, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got, held := ForArgs(c.steps, c.args)
+			if !reflect.DeepEqual(got, c.want) || held != c.held {
+				t.Errorf("got %v, %d held", got, held)
+			}
+		})
+	}
 }
 
 // A block scalar's lines become one line in the step's name.

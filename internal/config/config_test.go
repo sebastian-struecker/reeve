@@ -199,6 +199,44 @@ func TestCommandsOf(t *testing.T) {
 	}
 }
 
+// AddedIn gives the lines a branch adds, each once, and waits when it drops
+// or changes one of main's lines in the slot, unless that line's folder is gone.
+func TestCommandsAddedIn(t *testing.T) {
+	t.Parallel()
+	main := Commands{Lint: Lines{{Run: "go vet ./..."}, {Dir: "web", Run: "npm run lint"}}}
+	vet, web := Line{Run: "go vet ./..."}, Line{Dir: "web", Run: "npm run lint"}
+	sc, app := Line{Run: "staticcheck ./..."}, Line{Dir: "app", Run: "npm run lint"}
+	webGone := func(d string) bool { return d == "web" }
+	cases := []struct {
+		name   string
+		slot   string
+		branch Commands
+		gone   func(string) bool
+		want   []Line
+		waits  bool
+	}{
+		{"none on main", "test", Commands{Test: Lines{{Run: "go test ./..."}}}, nil, []Line{{Run: "go test ./..."}}, false},
+		{"same lines", "lint", main, nil, nil, false},
+		{"reflowed", "lint", Commands{Lint: Lines{{Run: "go  vet\n./..."}, web}}, nil, nil, false},
+		{"one more", "lint", Commands{Lint: Lines{vet, web, sc}}, nil, []Line{sc}, false},
+		{"twice in spacing", "lint", Commands{Lint: Lines{vet, web, sc, {Run: "staticcheck  ./..."}}}, nil, []Line{sc}, false},
+		{"other folder", "lint", Commands{Lint: Lines{vet, web, app}}, nil, []Line{app}, false},
+		{"folder in the run", "lint", Commands{Lint: Lines{vet, {Run: "web: npm run lint"}}}, nil, []Line{{Run: "web: npm run lint"}}, true},
+		{"changed one", "lint", Commands{Lint: Lines{{Run: "go vet -all ./..."}, web}}, nil, []Line{{Run: "go vet -all ./..."}}, true},
+		{"dropped one, added one", "lint", Commands{Lint: Lines{vet, sc}}, nil, []Line{sc}, true},
+		{"moved folder", "lint", Commands{Lint: Lines{vet, app}}, webGone, []Line{app}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			got, waits := main.AddedIn(c.branch, c.slot, c.gone)
+			if !reflect.DeepEqual(got, c.want) || waits != c.waits {
+				t.Errorf("AddedIn = %q, waits %v; want %q, %v", got, waits, c.want, c.waits)
+			}
+		})
+	}
+}
+
 // A slot is one command line or a list of strings and {dir, run} maps;
 // anything else fails.
 func TestParseCommandLines(t *testing.T) {

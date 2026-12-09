@@ -19,15 +19,22 @@ exec git remote -v
 reeve start greet --type fix
 cd ../app-worktrees/greet
 
-# The agent: the change, and a test file main has deleted.
+# The agent: the change, a test file main has deleted, and a lint line
+# main doesn't have yet, which runs on this branch already.
 cp $WORK/hello-bye app.txt
 exec git rm -q old_test.go
+cp $WORK/branch-config.yaml .reeve/config.yaml
 exec git add -A
 exec git commit -q -m 'say bye'
+reeve lint
+exists $WORK/lint-ran
+rm $WORK/lint-ran
 
 cp $WORK/one-finding $WORK/findings
 exits 1 reeve done
 stdout '^ok +secrets scan +[0-9.]+s'
+stdout '^ok +lint \(touch .*\) +[0-9.]+s +added on this branch$'
+exists $WORK/lint-ran
 stdout '^1 finding to answer:$'
 cp stdout $WORK/out
 exec sh -c 'sed -n "s/^  \([0-9a-f]\{8\}\) .*/\1/p" "$WORK/out" > "$WORK/id"'
@@ -87,6 +94,17 @@ providers: [claude]
 level: standard
 commands:
   test: touch "$WORK/test-ran"
+tests: ["**/*_test.go"]
+reviewers:
+  - id: fake
+    run: cat "$WORK/findings"
+-- branch-config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+level: standard
+commands:
+  test: touch "$WORK/test-ran"
+  lint: touch "$WORK/lint-ran"
 tests: ["**/*_test.go"]
 reviewers:
   - id: fake

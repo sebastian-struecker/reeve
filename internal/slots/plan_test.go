@@ -1,6 +1,7 @@
 package slots
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -36,6 +37,52 @@ func TestPlanAudit(t *testing.T) {
 				if s.NotBlocking == c.blocks {
 					t.Errorf("%s: not blocking %v", s.Name(), s.NotBlocking)
 				}
+			}
+		})
+	}
+}
+
+// The lines a branch adds come after main's, marked; an added audit line
+// blocks as main's do. A branch that changes main's line adds none.
+func TestPlanBranchLines(t *testing.T) {
+	t.Parallel()
+	l := settings(t, config.VersionLine()+"commands: {test: t, audit: a}\n")
+	branch := &config.Config{Commands: config.Commands{
+		Test:  config.Lines{{Run: "t"}, {Run: "t2"}},
+		Audit: config.Lines{{Run: "a"}, {Run: "a2"}},
+	}}
+	changed := &config.Config{Commands: config.Commands{Test: config.Lines{{Run: "t -v"}, {Run: "t2"}}}}
+	moved := &config.Config{Commands: config.Commands{Test: config.Lines{{Dir: "app", Run: "t"}}}}
+	cases := []struct {
+		name   string
+		branch *config.Config
+		gone   func(string) bool
+		slot   string
+		want   []string
+	}{
+		{"no branch config", nil, nil, "test", []string{"t main"}},
+		{"added test line", branch, nil, "test", []string{"t main", "t2 added"}},
+		{"added audit line", branch, nil, "audit", []string{"a main notblocking", "a2 added notblocking"}},
+		{"none in lint", branch, nil, "lint", nil},
+		{"changed main's line: waits", changed, nil, "test", []string{"t main"}},
+		{"main's folder gone: runs", moved, func(string) bool { return true }, "test", []string{"t main", "t added"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, s := range Plan(PlanInput{Settings: l.Settings, Branch: c.branch, Gone: c.gone, Changed: []string{"main.go"}}, c.slot) {
+				g := s.Line.Run + " main"
+				if s.Added {
+					g = s.Line.Run + " added"
+				}
+				if s.NotBlocking {
+					g += " notblocking"
+				}
+				got = append(got, g)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
 	}

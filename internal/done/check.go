@@ -55,6 +55,9 @@ func (r *run) checkSteps(chErr error) []Step {
 	for _, f := range r.slotSteps("lint", false, "") {
 		steps = append(steps, f())
 	}
+	if _, err := r.branchConfig(); err != nil {
+		steps = append(steps, Step{Name: "branch config", Status: Warning, Note: "doesn't load, so the lines it adds don't run", Output: err.Error()})
+	}
 	return append(steps,
 		r.d.step("secrets scan", func(s *Step) { checkSecrets(s, r.root, r.files, chErr) }),
 		r.d.step("drift", func(s *Step) {

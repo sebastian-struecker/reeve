@@ -35,7 +35,7 @@ func weakenedAsks(main, branch config.Commands, gone func(dir string) bool) []as
 		b := branch.Of(sl)
 		var dropped []string
 		for _, line := range main.Of(sl) {
-			if !gone(line.Dir) && !slices.ContainsFunc(b, sameCommand(line)) {
+			if !gone(line.Dir) && !slices.ContainsFunc(b, line.Same) {
 				dropped = append(dropped, "`"+line.String()+"`")
 			}
 		}
@@ -63,12 +63,6 @@ func linesText(lines []config.Line) string {
 		out = append(out, "`"+l.String()+"`")
 	}
 	return strings.Join(out, ", ")
-}
-
-// sameCommand matches a line in the same folder that differs from line only
-// in spacing.
-func sameCommand(line config.Line) func(config.Line) bool {
-	return func(other config.Line) bool { return other.Dir == line.Dir && fields(other.Run) == fields(line.Run) }
 }
 
 // testsAsk: a glob the branch drops from tests: stops guarding the files it
@@ -116,5 +110,3 @@ func approvalsAsk(main, branch config.Approvals) (ask, bool) {
 		Detail: "approvals: ask on main, off on this branch (it applies once merged)",
 	}, true
 }
-
-func fields(cmd string) string { return strings.Join(strings.Fields(cmd), " ") }

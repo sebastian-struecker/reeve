@@ -9,26 +9,30 @@ import (
 )
 
 // commandLines is the report's Commands section: the branch's changes to
-// main's command lines, which run once merged, and the not-blocking audits.
+// main's command lines and the not-blocking audits.
 func (r *run) commandLines() []string {
 	var lines []string
-	if b, err := r.d.readBranch(r.root); err == nil && b != nil {
-		lines = append(commandsDiff(r.settings.Commands, b.Commands), testsDiff(r.settings.Tests, b.Tests)...)
+	if b, err := r.branchConfig(); err == nil && b != nil {
+		lines = append(commandsDiff(r.settings.Commands, b.Commands, r.gone), testsDiff(r.settings.Tests, b.Tests)...)
 	}
 	return append(lines, notBlockingLines(r.steps)...)
 }
 
-func commandsDiff(main, branch config.Commands) []string {
+// commandsDiff: an added line ran, unless its slot waits for the merge.
+func commandsDiff(main, branch config.Commands, gone func(dir string) bool) []string {
 	var out []string
 	for _, sl := range config.Slots {
 		m, b := main.Of(sl), branch.Of(sl)
-		for _, line := range b {
-			if !slices.ContainsFunc(m, sameCommand(line)) {
-				out = append(out, fmt.Sprintf("commands.%s: `%s` added on this branch (runs once merged)", sl, line))
+		added, waits := main.AddedIn(branch, sl, gone)
+		for _, line := range added {
+			l := fmt.Sprintf("commands.%s: `%s` added on this branch", sl, line)
+			if waits {
+				l += " (runs once merged: the branch changes main's commands." + sl + ")"
 			}
+			out = append(out, l)
 		}
 		for _, line := range m {
-			if !slices.ContainsFunc(b, sameCommand(line)) {
+			if !slices.ContainsFunc(b, line.Same) {
 				out = append(out, fmt.Sprintf("commands.%s: `%s` removed on this branch", sl, line))
 			}
 		}

@@ -14,12 +14,15 @@ type Streams = runx.Streams
 type ErrNotSet struct{ Key string }
 
 func (e ErrNotSet) Error() string {
-	return fmt.Sprintf("commands.%s is not set in %s on main", e.Key, config.ConfigPath)
+	return fmt.Sprintf("commands.%s is not set in %s", e.Key, config.ConfigPath)
 }
 
 type Env struct {
 	Root     string
 	Settings *config.Loaded
+	Branch   *config.Config // the branch's config, nil for none
+	// BranchErr: the branch's config doesn't load, so it adds no lines.
+	BranchErr error
 }
 
 func Open(dir string) (*Env, error) {
@@ -31,5 +34,6 @@ func Open(dir string) (*Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Env{Root: root, Settings: l}, nil
+	b, bErr := config.ReadBranch(root)
+	return &Env{Root: root, Settings: l, Branch: b, BranchErr: bErr}, nil
 }

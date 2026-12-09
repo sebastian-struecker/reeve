@@ -87,6 +87,30 @@ func (c Commands) Of(slot string) []Line {
 	return out
 }
 
+// Same: the same folder and a run that differs only in spacing.
+func (l Line) Same(other Line) bool {
+	return l.Dir == other.Dir && strings.Join(strings.Fields(l.Run), " ") == strings.Join(strings.Fields(other.Run), " ")
+}
+
+// AddedIn gives slot's lines that branch adds to c's, each once. waits: branch
+// drops or changes one of c's lines, so the slot's change waits for the merge
+// whole and a changed line doesn't run beside the old one. A line of c's whose
+// folder is gone (gone may be nil) can go without making the slot wait.
+func (c Commands) AddedIn(branch Commands, slot string, gone func(dir string) bool) (added []Line, waits bool) {
+	mine, theirs := c.Of(slot), branch.Of(slot)
+	for _, m := range mine {
+		if !slices.ContainsFunc(theirs, m.Same) && (gone == nil || !gone(m.Dir)) {
+			waits = true
+		}
+	}
+	for _, b := range theirs {
+		if !slices.ContainsFunc(mine, b.Same) && !slices.ContainsFunc(added, b.Same) {
+			added = append(added, b)
+		}
+	}
+	return added, waits
+}
+
 func (c Commands) lines(slot string) Lines {
 	switch slot {
 	case "test":

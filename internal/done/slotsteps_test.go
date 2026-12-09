@@ -53,6 +53,38 @@ func TestSlotStepsNone(t *testing.T) {
 	}
 }
 
+// A line the branch's config adds runs after main's, marked, and its failure
+// keeps the mark.
+func TestSlotStepsBranchLines(t *testing.T) {
+	t.Parallel()
+	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\ncommands: {test: echo main}\n")
+	testenv.Write(t, filepath.Join(r.root, config.ConfigPath), config.VersionLine()+"commands: {test: [echo main, exit 3], lint: echo lint}\n")
+	var got []string
+	for _, slot := range []string{"test", "lint"} {
+		for _, s := range parallel(r.slotSteps(slot, false, "")...) {
+			got = append(got, string(s.Status)+" "+s.Name+" "+s.Note)
+		}
+	}
+	want := []string{"ok test (echo main) ", "failed test (exit 3) added on this branch; exit 3", "ok lint (echo lint) added on this branch"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("steps %q", got)
+	}
+}
+
+// reeve check warns when the branch's config doesn't load, and still runs main's lint.
+func TestCheckStepsBrokenBranchConfig(t *testing.T) {
+	t.Parallel()
+	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\ncommands: {lint: \"true\"}\n")
+	testenv.Write(t, filepath.Join(r.root, config.ConfigPath), "commands: [\n")
+	var got []string
+	for _, s := range r.checkSteps(nil) {
+		got = append(got, string(s.Status)+" "+s.Name)
+	}
+	if want := []string{"ok lint (true)", "warning branch config"}; len(got) < 2 || !reflect.DeepEqual(got[:2], want) {
+		t.Errorf("steps %q", got)
+	}
+}
+
 // In the cheap stage the audits run after the lint steps, one after
 // another; --skip-checks skips them too. No audit step adds nothing.
 func TestLintAndAuditSteps(t *testing.T) {
@@ -106,6 +138,19 @@ func TestSlotStepsGoneFolder(t *testing.T) {
 	}
 	if want := []string{"skipped web/ is gone on this branch", "ok "}; !reflect.DeepEqual(got[:2], want) {
 		t.Fatalf("steps %q", got)
+	}
+}
+
+// A line the branch adds in a folder main has and the branch deleted is the
+// branch's mistake: it runs and fails rather than being skipped as gone.
+func TestSlotStepsAddedLineGoneFolder(t *testing.T) {
+	t.Parallel()
+	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\ncommands: {lint: \"true\"}\n")
+	r.d.mainFiles = func(string) ([]string, error) { return []string{"web/package.json"}, nil }
+	testenv.Write(t, filepath.Join(r.root, config.ConfigPath), config.VersionLine()+"commands: {lint: [\"true\", {dir: web, run: \"true\"}]}\n")
+	steps := parallel(r.slotSteps("lint", false, "")...)
+	if len(steps) != 2 || steps[1].Status != Failed || !strings.HasPrefix(steps[1].Note, addedNote+"; ") {
+		t.Fatalf("steps %+v", steps)
 	}
 }
 

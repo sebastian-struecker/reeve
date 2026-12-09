@@ -18,4 +18,4 @@ How to work:
 - Human-only flags (`--skip-review`, `--force`, `--no-git-hooks`, …) and `reeve remove`: only the human skips a step.
 - Git settings that skip hooks or redefine commands (`core.hooksPath`, `alias.*`, reeve's own `reeve.*`), and writes to git's hooks, settings or `.git/reeve/`.
 
-When a block stops the task, report it to the human and stop; don't look for a way around it. Edits to `.reeve/` take effect only once merged to main.
+When a block stops the task, report it to the human and stop; don't look for a way around it. Edits to `.reeve/` take effect only once merged to main, except a line added to `commands:`, which runs at once.

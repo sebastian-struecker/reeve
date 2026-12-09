@@ -41,6 +41,15 @@ func ForArgs(steps []Step, args []string) (out []Step, held int) {
 	return out, held
 }
 
+// runnable is what a run with args runs. Main's lines in a deleted folder go
+// first, so that the arguments then go to the branch's lines when no line of
+// main's is left.
+func runnable(steps []Step, args []string, gone func(dir string) bool) (run, skipped []Step, held int) {
+	run, skipped = withoutGone(steps, gone)
+	run, held = ForArgs(run, args)
+	return run, skipped, held
+}
+
 // withoutGone sets aside main's lines whose folder the branch removed: they
 // can't run. A line the branch adds runs even then, and fails.
 func withoutGone(steps []Step, gone func(dir string) bool) (out, skipped []Step) {
@@ -79,13 +88,12 @@ func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
 			fmt.Fprintf(st.Stderr, "reeve %s: the %d line(s) this branch adds run once merged: it also changes main's commands.%s\n", slot, len(added), slot)
 		}
 	}
-	steps, held := ForArgs(e.Plan(slot), args)
-	if held > 0 {
-		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)
-	}
-	steps, gone := withoutGone(steps, e.gone)
+	steps, gone, held := runnable(e.Plan(slot), args, e.gone)
 	for _, s := range gone {
 		fmt.Fprintf(st.Stderr, "reeve %s: skipped %s: %s/ is gone on this branch\n", slot, s.Name(), s.Line.Dir)
+	}
+	if held > 0 {
+		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)
 	}
 	switch {
 	case len(steps) == 0 && len(gone) > 0:

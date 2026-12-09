@@ -166,3 +166,36 @@ func TestWithoutGone(t *testing.T) {
 		t.Fatalf("skipped %+v", skipped)
 	}
 }
+
+func TestRunnable(t *testing.T) {
+	t.Parallel()
+	gone := func(dir string) bool { return dir == "web" }
+	mainWeb := Step{Slot: "test", Line: config.Line{Dir: "web", Run: "npm test"}}
+	mainRoot := Step{Slot: "test", Line: config.Line{Run: "go test ./..."}}
+	added := Step{Slot: "test", Line: config.Line{Run: "make test"}, Added: true}
+	cases := []struct {
+		name          string
+		steps         []Step
+		args          []string
+		run           []string
+		skipped, held int
+	}{
+		{"main's line gone: args go to the branch's", []Step{mainWeb, added}, []string{"-v"}, []string{"make test"}, 1, 0},
+		{"main's line left: args go to it", []Step{mainWeb, mainRoot, added}, []string{"-v"}, []string{"go test ./..."}, 1, 1},
+		{"no args: all that can run runs", []Step{mainWeb, mainRoot, added}, nil, []string{"go test ./...", "make test"}, 1, 0},
+		{"every line gone: none runs", []Step{mainWeb}, nil, nil, 1, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			run, skipped, held := runnable(c.steps, c.args, gone)
+			var got []string
+			for _, s := range run {
+				got = append(got, s.Line.Run)
+			}
+			if !reflect.DeepEqual(got, c.run) || len(skipped) != c.skipped || held != c.held {
+				t.Fatalf("run %q, skipped %d, held %d", got, len(skipped), held)
+			}
+		})
+	}
+}

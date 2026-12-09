@@ -60,12 +60,7 @@ func gitDeletes(dir string, args []string, isDir func(string) bool) []gone {
 	sub, rest := gitSub(args)
 	switch sub {
 	case "rm":
-		for _, a := range rest {
-			if a == "--cached" {
-				return nil
-			}
-		}
-		return deleted(operands(rest, nil))
+		return deleted(gitPathArgs(sub, rest))
 	case "mv":
 		return moves(dir, rest, isDir, nil)
 	}

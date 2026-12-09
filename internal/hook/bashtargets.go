@@ -198,10 +198,8 @@ func gitPathArgs(sub string, args []string) []string {
 	case "restore":
 		return operands(args, map[string]bool{"-s": true, "--source": true})
 	case "rm":
-		for _, a := range args {
-			if a == "--cached" {
-				return nil // the index only
-			}
+		if slices.Contains(args, "--cached") {
+			return nil // the index only
 		}
 		return operands(args, nil)
 	case "mv":

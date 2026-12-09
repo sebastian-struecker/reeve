@@ -33,9 +33,9 @@ func runSteps(slot string) func(host, string, []string, io.Writer, io.Writer) in
 		if help {
 			return parseExit(newFlags(slot, stderr), flag.ErrHelp, stdout)
 		}
-		env, code := openSlots(dir, slot, stderr)
-		if env == nil {
-			return code
+		env, err := slots.Open(dir)
+		if err != nil {
+			return fail(stderr, slot, err)
 		}
 		code, err := env.RunSteps(slot, rest, slots.Streams{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
 		if err != nil {
@@ -43,13 +43,4 @@ func runSteps(slot string) func(host, string, []string, io.Writer, io.Writer) in
 		}
 		return code
 	}
-}
-
-// On failure openSlots reports and returns nil and the exit code.
-func openSlots(dir, name string, stderr io.Writer) (*slots.Env, int) {
-	env, err := slots.Open(dir)
-	if err != nil {
-		return nil, fail(stderr, name, err)
-	}
-	return env, exitOK
 }

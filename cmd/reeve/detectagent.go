@@ -9,17 +9,7 @@ import (
 // CLAUDECODE=1 for the commands its agent runs) or, since an agent can unset
 // those, above. Above runs last: it lists the processes.
 func detectAgent(getenv func(string) string, ps []*provider.Provider, above func() bool) bool {
-	if getenv("REEVE_AGENT") == "1" {
-		return true
-	}
-	for _, p := range ps {
-		for _, v := range p.AgentEnv {
-			if getenv(v) != "" {
-				return true
-			}
-		}
-	}
-	return above()
+	return getenv("REEVE_AGENT") == "1" || len(agentTools(getenv, ps)) > 0 || above()
 }
 
 // agentTools are the providers whose agent_env is set: the tool running reeve,

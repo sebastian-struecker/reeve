@@ -41,6 +41,19 @@ func ForArgs(steps []Step, args []string) (out []Step, held int) {
 	return out, held
 }
 
+// withoutGone sets aside main's lines whose folder the branch removed: they
+// can't run. A line the branch adds runs even then, and fails.
+func withoutGone(steps []Step, gone func(dir string) bool) (out, skipped []Step) {
+	for _, s := range steps {
+		if !s.Added && gone(s.Line.Dir) {
+			skipped = append(skipped, s)
+			continue
+		}
+		out = append(out, s)
+	}
+	return out, skipped
+}
+
 // Steps are slot's command lines, in the config's order.
 func Steps(s *config.Settings, slot string) []Step {
 	var out []Step
@@ -62,7 +75,7 @@ func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
 		fmt.Fprintf(st.Stderr, "reeve %s: this branch's %s doesn't load, so the lines it adds don't run: %v\n", slot, config.ConfigPath, e.BranchErr)
 	}
 	if e.Branch != nil {
-		if added, waits := e.Settings.Commands.AddedIn(e.Branch.Commands, slot, nil); waits && len(added) > 0 {
+		if added, waits := e.Settings.Commands.AddedIn(e.Branch.Commands, slot, e.gone); waits && len(added) > 0 {
 			fmt.Fprintf(st.Stderr, "reeve %s: the %d line(s) this branch adds run once merged: it also changes main's commands.%s\n", slot, len(added), slot)
 		}
 	}
@@ -70,7 +83,13 @@ func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
 	if held > 0 {
 		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)
 	}
+	steps, gone := withoutGone(steps, e.gone)
+	for _, s := range gone {
+		fmt.Fprintf(st.Stderr, "reeve %s: skipped %s: %s/ is gone on this branch\n", slot, s.Name(), s.Line.Dir)
+	}
 	switch {
+	case len(steps) == 0 && len(gone) > 0:
+		return 0, nil
 	case len(steps) == 0:
 		return 0, ErrNotSet{slot}
 	case len(steps) > 1 && len(args) > 0:
@@ -124,5 +143,5 @@ func stepsSummary(slot string, failed, notBlocking []string, single bool) []stri
 // Plan asks git what the worktree changed against main, for the audit.
 func (e *Env) Plan(slot string) []Step {
 	files, err := gitx.WorktreeChanges(e.Root, gitx.BranchRef(gitx.DefaultBranch))
-	return Plan(PlanInput{Settings: e.Settings.Settings, Branch: e.Branch, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
+	return Plan(PlanInput{Settings: e.Settings.Settings, Branch: e.Branch, Gone: e.gone, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
 }

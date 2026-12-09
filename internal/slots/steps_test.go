@@ -149,3 +149,20 @@ func TestStepName(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestWithoutGone(t *testing.T) {
+	t.Parallel()
+	gone := func(dir string) bool { return dir == "web" }
+	steps := []Step{
+		{Slot: "test", Line: config.Line{Run: "go test ./..."}},
+		{Slot: "test", Line: config.Line{Dir: "web", Run: "npm test"}},
+		{Slot: "test", Line: config.Line{Dir: "web", Run: "npm run e2e"}, Added: true},
+	}
+	out, skipped := withoutGone(steps, gone)
+	if len(out) != 2 || out[1].Line.Run != "npm run e2e" {
+		t.Fatalf("kept %+v", out)
+	}
+	if len(skipped) != 1 || skipped[0].Line.Run != "npm test" {
+		t.Fatalf("skipped %+v", skipped)
+	}
+}

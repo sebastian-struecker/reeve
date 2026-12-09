@@ -128,6 +128,11 @@ An added line can't skip or soften one of main's, but it runs with the same
 reach as the branch's tests: like them, it could change the tree main's
 lines check. The reviewers see it in the diff.
 
+With `approvals: off` on `main`, `reeve done` asks none of these: each
+becomes a note in the report, and the hook no longer blocks deleting a
+test file. A branch that turns approvals off is itself asked about. A
+possible secret still fails the run (see [Secrets scan](#secrets-scan)).
+
 ### Approving
 
 `reeve done` doesn't ask on the terminal. It prints `Needs you: …` and
@@ -156,10 +161,6 @@ the guard stops the agent and names
 guard lets the deletion through and `reeve done` doesn't ask about it
 again, unless main changes the file meanwhile.
 
-With `approvals: off` on `main`, `reeve done` asks none of these: each
-becomes a note in the report, and the hook no longer blocks deleting a
-test file. A branch that turns approvals off is itself asked about.
-
 ## Secrets scan
 
 `reeve check` and `reeve done` scan the lines a branch adds, in every file
@@ -174,6 +175,5 @@ a regular file isn't scanned; the step names it and still passes.
 
 A hit fails the step, and the run, until it is redacted. If it is a false
 positive, approve it with `reeve approve <branch>`; the next `reeve done`
-passes it. reeve done doesn't wait for this approval: a hit stops the run
-before any reviewer sees the code. The approval holds for that line in
+passes it; `reeve done` doesn't wait for this approval. The approval holds for that line in
 that file, wherever it moves, and not for another. An agent can't approve.

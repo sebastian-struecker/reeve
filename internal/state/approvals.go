@@ -12,8 +12,7 @@ import (
 type Approval struct {
 	Key   string `json:"key"`
 	Shown string `json:"shown"` // for a human reading the file
-
-	When string `json:"when"`
+	When  string `json:"when"`
 }
 
 type approvalsFile struct {

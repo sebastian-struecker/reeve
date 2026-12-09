@@ -27,8 +27,13 @@ type InitOptions struct {
 	// NoGitHooks: this clone goes without; alone, in a repo already set up,
 	// init does only that.
 	NoGitHooks bool
-	TTY        bool   // asks which plugins to install on a terminal
-	Self       string // this reeve's path, to warn when PATH runs another; "" skips it
+	// Plugins, in a repo reeve is already set up in: init only enables the
+	// plugins of main's providers for this clone.
+	Plugins bool
+	// PluginDir is the folder reeve's install keeps its plugins in, or "".
+	PluginDir string
+	TTY       bool   // asks which plugins to install on a terminal
+	Self      string // this reeve's path, to warn when PATH runs another; "" skips it
 	// LookPath finds a program on PATH; nil is runx.LookPath.
 	LookPath func(string) (string, error)
 	Stdin    io.Reader
@@ -65,6 +70,9 @@ func Init(o InitOptions) error {
 		return err
 	}
 	initErr := config.Initialized(root)
+	if o.Plugins {
+		return pluginsAlone(root, initErr, o)
+	}
 	if initErr == nil && (o.GitHooks || o.NoGitHooks) {
 		return hooksAlone(root, o)
 	}
@@ -124,7 +132,7 @@ func initFiles(r initReport) (map[string]string, error) {
 
 // applyInit makes the changes; a failure undoes them all.
 func applyInit(root string, o InitOptions, r *initReport) (err error) {
-	tx := newInitTx(root, r.providers, !o.NoGitHooks)
+	tx := newInitTx(root, o.PluginDir, r.providers, !o.NoGitHooks)
 	defer func() {
 		if err != nil {
 			tx.rollback(o.Stderr)
@@ -176,6 +184,33 @@ func hooksAlone(root string, o InitOptions) error {
 		return initGitHooks(root, o.Stdout)
 	}
 	return noGitHooks(root, o.Stdout)
+}
+
+// pluginsAlone: in a repo reeve is already set up in, each clone enables
+// the plugins of main's providers for itself. It also moves a plugin to the
+// one in reeve's own folder, so it follows each upgrade of reeve.
+func pluginsAlone(root string, initErr error, o InitOptions) error {
+	if initErr != nil {
+		return initErr
+	}
+	l, err := config.Load(root)
+	if err != nil {
+		return err
+	}
+	ps := provider.Of(l.Providers)
+	for _, p := range ps {
+		if err := p.Driver.CheckInstall(root); err != nil {
+			return err
+		}
+		if _, err := p.Driver.Install(root, o.PluginDir); err != nil {
+			return err
+		}
+		fmt.Fprintf(o.Stdout, "plugin   enabled for this repo (%s)\n", p.Name)
+	}
+	if len(ps) == 0 {
+		fmt.Fprintln(o.Stdout, "no plugin to enable: .reeve/config.yaml on main names no providers")
+	}
+	return nil
 }
 
 // noGitHooks: this clone goes without reeve's git hooks, and drift stops asking.

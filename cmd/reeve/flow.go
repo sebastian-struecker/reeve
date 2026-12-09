@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/flow"
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/runx"
 	reevesync "github.com/sebastian-struecker/reeve/internal/sync"
@@ -73,6 +75,34 @@ func self() string {
 	return exe
 }
 
+// initFlagsClash: --upgrade and --plugins each stand alone, and the git
+// hooks are either wanted or not.
+func initFlagsClash(fs *flag.FlagSet, upgrade, plugins, gitHooks, noGitHooks bool) bool {
+	n := 0
+	fs.Visit(func(*flag.Flag) { n++ })
+	return (upgrade || plugins) && n > 1 || gitHooks && noGitHooks
+}
+
+// shareDir is the folder reeve's install keeps its plugins in: share/reeve
+// beside the bin folder of the reeve on PATH, the one the plugins' hooks
+// run. Symlinks stay as they are, so the path outlives an upgrade (as
+// Homebrew's /opt/homebrew/share/reeve does). "" when there is none.
+func shareDir(lookPath func(string) (string, error)) string {
+	bin, err := lookPath("reeve")
+	if err != nil {
+		return ""
+	}
+	bin, err = filepath.Abs(bin)
+	if err != nil {
+		return ""
+	}
+	dir := filepath.Join(filepath.Dir(filepath.Dir(bin)), "share", "reeve")
+	if !fsx.IsDir(dir) {
+		return ""
+	}
+	return dir
+}
+
 // newFlags reports errors to stderr and never exits by itself.
 func newFlags(name string, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet("reeve "+name, flag.ContinueOnError)
@@ -122,13 +152,12 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	gitHooks := fs.Bool("git-hooks", false, "install git hooks in this clone, which a first init does anyway: pre-commit runs reeve check, pre-push lets only reeve done push a session branch or an agent's push, reference-transaction keeps an agent from moving main (alone, in a repo already set up: only the hooks)")
 	noGitHooks := fs.Bool("no-git-hooks", false, "no git hooks in this clone (alone, in a repo already set up: removes them)")
 	upgrade := fs.Bool("upgrade", false, "rewrite reeve's .gitignore block for this reeve and the providers in .reeve/config.yaml (on a branch)")
+	plugins := fs.Bool("plugins", false, "in a repo already set up: only enable the plugins of the providers in .reeve/config.yaml for this clone, read from this reeve's install")
 	if err := fs.Parse(args); err != nil {
 		return parseExit(fs, err, stdout)
 	}
-	setupSet := false
-	fs.Visit(func(f *flag.Flag) { setupSet = setupSet || f.Name == "level" || f.Name == "provider" })
-	if fs.NArg() > 0 || (*upgrade && (setupSet || *gitHooks || *noGitHooks)) || (*gitHooks && *noGitHooks) {
-		return usageErr(stderr, "init", "usage: reeve init [--level standard|strict] [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --upgrade")
+	if fs.NArg() > 0 || initFlagsClash(fs, *upgrade, *plugins, *gitHooks, *noGitHooks) {
+		return usageErr(stderr, "init", "usage: reeve init [--level standard|strict] [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins")
 	}
 	if *upgrade {
 		if err := reevesync.Upgrade(reevesync.UpgradeOptions{Dir: dir, Stdout: stdout, Stderr: stderr}); err != nil {
@@ -143,6 +172,7 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 		return usageErr(stderr, "init", err.Error())
 	}
 	if err := flow.Init(flow.InitOptions{Dir: dir, Level: config.Level(*level), Provider: *provider, GitHooks: *gitHooks, NoGitHooks: *noGitHooks,
+		Plugins: *plugins, PluginDir: shareDir(runx.LookPath),
 		TTY: h.tty, Self: self(), LookPath: runx.LookPath, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr}); err != nil {
 		return fail(stderr, "init", err)
 	}

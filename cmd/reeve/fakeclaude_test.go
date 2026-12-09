@@ -13,8 +13,9 @@ import (
 
 // fakeClaude stands in for the claude CLI in testscripts. It logs each call
 // as "[<physical cwd>] <args>" to $REEVE_STUB_LOG and emulates:
-//   - plugin marketplace list --json: the marketplaces in $REEVE_STUB_STATE;
-//   - plugin marketplace add <source>: records "reeve";
+//   - plugin marketplace list --json: the reeve marketplace in
+//     $REEVE_STUB_STATE, from a folder (a path) or GitHub (a repo);
+//   - plugin marketplace add <source>: records it as reeve's source;
 //   - plugin install|uninstall <id> --scope local: sets or deletes
 //     enabledPlugins[<id>] in ./.claude/settings.local.json, keeping other
 //     keys (an emptied enabledPlugins stays {}, as claude 2.1.334 leaves it).
@@ -44,26 +45,18 @@ func fakeClaude() int {
 		io.Copy(io.Discard, os.Stdin)
 		fmt.Println("[]")
 	case hasPrefix(args, "plugin", "marketplace", "list"):
-		var list []map[string]string
+		list := []map[string]string{}
 		if data, err := os.ReadFile(filepath.Join(state, "marketplaces")); err == nil {
-			for _, name := range strings.Fields(string(data)) {
-				list = append(list, map[string]string{"name": name, "source": "directory"})
-			}
+			list = append(list, fakeMarketplace(strings.TrimSpace(string(data))))
 		}
 		out, _ := json.Marshal(list)
-		if list == nil {
-			out = []byte("[]")
-		}
 		fmt.Println(string(out))
 	case hasPrefix(args, "plugin", "marketplace", "add"):
 		os.MkdirAll(state, 0o755)
-		f, err := os.OpenFile(filepath.Join(state, "marketplaces"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
+		if err := os.WriteFile(filepath.Join(state, "marketplaces"), []byte(args[len(args)-1]+"\n"), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
-		fmt.Fprintln(f, "reeve")
-		f.Close()
 		fmt.Println("Successfully added marketplace: reeve")
 	case hasPrefix(args, "plugin", "install") && len(args) > 2 && scopeLocal(args):
 		if err := editSettings(true, func(enabled map[string]any) { enabled[args[2]] = true }); err != nil {
@@ -79,6 +72,14 @@ func fakeClaude() int {
 		fmt.Printf("Successfully uninstalled plugin: %s (scope: local)\n", args[2])
 	}
 	return 0
+}
+
+// fakeMarketplace is how claude lists the reeve marketplace from source.
+func fakeMarketplace(source string) map[string]string {
+	if filepath.IsAbs(source) {
+		return map[string]string{"name": "reeve", "source": "directory", "path": source}
+	}
+	return map[string]string{"name": "reeve", "source": "github", "repo": source}
 }
 
 func hasPrefix(args []string, prefix ...string) bool {

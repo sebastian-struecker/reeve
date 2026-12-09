@@ -32,25 +32,46 @@ func TestRunError(t *testing.T) {
 	}
 }
 
-func TestHasMarketplace(t *testing.T) {
+func TestMarketplaceSource(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, out string
-		want      bool
-		err       string
+		name, out, want, err string
 	}{
-		{"none", `[]`, false, ""},
-		{"others only", `[{"name":"other"}]`, false, ""},
-		{"ours", `[{"name":"other"},{"name":"reeve","source":"directory"}]`, true, ""},
-		{"not json", `Marketplaces:`, false, "unexpected output"},
+		{"none", `[]`, "", ""},
+		{"others only", `[{"name":"other","source":"directory","path":"/x"}]`, "", ""},
+		{"a folder", `[{"name":"other"},{"name":"reeve","source":"directory","path":"/opt/share/reeve"}]`, "/opt/share/reeve", ""},
+		{"github", `[{"name":"reeve","source":"github","repo":"sebastian-struecker/reeve"}]`, "sebastian-struecker/reeve", ""},
+		{"a url", `[{"name":"reeve","source":"url","url":"https://x/m.json"}]`, "https://x/m.json", ""},
+		{"a kind it doesn't read", `[{"name":"reeve","source":"npm"}]`, "npm", ""},
+		{"no source at all", `[{"name":"reeve"}]`, "unknown", ""},
+		{"not json", `Marketplaces:`, "", "unexpected output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := hasMarketplace([]byte(tc.out))
+			got, err := marketplaceSource([]byte(tc.out))
 			if got != tc.want || (err == nil) != (tc.err == "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
-				t.Errorf("got %v, %v; want %v, %q", got, err, tc.want, tc.err)
+				t.Errorf("got %q, %v; want %q, %q", got, err, tc.want, tc.err)
 			}
 		})
+	}
+}
+
+func TestSameSource(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"", "", true},
+		{"", "/opt/share/reeve", false},
+		{"/opt/share/reeve", "/opt/share/reeve/", true},
+		{"/opt/share/reeve", "/usr/local/share/reeve", false},
+		{"sebastian-struecker/reeve", "sebastian-struecker/reeve", true},
+		{"sebastian-struecker/reeve", "/opt/share/reeve", false},
+	} {
+		if got := sameSource(tc.a, tc.b); got != tc.want {
+			t.Errorf("sameSource(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
 	}
 }
 
@@ -180,21 +201,26 @@ func TestCLIRunsInRepoDir(t *testing.T) {
 	}
 }
 
-// Boundary: the claude CLI's marketplace list and add.
-func TestEnsureMarketplaceAddsOnlyWhenMissing(t *testing.T) {
+// Boundary: the claude CLI's marketplace list and add. A marketplace from
+// elsewhere is pointed at the folder; one already there is left alone.
+func TestEnsureMarketplaceAddsOnlyWhenElsewhere(t *testing.T) {
 	testenv.Integration(t)
 	log := stub(t)
 	dir := physDir(t)
-	added, err := EnsureMarketplace(dir)
-	if err != nil || !added {
-		t.Fatalf("first: added=%v err=%v", added, err)
-	}
-	added, err = EnsureMarketplace(dir)
-	if err != nil || added {
-		t.Fatalf("second: added=%v err=%v", added, err)
+	const folder = "/opt/share/reeve"
+	for i, tc := range []struct {
+		source string
+		added  bool
+	}{{MarketplaceRepo, true}, {folder, true}, {folder, false}} {
+		added, err := EnsureMarketplace(dir, tc.source)
+		if err != nil || added != tc.added {
+			t.Fatalf("call %d (%s): added=%v err=%v", i, tc.source, added, err)
+		}
 	}
 	want := "[" + dir + "] plugin marketplace list --json\n" +
 		"[" + dir + "] plugin marketplace add sebastian-struecker/reeve\n" +
+		"[" + dir + "] plugin marketplace list --json\n" +
+		"[" + dir + "] plugin marketplace add " + folder + "\n" +
 		"[" + dir + "] plugin marketplace list --json"
 	if got := calls(t, log); got != want {
 		t.Fatalf("calls:\n%s\nwant:\n%s", got, want)
@@ -207,7 +233,7 @@ func TestDriverInstallKeptText(t *testing.T) {
 	testenv.Integration(t)
 	stub(t)
 	t.Setenv("REEVE_STUB_FAIL", "plugin install")
-	kept, err := (Driver{}).Install(physDir(t))
+	kept, err := (Driver{}).Install(physDir(t), "")
 	if err == nil || !strings.Contains(err.Error(), "stub claude: refusing: plugin install reeve@reeve --scope local") {
 		t.Fatalf("err = %v", err)
 	}

@@ -4,16 +4,20 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
 const (
-	MarketplaceName   = "reeve"
-	MarketplaceSource = "sebastian-struecker/reeve"
-	PluginID          = "reeve@" + MarketplaceName
+	MarketplaceName = "reeve"
+	// MarketplaceRepo serves the plugin when reeve's install has no plugin
+	// folder (go run, or a build that copied only the binary).
+	MarketplaceRepo = "sebastian-struecker/reeve"
+	PluginID        = "reeve@" + MarketplaceName
 
 	// LocalScope enables the plugin for one clone only.
 	LocalScope    = "local"
@@ -45,36 +49,51 @@ func runError(args []string, stdout, stderr string, err error) error {
 	return fmt.Errorf("claude %s: %w", strings.Join(args, " "), err)
 }
 
-// EnsureMarketplace skips a marketplace of that name claude already knows.
-func EnsureMarketplace(dir string) (bool, error) {
+// EnsureMarketplace points claude's reeve marketplace at source, a folder or
+// a GitHub repo; added reports whether it changed what claude had. Adding
+// the name again moves it, for every repo that has the plugin installed.
+func EnsureMarketplace(dir, source string) (bool, error) {
 	out, err := run(dir, "plugin", "marketplace", "list", "--json")
 	if err != nil {
 		return false, err
 	}
-	known, err := hasMarketplace(out)
-	if err != nil || known {
+	current, err := marketplaceSource(out)
+	if err != nil || sameSource(current, source) {
 		return false, err
 	}
-	if _, err := run(dir, "plugin", "marketplace", "add", MarketplaceSource); err != nil {
+	if _, err := run(dir, "plugin", "marketplace", "add", source); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// hasMarketplace reads the output of claude plugin marketplace list --json.
-func hasMarketplace(listJSON []byte) (bool, error) {
+// marketplaceSource reads the output of claude plugin marketplace list
+// --json: where the reeve marketplace comes from, or "" when claude doesn't
+// know it.
+func marketplaceSource(listJSON []byte) (string, error) {
 	var list []struct {
-		Name string `json:"name"`
+		Name   string `json:"name"`
+		Source string `json:"source"`
+		Path   string `json:"path"`
+		Repo   string `json:"repo"`
+		URL    string `json:"url"`
 	}
 	if err := json.Unmarshal(listJSON, &list); err != nil {
-		return false, fmt.Errorf("claude plugin marketplace list --json: unexpected output: %v", err)
+		return "", fmt.Errorf("claude plugin marketplace list --json: unexpected output: %v", err)
 	}
 	for _, m := range list {
 		if m.Name == MarketplaceName {
-			return true, nil
+			return cmp.Or(m.Path, m.Repo, m.URL, m.Source, "unknown"), nil
 		}
 	}
-	return false, nil
+	return "", nil
+}
+
+func sameSource(a, b string) bool {
+	if a == "" || b == "" {
+		return a == b
+	}
+	return a == b || filepath.IsAbs(a) && filepath.Clean(a) == filepath.Clean(b)
 }
 
 func Install(dir, scope string) error {

@@ -82,14 +82,3 @@ func askNoReview(o InitOptions, in *bufio.Reader, chosen []string) bool {
 		"Go without review for now (writes reviewers: [])? [y/N] "
 	return runx.Yes(runx.Ask(in, o.Stdout, prompt))
 }
-
-func addPluginHint(indent string) string {
-	var lines []string
-	for _, p := range provider.All() {
-		lines = append(lines, indent+p.Name+":")
-		for _, h := range p.InstallHint {
-			lines = append(lines, indent+"  "+h)
-		}
-	}
-	return strings.Join(lines, "\n")
-}

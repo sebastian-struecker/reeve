@@ -40,10 +40,22 @@ stdout '^level: standard$'
 stderr 'already set up'
 stderr 'reeve init --upgrade'
 
+# Once reeve's install has its plugin folder beside its bin folder, init
+# --plugins moves claude's marketplace there (claude reads a folder's plugin
+# in place, so it follows each upgrade) and enables the plugin; a second
+# run finds the folder already there and adds nothing.
+mkdir $WORK/dist/share/reeve
+reeve init --plugins
+stdout '^plugin   enabled for this repo \(Claude Code\)$'
+reeve init --plugins
+grep -count=1 'plugin marketplace add .*/dist/share/reeve$' $WORK/claude.log
+
 # On a terminal: the plugin question; Enter keeps the ticked Claude Code.
 env REEVETEST_TTY=1
 initrepo $WORK/two
 cd $WORK/two
+! reeve init --plugins
+stderr 'reeve is not set up in this repo'
 stdin $WORK/enter
 reeve init
 stdout 'Claude Code'

@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -27,8 +28,11 @@ func (Driver) CheckInstall(root string) error {
 	return nil
 }
 
-func (Driver) Install(root string) (string, error) {
-	added, err := EnsureMarketplace(root)
+// Install reads the plugin from plugins, reeve's own folder, when its
+// install has one: Claude Code loads a folder's plugin in place, so it
+// follows each upgrade of reeve. Without one, it comes from the repo.
+func (Driver) Install(root, plugins string) (string, error) {
+	added, err := EnsureMarketplace(root, cmp.Or(plugins, MarketplaceRepo))
 	if err != nil {
 		return keptText(added), err
 	}

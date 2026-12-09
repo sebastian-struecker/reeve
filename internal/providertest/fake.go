@@ -27,7 +27,6 @@ blocks_before: false
 long_command: "with faketool's run_long command"
 enter_worktree: "Run faketool's chdir {path}, and work only there."
 local_files: [.faketool/settings.json]
-install_hint: [faketool plugin add reeve]
 reviewers:
   - {id: fake-reviewer, run: faketool review, lens: general}
 breaker: {id: fake-breaker, run: faketool review, lens: breaker}
@@ -78,7 +77,7 @@ func (Driver) Encode(name string, r *event.Result) ([]byte, error) {
 
 func (Driver) CheckInstall(root string) error { return nil }
 
-func (Driver) Install(root string) (string, error) {
+func (Driver) Install(root, _ string) (string, error) {
 	logLine("install " + root)
 	if os.Getenv("FAKETOOL_FAIL") == "install" {
 		return "", errors.New("faketool plugin add reeve: failed")

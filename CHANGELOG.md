@@ -6,6 +6,18 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- Every install of reeve (Homebrew, the install script, `make install`)
+  carries its Claude Code plugin in `share/reeve`, and `reeve init` has
+  Claude Code read the plugin from there. Upgrading reeve now upgrades the
+  plugin too, in every repo, from the next session on; before, each repo
+  kept the plugin version it was set up with.
+- `reeve init --plugins` enables the plugins of the providers in
+  `.reeve/config.yaml` for a clone of a repo already set up, and moves the
+  Claude Code plugin to the one beside this reeve. Run it once in one repo
+  after upgrading: the move applies to every repo. The drift check
+  suggests it for a clone without the plugin, instead of the commands to
+  type.
+
 ## 0.15.0
 
 - `reeve done` first brings `main` up to the remote's `main`, as `reeve

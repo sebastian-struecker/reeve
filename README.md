@@ -56,6 +56,11 @@ brew install sebastian-struecker/reeve/reeve
 make install
 ```
 
+Each install puts reeve's plugin beside the binary, in `share/reeve`, and
+`reeve init` has Claude Code read the plugin from there. Upgrading reeve
+(`brew upgrade reeve`, the install script again, or `make install`)
+upgrades the plugin in every repo with it, from the next session on.
+
 ## Quickstart
 
 ```sh
@@ -149,8 +154,10 @@ commands:
 | Claude Code | `claude`     | [`providers/claude/`](providers/claude/) |
 
 `reeve init --provider` takes one, several joined with commas, or `none`,
-and installs each plugin for this clone. By hand, for Claude Code:
-`claude plugin marketplace add sebastian-struecker/reeve && claude plugin install reeve@reeve --scope local`.
+and installs each plugin for this clone. In another clone of a repo
+already set up, or to move a plugin to the one beside this reeve,
+`reeve init --plugins` enables the plugins of the providers in
+`.reeve/config.yaml`.
 
 ## Contributing
 

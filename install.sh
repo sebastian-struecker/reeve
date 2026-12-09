@@ -52,6 +52,14 @@ cp "$tmp/x/bin/reeve" "$prefix/bin/.reeve-new"
 chmod 755 "$prefix/bin/.reeve-new"
 mv -f "$prefix/bin/.reeve-new" "$prefix/bin/reeve"
 
+# The plugin folder: Claude Code reads the plugin from here, so it follows
+# this install.
+mkdir -p "$prefix/share"
+rm -rf "$prefix/share/.reeve-new"
+cp -R "$tmp/x/share/reeve" "$prefix/share/.reeve-new"
+rm -rf "$prefix/share/reeve"
+mv "$prefix/share/.reeve-new" "$prefix/share/reeve"
+
 echo "installed $("$prefix/bin/reeve" version) in $prefix/bin/reeve"
 case ":$PATH:" in
 *":$prefix/bin:"*) ;;

@@ -56,19 +56,24 @@ validate:
 	elif [ -n "$$CI" ]; then echo "claude not found: CI must validate the manifests" >&2; exit 1; \
 	else echo "claude not found: skipping manifest validation"; fi
 
-## build: the host reeve into $(DIST)/bin/reeve
+## build: the host reeve into $(DIST)/bin/reeve, its plugin folder into $(DIST)/share/reeve
 DIST ?= $(CURDIR)/dist
 build:
 	mkdir -p "$(DIST)/bin"
 	cd $(REEVE_DIR) && CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o "$(DIST)/bin/reeve" ./cmd/reeve
+	cd $(REEVE_DIR) && sh scripts/share.sh "$(DIST)/share/reeve"
 
-## install: copy the build into $(PREFIX) (default ~/.local): bin/reeve
+## install: copy the build into $(PREFIX) (default ~/.local): bin/reeve and share/reeve
 # Renamed into place: a running hook never sees half a binary.
 PREFIX ?= $(HOME)/.local
 install: build
-	mkdir -p "$(PREFIX)/bin"
+	mkdir -p "$(PREFIX)/bin" "$(PREFIX)/share"
 	cp "$(DIST)/bin/reeve" "$(PREFIX)/bin/.reeve-new"
 	mv -f "$(PREFIX)/bin/.reeve-new" "$(PREFIX)/bin/reeve"
+	rm -rf "$(PREFIX)/share/.reeve-new"
+	cp -R "$(DIST)/share/reeve" "$(PREFIX)/share/.reeve-new"
+	rm -rf "$(PREFIX)/share/reeve"
+	mv "$(PREFIX)/share/.reeve-new" "$(PREFIX)/share/reeve"
 	@echo "installed $(PREFIX)/bin/reeve"
 	@found=$$(command -v reeve 2>/dev/null); \
 	case "$$found" in \

@@ -19,6 +19,7 @@ func (d Drift) String() string { return d.Problem + "; fix: " + d.Fix }
 
 const (
 	FixUpgrade = "reeve init --upgrade"
+	FixPlugins = "reeve init --plugins"
 )
 
 // Check lists how the repo at root is behind this reeve. l is read from main.
@@ -63,7 +64,7 @@ func pluginDrift(providers []string, off map[string]bool) []Drift {
 	var out []Drift
 	for _, p := range provider.Of(providers) {
 		if off[p.ID] {
-			out = append(out, Drift{fmt.Sprintf("the reeve plugin for %s isn't enabled for this repo", p.Name), strings.Join(p.InstallHint, " && ")})
+			out = append(out, Drift{fmt.Sprintf("the reeve plugin for %s isn't enabled for this repo", p.Name), FixPlugins})
 		}
 	}
 	return out

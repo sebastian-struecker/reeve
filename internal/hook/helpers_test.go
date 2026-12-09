@@ -3,6 +3,7 @@ package hook
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -147,8 +148,11 @@ func (f *memFacts) rel(p string) (string, bool) {
 	return "", false
 }
 
-func (f *memFacts) testDeleteApproved(file string) (bool, error) { return f.approved[file], nil }
-func (f *memFacts) branch() string                               { return "feature/x" }
+func (f *memFacts) unapprovedDeletes(_ string, files []string) ([]string, error) {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool { return f.approved[file] }), nil
+}
+
+func (f *memFacts) branch() string { return "feature/x" }
 
 func (f *memFacts) mainTestFiles() ([]string, error) {
 	f.testAsks++

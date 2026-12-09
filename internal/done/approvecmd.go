@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
@@ -46,7 +48,10 @@ func Approve(o ApproveOptions) (int, error) {
 	}
 	var a asking
 	if len(o.TestDeletes) > 0 {
-		a, err = testDeletesAsking(t, o.TestDeletes)
+		var ps []string
+		if ps, err = repoPaths(t.root, absPaths(o.Dir, o.TestDeletes)); err == nil {
+			a, err = testDeletesAsking(t, ps)
+		}
 	} else {
 		a, err = pendingAsking(t)
 	}
@@ -90,7 +95,6 @@ func testDeletesAsking(t target, paths []string) (asking, error) {
 		after:  "The agent may delete them now; reeve done won't ask about them again.",
 	}
 	for _, p := range paths {
-		p = path.Clean(filepath.ToSlash(p))
 		objs, err := gitx.Objects(t.root, gitx.BranchRef(gitx.DefaultBranch)+":"+p)
 		if err != nil || len(objs) != 1 || objs[0].Type != "blob" {
 			return asking{}, fmt.Errorf("%s isn't a file on %s", p, gitx.DefaultBranch)
@@ -101,6 +105,35 @@ func testDeletesAsking(t target, paths []string) (asking, error) {
 		a.items = append(a.items, item{Kind: kindTest, Part: p, Shown: p, Key: state.TestDeleteKey(p, objs[0].Data)})
 	}
 	return a, nil
+}
+
+// absPaths makes the paths absolute from dir, with symlinks in their
+// folders resolved as git resolves the repo's root; the files themselves may
+// be gone already.
+func absPaths(dir string, ps []string) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		out[i] = filepath.Join(fsx.Real(filepath.Dir(p)), filepath.Base(p))
+	}
+	return out
+}
+
+// repoPaths: the absolute paths as slash paths from root, each once.
+func repoPaths(root string, abs []string) ([]string, error) {
+	var out []string
+	for _, p := range abs {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p, root)
+		}
+		if rel = filepath.ToSlash(rel); !slices.Contains(out, rel) {
+			out = append(out, rel)
+		}
+	}
+	return out, nil
 }
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.

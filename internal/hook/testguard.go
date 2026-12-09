@@ -8,6 +8,7 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/sebastian-struecker/reeve/internal/event"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
@@ -18,9 +19,9 @@ import (
 // no tests: (also when main's config doesn't load), the guard is off.
 
 func reasonTestDelete(rel, branch string) string {
-	approve := "reeve approve --test-delete " + rel
+	approve := "reeve approve --test-delete " + runx.ShellQuote(rel)
 	if branch != "" {
-		approve += " " + branch
+		approve += " " + runx.ShellQuote(branch)
 	}
 	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop; they can approve it with `" + approve + "`, and then you may. Adding and editing tests is fine."
 }
@@ -40,44 +41,65 @@ func testGuard(c *call, cmds []Cmd) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, f := range files {
-		for _, g := range gones {
-			if !hits(g.from, f) || isTest(movedTo(g, f)) {
-				continue
-			}
-			if ok, err := c.f.testDeleteApproved(f); err != nil || !ok {
-				return reasonTestDelete(f, c.f.branch()), err
-			}
-		}
+	blocked := testsGone(files, gones, isTest)
+	if len(blocked) == 0 {
+		return "", nil
+	}
+	branch := c.f.branch()
+	open, err := c.f.unapprovedDeletes(branch, blocked)
+	if err != nil {
+		return reasonTestDelete(blocked[0], branch), err
+	}
+	if len(open) > 0 {
+		return reasonTestDelete(open[0], branch), nil
 	}
 	return "", nil
 }
 
-// testDeleteApproved reads the branch's approvals and main's copy of file
-// only for a deletion the guard would block.
+// testsGone: main's test files that gones delete or move to a non-test path.
+func testsGone(files []string, gones []gone, isTest func(string) bool) []string {
+	var out []string
+	for _, f := range files {
+		for _, g := range gones {
+			if hits(g.from, f) && !isTest(movedTo(g, f)) {
+				out = append(out, f)
+				break
+			}
+		}
+	}
+	return out
+}
+
 func (r *Repo) branch() string {
 	b, _ := gitx.CurrentBranch(r.root())
 	return b
 }
 
-func (r *Repo) testDeleteApproved(file string) (bool, error) {
-	branch := r.branch()
+// unapprovedDeletes reads the approvals and main's copies only for
+// deletions the guard would block, main's copies in one git call.
+func (r *Repo) unapprovedDeletes(branch string, files []string) ([]string, error) {
 	if branch == "" {
-		return false, nil
+		return files, nil
 	}
-	w, err := state.Open(r.root())
-	if err != nil {
-		return false, err
-	}
-	approved, err := w.LoadApprovals(branch)
+	approved, err := r.WorkDir().LoadApprovals(branch)
 	if err != nil || len(approved) == 0 {
-		return false, err
+		return files, err
 	}
-	objs, err := gitx.Objects(r.root(), gitx.BranchRef(gitx.DefaultBranch)+":"+file)
-	if err != nil || len(objs) != 1 {
-		return false, err
+	specs := make([]string, len(files))
+	for i, f := range files {
+		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + f
 	}
-	return state.Approved(approved, state.TestDeleteKey(file, objs[0].Data)), nil
+	objs, err := gitx.Objects(r.root(), specs...)
+	if err != nil {
+		return files, err
+	}
+	var open []string
+	for i, f := range files {
+		if objs[i].Type != "blob" || !state.Approved(approved, state.TestDeleteKey(f, objs[i].Data)) {
+			open = append(open, f)
+		}
+	}
+	return open, nil
 }
 
 // mayHoldTest: a plain path that isn't a test file and isn't a folder holds

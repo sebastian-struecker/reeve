@@ -39,12 +39,15 @@ func (r *run) recordTestDeletes() error {
 // testFilesStep reports what recordTestDeletes found; it never fails, and
 // waits when a delete still needs approval.
 func (r *run) testFilesStep(s *Step) {
-	open := unapproved(pendingItems(nil, r.testDeletes, r.testsOnMain, nil, true), r.approved)
-	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, len(open), r.settings.Approvals.Asks())
+	var open []string
+	for _, it := range unapproved(pendingItems(nil, r.testDeletes, r.testsOnMain, nil, true), r.approved) {
+		open = append(open, it.Part)
+	}
+	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, open, r.settings.Approvals.Asks())
 }
 
-// testFilesNote: open is how many of the deletes no approval holds for.
-func testFilesNote(deletes []string, open int, asks bool) (status Status, note, output string) {
+// testFilesNote: open are the deletes no approval holds for.
+func testFilesNote(deletes, open []string, asks bool) (status Status, note, output string) {
 	if len(deletes) == 0 {
 		return OK, "none deleted", ""
 	}
@@ -52,10 +55,12 @@ func testFilesNote(deletes []string, open int, asks bool) (status Status, note, 
 	switch {
 	case !asks:
 		return OK, note, "" // the unasked note names them
-	case open == 0:
+	case len(open) == 0:
 		return OK, note + ", approved by you", strings.Join(deletes, "\n")
+	case len(open) < len(deletes):
+		return Wait, fmt.Sprintf("%s: %d %s your approval", note, len(open), textx.Plural(len(open), "needs", "need")), strings.Join(open, "\n")
 	}
-	return Wait, note + ": needs your approval", strings.Join(deletes, "\n")
+	return Wait, note + ": needs your approval", strings.Join(open, "\n")
 }
 
 func testFileCount(n int) string {

@@ -3,6 +3,8 @@ package done
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,14 +82,16 @@ func TestApproveTestDeletes(t *testing.T) {
 		config.ConfigPath: config.VersionLine() + "providers: [claude]\nreviewers: []\ntests: ['**/*_test.go']\n",
 		"a_test.go":       "package a\n",
 		"a.go":            "package a\n",
+		"x/b_test.go":     "package x\n",
 	})
 	testenv.Git(t, dir, "branch", "fix/y")
-	approve := func(paths ...string) (int, string, error) {
+	approveIn := func(in string, paths ...string) (int, string, error) {
 		var out bytes.Buffer
-		code, err := Approve(ApproveOptions{Dir: dir, Branch: "fix/y", TestDeletes: paths, TTY: true,
+		code, err := Approve(ApproveOptions{Dir: in, Branch: "fix/y", TestDeletes: paths, TTY: true,
 			Stdin: strings.NewReader("y\n"), Stdout: &out, Now: newFakeClock().now})
 		return code, out.String(), err
 	}
+	approve := func(paths ...string) (int, string, error) { return approveIn(dir, paths...) }
 	for _, tc := range []struct{ path, err string }{
 		{"a.go", "isn't a test file by main's tests: globs"},
 		{"gone_test.go", "isn't a file on main"},
@@ -107,5 +111,30 @@ func TestApproveTestDeletes(t *testing.T) {
 	}
 	if _, out, _ = approve("a_test.go"); !strings.Contains(out, "Nothing on fix/y waits") {
 		t.Errorf("again: %s", out)
+	}
+	// A path is read from where reeve approve runs, as a shell would.
+	if code, out, err = approveIn(filepath.Join(dir, "x"), "b_test.go"); code != ExitOK || err != nil || !strings.Contains(out, "x/b_test.go") {
+		t.Errorf("from x/: %d %v\n%s", code, err, out)
+	}
+}
+
+func TestRepoPaths(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		abs  []string
+		want []string
+		err  bool
+	}{
+		{"in the repo", []string{"/r/a_test.go", "/r/x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}, false},
+		{"each once", []string{"/r/a_test.go", "/r/a_test.go"}, []string{"a_test.go"}, false},
+		{"outside", []string{"/other/a_test.go"}, nil, true},
+		{"the root", []string{"/r"}, nil, true},
+		{"a sibling with the root's prefix", []string{"/rr/a_test.go"}, nil, true},
+	} {
+		got, err := repoPaths("/r", tc.abs)
+		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v %v", tc.name, got, err)
+		}
 	}
 }

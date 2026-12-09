@@ -241,3 +241,17 @@ func TestTestFileListCached(t *testing.T) {
 		t.Error("an approval held after main changed the file")
 	}
 }
+
+// The hint is a command the human can paste, so odd paths are quoted.
+func TestReasonTestDeleteQuotes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ rel, branch, want string }{
+		{"a_test.go", "fix/x", "`reeve approve --test-delete a_test.go fix/x`"},
+		{"my dir/a_test.go", "fix/x", "`reeve approve --test-delete 'my dir/a_test.go' fix/x`"},
+		{"a_test.go", "", "`reeve approve --test-delete a_test.go`"},
+	} {
+		if got := reasonTestDelete(tc.rel, tc.branch); !strings.Contains(got, tc.want) {
+			t.Errorf("%q %q: %s", tc.rel, tc.branch, got)
+		}
+	}
+}

@@ -32,15 +32,16 @@ func TestTestFilesNote(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		deletes   []string
-		open      int
+		open      []string
 		asks      bool
 		status    Status
 		note, out string
 	}{
-		{"none", nil, 0, true, OK, "none deleted", ""},
-		{"asked", []string{"a_test.go", "b_test.go"}, 1, true, Wait, "2 deleted: needs your approval", "a_test.go\nb_test.go"},
-		{"all approved", []string{"a_test.go"}, 0, true, OK, "1 deleted, approved by you", "a_test.go"},
-		{"approvals off", []string{"a_test.go"}, 1, false, OK, "1 deleted", ""},
+		{"none", nil, nil, true, OK, "none deleted", ""},
+		{"asked", []string{"a_test.go", "b_test.go"}, []string{"a_test.go", "b_test.go"}, true, Wait, "2 deleted: needs your approval", "a_test.go\nb_test.go"},
+		{"some approved", []string{"a_test.go", "b_test.go"}, []string{"b_test.go"}, true, Wait, "2 deleted: 1 needs your approval", "b_test.go"},
+		{"all approved", []string{"a_test.go"}, nil, true, OK, "1 deleted, approved by you", "a_test.go"},
+		{"approvals off", []string{"a_test.go"}, []string{"a_test.go"}, false, OK, "1 deleted", ""},
 	} {
 		if status, note, out := testFilesNote(tc.deletes, tc.open, tc.asks); status != tc.status || note != tc.note || out != tc.out {
 			t.Errorf("%s: %s %q %q", tc.name, status, note, out)

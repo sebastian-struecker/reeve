@@ -25,9 +25,9 @@ type facts interface {
 	resolve(p string) string       // symlinks resolved, also for a path not there yet
 	isDir(p string) bool
 	mainTestFiles() ([]string, error) // main's test files
-	// testDeleteApproved: the human approved deleting file, as main has it,
-	// on this branch with reeve approve --test-delete.
-	testDeleteApproved(file string) (bool, error)
+	// unapprovedDeletes: the files whose deletion, as main has them, the
+	// human hasn't approved on branch with reeve approve --test-delete.
+	unapprovedDeletes(branch string, files []string) ([]string, error)
 	branch() string // the current branch, "" when detached or unknown
 }
 

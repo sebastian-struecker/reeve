@@ -82,12 +82,13 @@ func Init(o InitOptions) error {
 	if err != nil {
 		return err
 	}
-	for _, p := range provider.Of(a.chosen) {
+	ps := provider.Of(a.chosen)
+	for _, p := range ps {
 		if err := p.Driver.CheckInstall(root); err != nil {
 			return err
 		}
 	}
-	r := initReport{chosen: a.chosen, providers: provider.Of(a.chosen), noReview: a.noReview, taken: a.taken, left: a.left, tests: testGlobs(recs)}
+	r := initReport{chosen: a.chosen, providers: ps, noReview: a.noReview, taken: a.taken, left: a.left, tests: testGlobs(recs)}
 	if err := applyInit(root, o, &r); err != nil {
 		return err
 	}

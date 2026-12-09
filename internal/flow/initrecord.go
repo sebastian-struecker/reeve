@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
@@ -52,13 +53,5 @@ func readInitRecord(root string) (*initRecord, error) {
 }
 
 func (r *initRecord) has(path string) bool {
-	if r == nil {
-		return false
-	}
-	for _, p := range r.Created {
-		if p == path {
-			return true
-		}
-	}
-	return false
+	return r != nil && slices.Contains(r.Created, path)
 }

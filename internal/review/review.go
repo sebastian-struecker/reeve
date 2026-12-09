@@ -20,7 +20,7 @@ import (
 type Finding struct {
 	ID       string `json:"id"`
 	Reviewer string `json:"reviewer"` // the reviewer's id
-	Severity string `json:"severity"` // high, medium or low: ranks; at strict, declining a high one needs approval
+	Severity string `json:"severity"` // high, medium or low: ranks the findings
 	Kind     string `json:"kind"`     // short kebab slug
 	File     string `json:"file"`
 	Line     int    `json:"line,omitempty"`

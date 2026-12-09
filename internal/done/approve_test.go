@@ -73,7 +73,7 @@ func TestNeedsApproval(t *testing.T) {
 func TestItemKeys(t *testing.T) {
 	t.Parallel()
 	key := func(asks []ask, deletes []string, hits []secrets.Hit) string {
-		return pendingItems(asks, deletes, hits, true)[0].Key
+		return pendingItems(asks, deletes, nil, hits, true)[0].Key
 	}
 	makefile := ask{Part: "the change to Makefile", Detail: "Makefile changed", Key: "Makefile changed\x00test: go test"}
 	edited := makefile
@@ -98,6 +98,13 @@ func TestItemKeys(t *testing.T) {
 			t.Errorf("%s: same %v", tc.name, tc.a == tc.b)
 		}
 	}
+	// A deleted test file is keyed by its content on main too.
+	before := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v1"}, nil, true)[0].Key
+	after := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v2"}, nil, true)[0].Key
+	again := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v1"}, nil, true)[0].Key
+	if before == after || before != again {
+		t.Errorf("test file keys: v1 %s, v2 %s, v1 again %s", before, after, again)
+	}
 }
 
 // The approvals file: reeve done reads it, keeps it out of the agent's
@@ -109,14 +116,14 @@ func TestApprovalsRoundTrip(t *testing.T) {
 	if got, err := loadApprovals(w, "feature/x"); err != nil || got != nil {
 		t.Fatalf("none yet: %v %v", got, err)
 	}
-	want := withApprovals(nil, pendingItems(oneAsk, nil, nil, true), "2026-12-01 09:00")
+	want := withApprovals(nil, pendingItems(oneAsk, nil, nil, nil, true), "2026-12-01 09:00")
 	if err := saveApprovals(w, "feature/x", want); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := loadApprovals(w, "feature/x"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: "h", Items: pendingItems(oneAsk, nil, nil, true)}); err != nil {
+	if err := writePending(w, "feature/x", pendingFile{Head: "h", Items: pendingItems(oneAsk, nil, nil, nil, true)}); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := loadPending(w, "feature/x"); err != nil || len(p.Items) != 1 || p.Head != "h" {
@@ -172,6 +179,41 @@ func TestUnaskedNotes(t *testing.T) {
 	}
 }
 
+// A run that stopped before it read all of the branch's changes leaves the
+// pending file as it was: it doesn't know what waits.
+func TestSavePendingOnlyOnceRead(t *testing.T) {
+	t.Parallel()
+	r, _ := fakeRun(t, approvals)
+	if err := writePending(r.work, r.branch, pendingFile{Head: "h", Items: pendingItems(oneAsk, nil, nil, nil, true)}); err != nil {
+		t.Fatal(err)
+	}
+	r.headSHA = "h2" // read, but the rest wasn't
+	r.savePending()
+	if p, _ := loadPending(r.work, r.branch); len(p.Items) != 1 || p.Head != "h" {
+		t.Fatalf("a half-read run changed the pending file: %+v", p)
+	}
+	r.read = true
+	r.savePending()
+	if _, err := os.Stat(r.work.Pending(r.branch)); !os.IsNotExist(err) {
+		t.Errorf("a full run with nothing waiting left the file: %v", err)
+	}
+}
+
+func TestStalePending(t *testing.T) {
+	t.Parallel()
+	items := pendingItems(oneAsk, nil, nil, nil, true)
+	if err := stalePending(pendingFile{Head: "aaa", Items: items}, "aaa", "fix/y"); err != nil {
+		t.Errorf("same commit: %v", err)
+	}
+	if err := stalePending(pendingFile{Head: "aaa"}, "bbb", "fix/y"); err != nil {
+		t.Errorf("nothing waits: %v", err)
+	}
+	err := stalePending(pendingFile{Head: "aaaaaaaaaa", Items: items}, "bbbbbbbbbb", "fix/y")
+	if err == nil || err.Error() != "the last reeve done on fix/y checked aaaaaaa, but the branch is at bbbbbbb now; run reeve done there again (the agent does), then reeve approve" {
+		t.Errorf("moved: %v", err)
+	}
+}
+
 func TestParts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -186,7 +228,7 @@ func TestParts(t *testing.T) {
 		{"test deletions", nil, []string{"a_test.go", "b_test.go"}, nil, "deleting 2 test files"},
 		{"all three", oneAsk, []string{"a_test.go"}, []secrets.Hit{oneHit, oneHit}, "the change to Makefile and deleting 1 test file and 2 possible secrets"},
 	} {
-		if got := parts(pendingItems(tc.asks, tc.deletes, tc.hits, true)); got != tc.want {
+		if got := parts(pendingItems(tc.asks, tc.deletes, nil, tc.hits, true)); got != tc.want {
 			t.Errorf("%s: %q", tc.name, got)
 		}
 	}
@@ -194,7 +236,7 @@ func TestParts(t *testing.T) {
 
 func TestView(t *testing.T) {
 	t.Parallel()
-	got := view(pendingItems(oneAsk, []string{"x/a_test.go\x1b"}, []secrets.Hit{oneHit}, true))
+	got := view(pendingItems(oneAsk, []string{"x/a_test.go\x1b"}, nil, []secrets.Hit{oneHit}, true))
 	want := "\nChanges to what the checks run:\n  Makefile changed on this branch, and main's test (make) run it\n" +
 		"\nTest files main has that this branch deletes or renames away:\n  x/a_test.go\\x1b\n" +
 		"\nPossible secrets this branch adds (approve only false positives):\n  a.json:3: aws-access-key\n"
@@ -208,7 +250,7 @@ func TestView(t *testing.T) {
 
 func TestApprovedRecords(t *testing.T) {
 	t.Parallel()
-	items := pendingItems(oneAsk, []string{"a_test.go"}, nil, true)
+	items := pendingItems(oneAsk, []string{"a_test.go"}, nil, nil, true)
 	approved := withApprovals(nil, items[:1], "2026-12-01 09:00")
 	want := []string{"Makefile changed on this branch, and main's test (make) run it: approved with reeve approve at 2026-12-01 09:00"}
 	if got := approvedRecords(items, approved); !reflect.DeepEqual(got, want) {

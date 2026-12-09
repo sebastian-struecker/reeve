@@ -36,7 +36,7 @@ func (r *run) recordAsks() {
 	}
 }
 
-// askDetails is what the approval record keeps: what changed, not only its name.
+// askDetails lists what changed, not only its name, for the approvals: off note.
 func askDetails(as []ask) string {
 	var out []string
 	for _, a := range as {

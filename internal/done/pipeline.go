@@ -70,6 +70,7 @@ func (r *run) readRebased() error {
 			return err
 		}
 	}
+	r.read = true
 	return nil
 }
 

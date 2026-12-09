@@ -59,6 +59,8 @@ type changes struct {
 	asks      []ask             // changes to what the checks run, for approval
 	// main's test files the branch deletes or renames away, for approval
 	testDeletes []string
+	testSums    map[string]string // their content on main, which an approval holds for
+	read        bool              // all of the above is read: savePending may trust it
 }
 
 // results are what the stages found, for the verdict and the report.

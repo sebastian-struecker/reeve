@@ -28,6 +28,12 @@ func (r *run) recordTestDeletes() error {
 		return err
 	}
 	r.testDeletes = testDeletes(dels, r.settings.IsTestFile)
+	main := r.refReader(r.mainSHA)
+	r.testSums = map[string]string{}
+	for _, f := range r.testDeletes {
+		data, _ := main(f)
+		r.testSums[f] = itemKey(string(data))
+	}
 	return nil
 }
 

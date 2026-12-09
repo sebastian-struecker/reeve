@@ -45,10 +45,10 @@ func loadPending(w *state.WorkDir, branch string) (pendingFile, error) {
 }
 
 // savePending keeps what waits for the human, or removes the file when
-// nothing does. A run that stopped before it read the branch's changes
-// leaves the last one as it was.
+// nothing does. A run that stopped before it read all of the branch's
+// changes leaves the last one as it was.
 func (r *run) savePending() {
-	if r.headSHA == "" {
+	if !r.read {
 		return
 	}
 	if err := writePending(r.work, r.branch, pendingFile{Head: r.headSHA, Items: r.waiting()}); err != nil {

@@ -12,9 +12,10 @@ versions, and each such change is listed here.
 - **Breaking:** `reeve done` no longer asks for approval on the terminal.
   When something needs you (a change to what main's checks run, a deleted
   test file, a possible secret that is a false positive), it exits 3 and
-  names `reeve approve <branch>`. You run that in your terminal, from any
-  clone; it runs no check, shows what waits and asks y/N. The next
-  `reeve done` pushes. An approval holds for exactly what you saw, so the
+  names `reeve approve <branch>`. You run that in your terminal, from the
+  main checkout or any worktree; it runs no check, shows what waits and
+  asks y/N. The next `reeve done` pushes. An approval holds for exactly
+  what you saw, so the
   agent can keep fixing other things, and a change to what you approved
   asks again. A failed run names what the push will also need, so you can
   approve early. An approved false positive no longer asks on every run.

@@ -160,7 +160,7 @@ or a possible secret, when a branch weakens one of main's checks:
 
 It doesn't ask on the terminal. It exits 3 with `Needs you: …` and the
 command to run, `reeve approve <branch>`, which you run in your terminal
-from any clone of the repo. That command runs no check: it shows what the
+from the main checkout or any of its worktrees. That command runs no check: it shows what the
 last `reeve done` left waiting, asks one y/N, and keeps the yes in
 `.git/reeve/`, out of the agent's reach. The next `reeve done` pushes.
 
@@ -168,6 +168,8 @@ Each approval holds for exactly what you saw: the content of the edited
 file a check runs, the dropped line or glob, the reviewer's new `run`
 line, the deleted test file, the line a possible secret is on. The rest of
 the branch can still change; a change to what you approved asks again.
+`reeve approve` refuses when the branch has moved since that `reeve done`,
+so what it shows is what the branch holds.
 
 A run that fails for another reason, a finding say, names what the push
 will also need, so you can approve it while the agent works.

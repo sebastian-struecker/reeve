@@ -17,7 +17,18 @@ func TestApproveCommand(t *testing.T) {
 	t.Parallel()
 	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\n")
 	w := mustWork(t, dir)
-	if err := writePending(w, "feature/x", pendingFile{Head: "h", Items: pendingItems(oneAsk, []string{"a_test.go"}, nil, true)}); err != nil {
+	tip := testenv.Git(t, dir, "rev-parse", "HEAD")
+	if err := writePending(w, "feature/x", pendingFile{Head: "old", Items: pendingItems(oneAsk, nil, nil, nil, true)}); err != nil {
+		t.Fatal(err)
+	}
+	approve0 := func() error {
+		_, err := Approve(ApproveOptions{Dir: dir, Stdin: strings.NewReader("y\n"), Stdout: &bytes.Buffer{}, TTY: true, Now: newFakeClock().now})
+		return err
+	}
+	if err := approve0(); err == nil || !strings.Contains(err.Error(), "but the branch is at") {
+		t.Fatalf("a pending file from another commit: %v", err)
+	}
+	if err := writePending(w, "feature/x", pendingFile{Head: tip, Items: pendingItems(oneAsk, []string{"a_test.go"}, nil, nil, true)}); err != nil {
 		t.Fatal(err)
 	}
 	approve := func(o ApproveOptions) (int, string, error) {

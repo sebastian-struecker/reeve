@@ -130,6 +130,24 @@ func TestCheckSecretsWorktree(t *testing.T) {
 	}
 }
 
+func TestWithApprovedHits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		note     string
+		passed   bool
+		approved int
+		want     string
+	}{
+		{"3 files clean", true, 0, "3 files clean"},
+		{"1 file clean", true, 1, "1 file scanned, 1 possible secret approved by you"},
+		{"1 possible secret to redact", false, 2, "1 possible secret to redact, 2 possible secrets approved by you"},
+	} {
+		if got := withApprovedHits(tc.note, tc.passed, tc.approved); got != tc.want {
+			t.Errorf("%q: got %q", tc.note, got)
+		}
+	}
+}
+
 // Boundary: the branch's files at HEAD. A hit fails the step until the
 // human approves it; then it passes, and only that line does.
 func TestSecretsStepPassesApprovedHits(t *testing.T) {
@@ -150,7 +168,7 @@ func TestSecretsStepPassesApprovedHits(t *testing.T) {
 		t.Fatalf("not approved: ok %v, waiting %q\n%s", ok, parts(r.waiting()), out)
 	}
 	yes := withApprovals(nil, r.waiting(), "2026-12-01 09:00")
-	if ok, r, out = scan(yes); !ok || !strings.Contains(out, "1 approved by you") || r.needsApproval() {
+	if ok, r, out = scan(yes); !ok || !strings.Contains(out, "1 possible secret approved by you") || r.needsApproval() {
 		t.Errorf("approved: ok %v\n%s", ok, out)
 	}
 	testenv.Write(t, filepath.Join(dir, "fixture.txt"), "AKIA"+strings.Repeat("ABCD2345", 2)+" again\n")

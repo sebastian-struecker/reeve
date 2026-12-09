@@ -122,12 +122,21 @@ func (r *run) secretsScan(s *Step) {
 	r.secretHits = hits
 	open := openHits(hits, r.approved)
 	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, open)
-	if n := len(hits) - len(open); n > 0 {
-		s.Note += fmt.Sprintf(", %d approved by you", n)
-	}
+	s.Note = withApprovedHits(s.Note, len(open) == 0, len(hits)-len(open))
 	if len(open) > 0 {
 		s.Output += "\n" + doneSecretsAdvice(r.branch)
 	}
+}
+
+// withApprovedHits: a file with an approved hit isn't clean, only scanned.
+func withApprovedHits(note string, passed bool, approved int) string {
+	if approved == 0 {
+		return note
+	}
+	if passed {
+		note = strings.Replace(note, " clean", " scanned", 1)
+	}
+	return note + fmt.Sprintf(", %d possible %s approved by you", approved, textx.Plural(approved, "secret", "secrets"))
 }
 
 // openHits are the hits no approval holds for.

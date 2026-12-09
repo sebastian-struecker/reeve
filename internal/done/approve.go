@@ -43,14 +43,15 @@ func itemKey(parts ...string) string {
 
 // pendingItems: the asks and test deletions only with approvals: ask; a
 // possible secret always.
-func pendingItems(asks []ask, testDeletes []string, hits []secrets.Hit, asksOn bool) []item {
+func pendingItems(asks []ask, testDeletes []string, testSums map[string]string, hits []secrets.Hit, asksOn bool) []item {
 	var out []item
 	if asksOn {
 		for _, a := range asks {
 			out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: itemKey(kindAsk, a.key())})
 		}
 		for _, f := range testDeletes {
-			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: itemKey(kindTest, f)})
+			// The file as main has it: if main changes it, deleting it asks again.
+			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: itemKey(kindTest, f, testSums[f])})
 		}
 	}
 	for _, h := range hits {
@@ -84,7 +85,7 @@ func unapproved(items []item, approved []approval) []item {
 }
 
 func (r *run) pendingItems() []item {
-	return pendingItems(r.asks, r.testDeletes, r.secretHits, r.settings.Approvals.Asks())
+	return pendingItems(r.asks, r.testDeletes, r.testSums, r.secretHits, r.settings.Approvals.Asks())
 }
 
 // waiting is what still needs the human before the push.

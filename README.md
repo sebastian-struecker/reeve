@@ -107,7 +107,7 @@ A review finding blocks the push until the agent answers it
 (`reeve answer <id> fixed`, or a reason). Deleting a test file `main`
 has needs you: the agent's run ends with exit code 3 and `Needs you: deleting
 1 test file to approve.`. You run `reeve approve <branch>` in your
-terminal, from any clone of the repo; it runs no check, only shows what
+terminal, from the main checkout or any worktree; it runs no check, only shows what
 waits and asks y/N. The agent's next `reeve done` then pushes. A run that
 fails for other reasons names what will need you too, so you can approve
 while the agent fixes the rest. An approval holds for exactly what you saw:

@@ -1,28 +1,28 @@
 class Reeve < Formula
   desc "Quality gate for coding agents: guards, checks and a done pipeline"
   homepage "https://github.com/sebastian-struecker/reeve"
-  version "0.16.1"
+  version "0.17.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.16.1/reeve_darwin_arm64.tar.gz"
-      sha256 "56aabcae28a3ea79c6bf9a2f9d098c2504d9c617bf21945b532bcfec064572b2"
+      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.17.0/reeve_darwin_arm64.tar.gz"
+      sha256 "121929580c480233cbeebf2189c6bf1f8347bcc13aa09d531c9c862e9c51828e"
     end
     on_intel do
-      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.16.1/reeve_darwin_amd64.tar.gz"
-      sha256 "06a5f5cbc0488f8449824a23dc949f82bef641961242dd0893a4b7ae25c98c47"
+      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.17.0/reeve_darwin_amd64.tar.gz"
+      sha256 "e55ad5a7d8ac077d4444a44d9a9ccdafd6c3ed5a7ebdf30d57cd95815b6e42d4"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.16.1/reeve_linux_arm64.tar.gz"
-      sha256 "a44a0518716ff03edc6f1140db1440154e27c34ddd8990af82fb1dbd2d35b263"
+      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.17.0/reeve_linux_arm64.tar.gz"
+      sha256 "eb33473fd07a33c9276ae7ec406a903ec89e94f00b2397e6ab1a01ab9cf63f75"
     end
     on_intel do
-      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.16.1/reeve_linux_amd64.tar.gz"
-      sha256 "3ba385c705e538046660e7345d6ea51e68da10ac0b6b0b8f12adbcd29738e0c3"
+      url "https://github.com/sebastian-struecker/reeve/releases/download/v0.17.0/reeve_linux_amd64.tar.gz"
+      sha256 "c8ecabdf254af1ad65cbe420fb460b2e20b1c1477af366f66f9ae544799a183b"
     end
   end
 

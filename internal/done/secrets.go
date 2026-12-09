@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
-	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/secrets"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
@@ -121,65 +121,59 @@ func (r *run) secretsScan(s *Step) {
 		}
 	}
 	r.secretHits = hits
-	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, hits)
-	if len(hits) > 0 {
-		s.Output += "\n" + doneSecretsAdvice
+	open := openHits(hits, r.approved)
+	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, open, len(hits)-len(open))
+	if len(open) > 0 {
+		s.Output += "\n" + doneSecretsAdvice(r.branch)
 	}
 }
 
-const doneSecretsAdvice = "Redact them and commit again. If one is a false positive, stop and ask the human to run reeve done on a terminal, where they can pass it for that run."
+// openHits are the hits no approval holds for (secretItems' key).
+func openHits(hits []secrets.Hit, approved []state.Approval) []secrets.Hit {
+	var out []secrets.Hit
+	for _, h := range hits {
+		if !state.Approved(approved, secretKey(h)) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func doneSecretsAdvice(branch string) string {
+	return "Redact them and commit again. If one is a false positive, stop and ask the human to run `reeve approve " + branch + "` in their terminal."
+}
 
 // secretsVerdict fails on a hit; files it couldn't scan are noted, and a
-// pass leaves the status empty.
-func secretsVerdict(nText int, unscanned []secrets.Unscanned, hits []secrets.Hit) (status Status, note, output string) {
+// pass leaves the status empty. approved counts the hits the human approved,
+// which hits leaves out; a file with one isn't clean, only scanned.
+func secretsVerdict(nText int, unscanned []secrets.Unscanned, hits []secrets.Hit, approved int) (status Status, note, output string) {
 	lines := secrets.Findings{Hits: hits, Unscanned: unscanned}.Lines()
 	output = strings.Join(lines, "\n")
+	byYou := ""
+	if approved > 0 {
+		byYou = fmt.Sprintf(", %d possible %s approved by you", approved, textx.Plural(approved, "secret", "secrets"))
+	}
 	if len(hits) > 0 {
-		return Failed, fmt.Sprintf("%d possible %s to redact", len(hits), textx.Plural(len(hits), "secret", "secrets")), output
+		return Failed, fmt.Sprintf("%d possible %s to redact", len(hits), textx.Plural(len(hits), "secret", "secrets")) + byYou, output
 	}
 	if nText == 0 && len(unscanned) == 0 {
 		return "", "no file added or changed", ""
 	}
-	note = fmt.Sprintf("%d %s clean", nText, textx.Plural(nText, "file", "files"))
+	how := "clean"
+	if approved > 0 {
+		how = "scanned"
+	}
+	note = fmt.Sprintf("%d %s %s", nText, textx.Plural(nText, "file", "files"), how)
 	if n := len(unscanned); n > 0 {
 		note += fmt.Sprintf(", %d not scanned", n)
 	}
-	return "", note, output
+	return "", note + byYou, output
 }
 
 // secretsStep runs the scan alone, first: a hit stops the run before a
-// reviewer's model sees it. On a terminal the human may pass the hits for
-// this run; nothing is stored, so the next run asks again.
+// reviewer's model sees it, unless the human approved it as a false
+// positive with reeve approve.
 func (r *run) secretsStep() bool {
-	s := r.d.step("secrets scan", r.secretsScan)
-	if s.Status == Failed && len(r.secretHits) > 0 && r.o.TTY {
-		s = r.passFalsePositives(s)
-	}
-	r.record(s)
+	s := r.step("secrets scan", r.secretsScan)
 	return s.Status != Failed
-}
-
-func (r *run) passFalsePositives(s Step) Step {
-	hits := secrets.Findings{Hits: r.secretHits}.Lines()
-	fmt.Fprintln(r.o.Stdout, "Possible secrets this branch adds:")
-	for _, h := range hits {
-		fmt.Fprintf(r.o.Stdout, "  %s\n", printable(h))
-	}
-	prompt := fmt.Sprintf("Pass %s as false %s for this run? [y/N] ", textx.Plural(len(hits), "it", fmt.Sprintf("these %d", len(hits))), textx.Plural(len(hits), "positive", "positives"))
-	s, record := falsePositives(s, runx.Ask(r.stdin(), r.o.Stdout, prompt), hits, r.d.now().Format("2006-01-02 15:04"))
-	if record != "" {
-		r.approvals = append(r.approvals, record)
-	}
-	return s
-}
-
-// falsePositives is the scan's step after the human's answer, and for a yes
-// the report's line for it.
-func falsePositives(s Step, answer string, hits []string, when string) (Step, string) {
-	if !runx.Yes(answer) {
-		return s, ""
-	}
-	s.Status, s.Note, s.Output = OK, fmt.Sprintf("%d passed by you", len(hits)), strings.Join(hits, "\n")
-	return s, fmt.Sprintf("%d possible %s passed as false positives on the terminal at %s: %s",
-		len(hits), textx.Plural(len(hits), "secret", "secrets"), when, strings.Join(hits, ", "))
 }

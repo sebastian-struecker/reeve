@@ -14,7 +14,7 @@ import (
 
 func initIn(repo, prov string, o InitOptions) (stdout, stderr string, err error) {
 	var out, errb bytes.Buffer
-	o.Dir, o.Level, o.Provider, o.Stdout, o.Stderr = repo, config.Standard, prov, &out, &errb
+	o.Dir, o.Provider, o.Stdout, o.Stderr = repo, prov, &out, &errb
 	err = Init(o)
 	return out.String(), errb.String(), err
 }

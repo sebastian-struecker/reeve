@@ -12,9 +12,9 @@ import (
 func TestWriteHeader(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
-	d := reportData{Branch: "fix/x", Level: "strict", When: time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC), Took: 1500 * time.Millisecond}
+	d := reportData{Branch: "fix/x", When: time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC), Took: 1500 * time.Millisecond}
 	writeHeader(&b, d)
-	want := "# reeve done: fix/x\n\n- When: 2026-12-01 09:30 (took 1.5s)\n- Level: strict\n- Result: every step passed, every finding answered\n"
+	want := "# reeve done: fix/x\n\n- When: 2026-12-01 09:30 (took 1.5s)\n- Result: every step passed, every finding answered\n"
 	if b.String() != want {
 		t.Errorf("no head:\n%s", b.String())
 	}
@@ -149,8 +149,6 @@ func TestReportResult(t *testing.T) {
 			"failed: push"},
 		{"approval waits", []Step{{Name: "test files", Status: Wait}, {Name: approvalStep, Status: Wait}},
 			"not pushed: waiting for your approval"},
-		{"approved on the terminal", []Step{{Name: "test files", Status: Wait}, {Name: approvalStep, Status: OK}},
-			"every step passed, every finding answered"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -175,7 +173,6 @@ func TestReportOutcome(t *testing.T) {
 		{"pushed", ExitOK, []Step{ok, {Name: "push", Status: OK}}, nil, "pushed"},
 		{"no remote", ExitOK, []Step{ok, {Name: "push", Status: Skipped, Note: "no remote"}}, nil, "passed, not pushed (no remote)"},
 		{"waits", ExitNeedsYou, []Step{ok, {Name: approvalStep, Status: Wait}}, nil, "waiting for your approval"},
-		{"refused", ExitFail, []Step{ok, {Name: approvalStep, Status: Failed}}, nil, "not approved"},
 		{"forced", ExitOK, []Step{ok, {Name: "push", Status: OK}}, []review.Finding{{ID: "a"}}, "pushed with 1 finding unanswered (--force)"},
 		{"failed", ExitFail, []Step{{Name: "test (go)", Status: Failed}}, nil, "failed: test (go)"},
 		{"findings", ExitFail, []Step{ok}, []review.Finding{{ID: "a"}, {ID: "b"}}, "2 findings to answer"},

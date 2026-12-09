@@ -12,7 +12,7 @@ func (r *run) cheapStage() bool {
 	fs := []func() Step{
 		func() Step { return r.d.step("branch config", r.branchConfigStep) },
 		func() Step { return r.d.step("reviewers", r.checkReviewers) },
-		func() Step { return r.d.step("test files", r.testFilesStep) },
+		func() Step { return r.d.step(testFilesStep, r.testFilesStep) },
 	}
 	if r.o.Skips.Checks {
 		fs = append(fs, func() Step { return skipped("secrets scan", "--skip-checks") })

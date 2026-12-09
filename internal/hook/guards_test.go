@@ -54,6 +54,7 @@ func TestCommandGuards(t *testing.T) {
 		{"reeve done --skip-tests=because", "`--skip-tests`"},
 		{"reeve remove", "`reeve remove` is human-only"},
 		{"~/.local/bin/reeve remove", "`reeve remove` is human-only"},
+		{"reeve approve fix/x", "`reeve approve` is human-only"},
 		{"go build -o bin/x .", "Use `reeve test` instead."},
 		{"npm run build", "Use `reeve test` instead."},
 		// Allowed: quotes, data and look-alikes.

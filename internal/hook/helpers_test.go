@@ -3,6 +3,7 @@ package hook
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ var (
 	write   = testenv.Write
 )
 
-var goodConfig = config.VersionLine() + "providers: [claude]\nlevel: standard\ntests: [\"**/*_test.go\", \"**/*.test.ts\"]\n"
+var goodConfig = config.VersionLine() + "providers: [claude]\ntests: [\"**/*_test.go\", \"**/*.test.ts\"]\n"
 
 var testTime = time.Date(2026, 12, 5, 14, 32, 0, 0, time.Local)
 
@@ -97,6 +98,7 @@ type memFacts struct {
 	dirs      map[string]bool
 	mainFiles []string
 	testAsks  int
+	approved  map[string]bool // test files the human approved deleting
 	errs      []error
 }
 
@@ -145,6 +147,12 @@ func (f *memFacts) rel(p string) (string, bool) {
 	}
 	return "", false
 }
+
+func (f *memFacts) unapprovedDeletes(_ string, files []string) ([]string, error) {
+	return slices.DeleteFunc(slices.Clone(files), func(file string) bool { return f.approved[file] }), nil
+}
+
+func (f *memFacts) branch() string { return "feature/x" }
 
 func (f *memFacts) mainTestFiles() ([]string, error) {
 	f.testAsks++

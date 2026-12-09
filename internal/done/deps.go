@@ -13,6 +13,7 @@ import (
 // the real one.
 type deps struct {
 	now      func() time.Time
+	sleep    func(time.Duration)
 	lookPath func(string) (string, error)
 	// readBranch is config.ReadBranch: it asks git for the branch.
 	readBranch func(root string) (*config.Config, error)
@@ -23,6 +24,9 @@ type deps struct {
 func (d deps) withDefaults() deps {
 	if d.now == nil {
 		d.now = time.Now
+	}
+	if d.sleep == nil {
+		d.sleep = time.Sleep
 	}
 	if d.lookPath == nil {
 		d.lookPath = runx.LookPath

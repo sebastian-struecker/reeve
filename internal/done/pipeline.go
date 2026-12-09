@@ -70,6 +70,7 @@ func (r *run) readRebased() error {
 			return err
 		}
 	}
+	r.read = true
 	return nil
 }
 
@@ -81,7 +82,7 @@ func (r *run) checkAndReview() (code int, ok bool) {
 			fmt.Fprintln(r.o.Stderr, l)
 		}
 		if !r.o.Draft {
-			printLines(r.o.Stdout, approvalAhead(r.pending()))
+			printLines(r.o.Stdout, approvalAhead(r.waiting(), r.branch))
 		}
 		return ExitFail, false
 	}
@@ -103,9 +104,7 @@ func (r *run) finish() int {
 		return ExitOK
 	}
 	if r.needsApproval() {
-		if code, ok := r.approve(); !ok {
-			return code
-		}
+		return r.waitForYou()
 	}
 	return r.push()
 }
@@ -131,9 +130,9 @@ func (r *run) reviewAndAnswers() (int, error) {
 	printOpen(r.o.Stdout, open)
 	code, notes, lines := verdict(failed, len(open), r.o.Skips.Force, len(stepsWith(r.steps, NotBlocking)))
 	r.notes = append(r.notes, notes...)
-	lines, r.held = awaitApproval(lines, code == ExitOK && !r.o.Draft && r.needsApproval())
+	lines, r.held = holdPassLine(lines, code == ExitOK && !r.o.Draft && r.needsApproval())
 	if code != ExitOK && !r.o.Draft {
-		lines = append(lines, approvalAhead(r.pending())...)
+		lines = append(lines, approvalAhead(r.waiting(), r.branch)...)
 	}
 	for _, l := range lines {
 		fmt.Fprintln(r.o.Stdout, l)
@@ -142,12 +141,14 @@ func (r *run) reviewAndAnswers() (int, error) {
 }
 
 // approvalAhead names what a failed run will still need approved, so the
-// human hears of it now rather than after the agent's next run.
-func approvalAhead(p pending) []string {
-	if !p.any() {
+// human can approve it now, while the agent fixes the rest. A possible
+// secret is left out: it fails the run itself, and its step says what to do.
+func approvalAhead(waiting []item, branch string) []string {
+	waiting = slices.DeleteFunc(slices.Clone(waiting), func(it item) bool { return it.Kind == kindSecret })
+	if len(waiting) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("The push will also need you: %s to approve.", p.parts())}
+	return []string{fmt.Sprintf("The push will also need you: %s to approve. The human can run `reeve approve %s` now, while you fix the rest.", parts(waiting), branch)}
 }
 
 // reviewAndStore runs the reviewers and the tests, and stores the findings.
@@ -187,10 +188,10 @@ func verdict(failed bool, open int, force bool, notBlocking int) (code int, note
 	return ExitOK, notes, append(lines, last)
 }
 
-// awaitApproval holds the pass line back for the approval step to print, and
+// holdPassLine holds the pass line back for the approval step to print, and
 // says on it that the push still waits, so the step's line comes before the
 // verdict and "Needs you" follows it.
-func awaitApproval(lines []string, pending bool) (now, held []string) {
+func holdPassLine(lines []string, pending bool) (now, held []string) {
 	if !pending || len(lines) == 0 {
 		return lines, nil
 	}

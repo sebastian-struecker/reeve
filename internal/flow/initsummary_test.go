@@ -92,42 +92,42 @@ func TestInitSummary(t *testing.T) {
 		without []string
 	}{
 		{"set up, then the suggestions, then the commit",
-			initReport{level: config.Standard, left: []suggestion{goSug}, tests: []string{"**/*_test.go"}},
-			[]string{"reeve is set up in this repo (level standard).", "  tests    **/*_test.go\n", "reeve suggests these commands", "  go (go.mod): test: go test ./...",
+			initReport{left: []suggestion{goSug}, tests: []string{"**/*_test.go"}},
+			[]string{"reeve is set up in this repo.", "  tests    **/*_test.go\n", "reeve suggests these commands", "  go (go.mod): test: go test ./...",
 				"\nBefore your first reeve done:\n  - set commands: test and lint in .reeve/config.yaml (reeve's suggestions are above); without them reeve done skips those checks\n",
 				"\nCommit this on main yourself (reeve never commits):"},
 			nil},
-		{"nothing suggested", initReport{level: config.Standard},
+		{"nothing suggested", initReport{},
 			[]string{"  tests    no test files recognised; list their globs under tests: in .reeve/config.yaml\n",
 				"  - set commands: test and lint in .reeve/config.yaml; without them reeve done skips those checks\n"},
 			[]string{"reeve suggests these commands", "suggestions are above"}},
-		{"a taken suggestion fills its slots", initReport{level: config.Standard, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
+		{"a taken suggestion fills its slots", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
 			taken: []suggestion{{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}}}}},
 			[]string{"  - set commands: lint in .reeve/config.yaml; without them"},
 			nil},
-		{"a complete setup has no list", initReport{level: config.Standard, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
+		{"a complete setup has no list", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
 			taken: []suggestion{{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "go vet ./..."}}}}},
 			nil, []string{"Before your first reeve done"}},
-		{"the commit adds .gitignore only with reeve's block", initReport{level: config.Standard, hasBlock: true, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
+		{"the commit adds .gitignore only with reeve's block", initReport{hasBlock: true, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
 			[]string{"  .gitignore  reeve's block ignores " + providertest.SettingsFile, "  git add .reeve .gitignore && git commit -m"},
 			nil},
-		{"without a block the commit adds .reeve alone", initReport{level: config.Standard},
+		{"without a block the commit adds .reeve alone", initReport{},
 			[]string{"  git add .reeve && git commit -m"},
 			[]string{".gitignore"}},
-		{"a plugin names its local files and drops the hint", initReport{level: config.Standard, providers: []*provider.Provider{fake}},
+		{"a plugin names its local files and drops the hint", initReport{providers: []*provider.Provider{fake}},
 			[]string{"  plugin   enabled for this repo only (fake: " + providertest.SettingsFile + ")"},
 			[]string{"No plugin, so nothing tells an agent"}},
-		{"no plugin: how to add one, and the hint for AGENTS.md", initReport{level: config.Standard},
+		{"no plugin: how to add one, and the hint for AGENTS.md", initReport{},
 			[]string{"  plugin   none; to add one later, name its provider under providers: in .reeve/config.yaml (on a branch, then reeve done), then run reeve init --plugins\n", noPluginHint},
 			nil},
-		{"no reviewer: on the list", initReport{level: config.Standard},
+		{"no reviewer: on the list", initReport{},
 			[]string{"  - set reviewers: in .reeve/config.yaml, or reviewers: [] to go without review; without either, reeve done fails\n"},
 			nil},
-		{"a provider's reviewers", initReport{level: config.Standard, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
+		{"a provider's reviewers", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
 			nil, []string{"set reviewers:"}},
-		{"reviewers: [] turns review off", initReport{level: config.Standard, noReview: true},
+		{"reviewers: [] turns review off", initReport{noReview: true},
 			nil, []string{"set reviewers:"}},
-		{"the git hooks, then the note", initReport{level: config.Standard, hooks: []string{".git/hooks/pre-commit"}, hooksNote: "\nNo reeve git hooks: x."},
+		{"the git hooks, then the note", initReport{hooks: []string{".git/hooks/pre-commit"}, hooksNote: "\nNo reeve git hooks: x."},
 			[]string{"\ngit hooks for this clone (reeve remove takes them out):\n  .git/hooks/pre-commit\n",
 				"  pre-commit runs reeve check; pre-push lets only reeve done push a session branch or an agent's push; reference-transaction keeps an agent from moving main\n", "\nNo reeve git hooks: x.\n"},
 			nil},
@@ -183,7 +183,7 @@ func TestFoundText(t *testing.T) {
 
 func TestInitFiles(t *testing.T) {
 	t.Parallel()
-	files, err := initFiles(initReport{level: config.Strict, chosen: []string{"fake"}})
+	files, err := initFiles(initReport{chosen: []string{"fake"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestInitFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Level != config.Strict || len(c.Providers) != 1 {
+	if len(c.Providers) != 1 {
 		t.Errorf("config %+v", c)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
-// branchConfigAsks gathers what weakenedAsks, testsAsk, levelAsk and
+// branchConfigAsks gathers what weakenedAsks, testsAsk, reviewersAsk and
 // approvalsAsk compare: main's settings and the branch's own config, which
 // takes over once merged.
 func (r *run) branchConfigAsks(b *config.Config) []ask {
@@ -16,7 +16,7 @@ func (r *run) branchConfigAsks(b *config.Config) []ask {
 	if a, ok := testsAsk(r.settings.Tests, b.Tests); ok {
 		out = append(out, a)
 	}
-	if a, ok := levelAsk(r.settings.Level, b.Level); ok {
+	if a, ok := reviewersAsk(r.settings.Reviewers, branchReviewers(b)); ok {
 		out = append(out, a)
 	}
 	if a, ok := approvalsAsk(r.settings.Approvals, b.Approvals); ok {
@@ -48,10 +48,7 @@ func weakenedAsks(main, branch config.Commands, gone func(dir string) bool) []as
 	if len(parts) == 0 {
 		return nil
 	}
-	return []ask{{
-		Part:   "the change to " + strings.Join(parts, ", "),
-		Detail: strings.Join(details, "; ") + "; the branch's lines run once merged",
-	}}
+	return []ask{plainAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
 }
 
 func linesText(lines []config.Line) string {
@@ -77,26 +74,47 @@ func testsAsk(main, branch []string) (ask, bool) {
 	if len(dropped) == 0 {
 		return ask{}, false
 	}
-	return ask{
-		Part:   "the change to tests",
-		Detail: fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", ")),
-	}, true
+	return plainAsk("the change to tests",
+		fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", "))), true
 }
 
-// levelAsk: a lower level once merged turns the breaker, the decline
-// approval and blocking audits without a dependency change off.
-func levelAsk(main, branch config.Level) (ask, bool) {
-	if branch == "" {
-		branch = config.Standard // reeve's default
+// branchReviewers are the reviewers the branch's config gives once merged:
+// its own list, or without one its providers' defaults.
+func branchReviewers(b *config.Config) []config.Reviewer {
+	if b.Reviewers != nil {
+		return b.Reviewers
 	}
-	order := []config.Level{config.Standard, config.Strict}
-	if slices.Index(order, branch) >= slices.Index(order, main) {
+	return config.ProviderReviewers(b.Providers)
+}
+
+// reviewersAsk: a reviewer of main's that the branch drops, or whose run
+// line or lens it changes, stops reviewing as it did once merged. Adding
+// one asks nothing.
+func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
+	var dropped, changed, key []string
+	for _, m := range main {
+		i := slices.IndexFunc(branch, func(b config.Reviewer) bool { return b.ID == m.ID })
+		switch {
+		case i < 0:
+			dropped = append(dropped, "`"+m.ID+"`")
+		case branch[i].Run != m.Run || branch[i].Lens != m.Lens:
+			changed = append(changed, "`"+m.ID+"`")
+			key = append(key, branch[i].ID, branch[i].Run, branch[i].Lens)
+		}
+	}
+	if len(dropped)+len(changed) == 0 {
 		return ask{}, false
 	}
-	return ask{
-		Part:   fmt.Sprintf("lowering level to %s", branch),
-		Detail: fmt.Sprintf("level: %s on main, %s on this branch (it applies once merged)", main, branch),
-	}, true
+	var what []string
+	if len(dropped) > 0 {
+		what = append(what, strings.Join(dropped, ", ")+" dropped")
+	}
+	if len(changed) > 0 {
+		what = append(what, strings.Join(changed, ", ")+" changed")
+	}
+	detail := fmt.Sprintf("reviewers: %s on this branch (it applies once merged)", strings.Join(what, "; "))
+	// An approval holds for what the changed reviewers run.
+	return ask{Part: "the change to reviewers", Detail: detail, Key: strings.Join(append([]string{detail}, key...), "\x00")}, true
 }
 
 // approvalsAsk: approvals: off once merged turns these questions, this one
@@ -105,8 +123,5 @@ func approvalsAsk(main, branch config.Approvals) (ask, bool) {
 	if !main.Asks() || branch.Asks() {
 		return ask{}, false
 	}
-	return ask{
-		Part:   "turning approvals off",
-		Detail: "approvals: ask on main, off on this branch (it applies once merged)",
-	}, true
+	return plainAsk("turning approvals off", "approvals: ask on main, off on this branch (it applies once merged)"), true
 }

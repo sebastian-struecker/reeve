@@ -32,19 +32,15 @@ func TestDeclinedKeepsOnlyReasons(t *testing.T) {
 	if got := ids(declined(someFound, someSaid)); !reflect.DeepEqual(got, []string{"aaaa1111", "bbbb2222"}) {
 		t.Errorf("declined %q", got)
 	}
-	if got := ids(highDeclined(someFound, someSaid)); !reflect.DeepEqual(got, []string{"aaaa1111"}) {
-		t.Errorf("high declined %q", got)
-	}
 }
 
 func TestDeclinedMarkdown(t *testing.T) {
 	t.Parallel()
-	got := declinedMarkdown(someFound, someSaid, true)
+	got := declinedMarkdown(someFound, someSaid)
 	want := "### Review findings the agent declined\n\n" +
 		"reeve done pushed with 2 review findings answered with a reason instead of a fix:\n\n" +
 		"- **high** `api/save.go:12`: error dropped (opus, `aaaa1111`)\n" +
 		"  - Not fixing: the caller retries\n" +
-		"  - Declining approved by a human on the terminal.\n" +
 		"- **low** `api/save.go`: short name (opus, `bbbb2222`)\n" +
 		"  - Not fixing: matches the package\n"
 	if got != want {
@@ -52,16 +48,9 @@ func TestDeclinedMarkdown(t *testing.T) {
 	}
 }
 
-func TestDeclinedMarkdownWithoutApproval(t *testing.T) {
-	t.Parallel()
-	if got := declinedMarkdown(someFound, someSaid, false); strings.Contains(got, "approved") {
-		t.Errorf("no approval was given:\n%s", got)
-	}
-}
-
 func TestDeclinedMarkdownNone(t *testing.T) {
 	t.Parallel()
-	if got := declinedMarkdown(someFound, map[string]string{"cccc3333": Fixed}, false); got != "" {
+	if got := declinedMarkdown(someFound, map[string]string{"cccc3333": Fixed}); got != "" {
 		t.Errorf("nothing declined: %q", got)
 	}
 }
@@ -70,64 +59,26 @@ func TestDeclinedMarkdownNone(t *testing.T) {
 func TestDeclinedMarkdownKeepsEachReasonOnItsItem(t *testing.T) {
 	t.Parallel()
 	f := review.Finding{ID: "eeee5555", Reviewer: "opus", Severity: "medium", File: "a`b.go", Title: "two\nlines"}
-	got := declinedMarkdown([]review.Finding{f}, map[string]string{"eeee5555": "fine\n- **high** forged\x1b[2K"}, false)
+	got := declinedMarkdown([]review.Finding{f}, map[string]string{"eeee5555": "fine\n- **high** forged\x1b[2K"})
 	want := "- **medium** `a'b.go`: two lines (opus, `eeee5555`)\n  - Not fixing: fine - **high** forged\\x1b[2K\n"
 	if !strings.HasSuffix(got, want) {
 		t.Errorf("got:\n%s", got)
 	}
 }
 
-func TestPendingDeclinesOnlyAtStrict(t *testing.T) {
+// Declined findings go to the pull request's reviewers, not to an approval.
+func TestDeclinesNeedNoApproval(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		level string
-		want  bool
-	}{{"standard", false}, {"strict", true}} {
-		r, _ := fakeRun(t, config.VersionLine()+"level: "+tc.level+"\nreviewers: []\n")
-		r.findings, r.answers = someFound, someSaid
-		if got := r.needsApproval(); got != tc.want {
-			t.Errorf("%s: needs approval %v", tc.level, got)
-		}
-	}
-}
-
-func TestPendingDeclines(t *testing.T) {
-	t.Parallel()
-	p := pending{declines: []review.Finding{highFinding}, answers: someSaid}
-	if got := p.parts(); got != "declining 1 high-severity finding" {
-		t.Errorf("parts %q", got)
-	}
-	want := "\nHigh-severity findings the agent declines to fix:\n" +
-		"  aaaa1111 high missing-error-check api/save.go:12 error dropped (opus)\n" +
-		"    Not fixing: the caller retries\n" +
-		"Approving pushes with them unfixed; the pull request snippet says you approved it.\n"
-	if got := p.view(); got != want {
-		t.Errorf("view:\n%s", got)
-	}
-	if got := p.records("2026-12-01 09:00"); !reflect.DeepEqual(got, []string{"declining 1 high-severity finding(s) approved on the terminal at 2026-12-01 09:00: aaaa1111 (the caller retries)"}) {
-		t.Errorf("records %q", got)
-	}
-	if _, refused := approvalDecision("n"); refused != "reeve done: the changes weren't approved, so nothing was pushed" {
-		t.Errorf("refused %q", refused)
-	}
-}
-
-func TestApprovingDeclinesMarksTheSnippet(t *testing.T) {
-	t.Parallel()
-	r, _ := fakeRun(t, config.VersionLine()+"level: strict\nreviewers: []\n")
-	r.o.TTY, r.o.Stdin = true, strings.NewReader("y\n")
+	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\n")
 	r.findings, r.answers = someFound, someSaid
-	if code, ok := r.approve(); !ok || code != ExitOK {
-		t.Fatalf("code %d", code)
-	}
-	if !r.declinesApproved {
-		t.Error("the approval isn't kept for the snippet")
+	if r.needsApproval() {
+		t.Error("declined findings ask for approval")
 	}
 }
 
 func TestCarryDeclinedWritesAndClearsTheSnippet(t *testing.T) {
 	t.Parallel()
-	r, out := fakeRun(t, config.VersionLine()+"level: standard\nreviewers: []\n")
+	r, out := fakeRun(t, config.VersionLine()+"reviewers: []\n")
 	r.findings, r.answers = someFound, someSaid
 	r.carryDeclined()
 	path := r.work.Declined(r.branch)

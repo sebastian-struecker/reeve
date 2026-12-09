@@ -21,7 +21,7 @@ type PlanInput struct {
 }
 
 // Plan lists slot's steps before any runs. An audit's failure blocks only
-// when the branch changed a dependency file, or at strict: advisories
+// when the branch changed a dependency file: advisories
 // change outside the repo, so they shouldn't stop an unrelated branch.
 func Plan(in PlanInput, slot string) []Step {
 	steps := Steps(in.Settings, slot)
@@ -35,7 +35,7 @@ func Plan(in PlanInput, slot string) []Step {
 	if slot != "audit" {
 		return steps
 	}
-	blocks := in.Settings.Level == config.Strict || in.ChangedUnknown || depsChanged(in.Changed)
+	blocks := in.ChangedUnknown || depsChanged(in.Changed)
 	for i := range steps {
 		steps[i].NotBlocking = !blocks
 	}

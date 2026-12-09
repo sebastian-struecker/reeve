@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/flow"
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/provider"
@@ -151,7 +150,6 @@ func usageErr(stderr io.Writer, name, msg string) int {
 
 func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("init", stderr)
-	level := fs.String("level", string(config.Standard), "quality level: standard or strict")
 	provider := fs.String("provider", "", "install the plugin for these providers ("+strings.Join(flow.ProviderFlagValues(), ", ")+"; several joined with commas); asked on a terminal when not given")
 	gitHooks := fs.Bool("git-hooks", false, "install git hooks in this clone, which a first init does anyway: pre-commit runs reeve check, pre-push lets only reeve done push a session branch or an agent's push, reference-transaction keeps an agent from moving main (alone, in a repo already set up: only the hooks)")
 	noGitHooks := fs.Bool("no-git-hooks", false, "no git hooks in this clone (alone, in a repo already set up: removes them)")
@@ -161,7 +159,7 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 		return parseExit(fs, err, stdout)
 	}
 	if fs.NArg() > 0 || initFlagsClash(fs, *upgrade, *plugins, *gitHooks, *noGitHooks) {
-		return usageErr(stderr, "init", "usage: reeve init [--level standard|strict] [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins")
+		return usageErr(stderr, "init", "usage: reeve init [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins")
 	}
 	if *upgrade {
 		if err := reevesync.Upgrade(reevesync.UpgradeOptions{Dir: dir, Stdout: stdout, Stderr: stderr}); err != nil {
@@ -169,13 +167,10 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 		}
 		return exitOK
 	}
-	if !config.Level(*level).Valid() {
-		return usageErr(stderr, "init", fmt.Sprintf("level %q is not one of standard, strict", *level))
-	}
 	if _, err := flow.ParseProviderFlag(*provider); err != nil {
 		return usageErr(stderr, "init", err.Error())
 	}
-	if err := flow.Init(flow.InitOptions{Dir: dir, Level: config.Level(*level), Provider: *provider, GitHooks: *gitHooks, NoGitHooks: *noGitHooks,
+	if err := flow.Init(flow.InitOptions{Dir: dir, Provider: *provider, GitHooks: *gitHooks, NoGitHooks: *noGitHooks,
 		Plugins: *plugins, PluginDir: shareDir(runx.LookPath, fsx.Present),
 		TTY: h.tty, Self: self(), LookPath: runx.LookPath, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr}); err != nil {
 		return fail(stderr, "init", err)

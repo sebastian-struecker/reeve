@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/providertest"
 )
 
@@ -117,7 +116,7 @@ func TestAskNoReview(t *testing.T) {
 		want   bool
 	}{{"y\n", true}, {"\n", false}, {"n\n", false}} {
 		var out bytes.Buffer
-		o := InitOptions{Level: config.Standard, TTY: true, Stdin: strings.NewReader(tt.answer), Stdout: &out}
+		o := InitOptions{TTY: true, Stdin: strings.NewReader(tt.answer), Stdout: &out}
 		if got := askNoReview(o, bufio.NewReader(o.Stdin), nil); got != tt.want || !strings.Contains(out.String(), "(writes reviewers: [])? [y/N]") {
 			t.Errorf("answer %q: got %v, asked %q", tt.answer, got, out.String())
 		}

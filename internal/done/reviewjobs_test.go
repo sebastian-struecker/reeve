@@ -30,7 +30,6 @@ func openRun(t *testing.T, config string) *run {
 }
 
 var twoReviewers = config.VersionLine() + `providers: [claude]
-level: standard
 reviewers:
   - {id: a, run: 'cat >/dev/null; echo "[]"'}
   - {id: b, run: 'cat >/dev/null; echo "[]"', lens: breaker}
@@ -46,7 +45,7 @@ func TestPlanReview(t *testing.T) {
 		note         string // the single step's note; "" for one step per reviewer
 	}{
 		{"skipped", twoReviewers, Skips{Review: true}, brief, "skipped by --skip-review"},
-		{"no reviewers", config.VersionLine() + "providers: [claude]\nlevel: standard\nreviewers: []\n", Skips{}, brief, "no reviewers in the config"},
+		{"no reviewers", config.VersionLine() + "providers: [claude]\nreviewers: []\n", Skips{}, brief, "no reviewers in the config"},
 		{"nothing to review", twoReviewers, Skips{}, nil, "no change"},
 	} {
 		r, _ := fakeRun(t, tc.config)
@@ -69,7 +68,6 @@ func TestReviewWorktree(t *testing.T) {
 	testenv.Integration(t)
 	marks := t.TempDir()
 	r := openRun(t, config.VersionLine()+`providers: [claude]
-level: standard
 reviewers:
   - {id: a, run: 'cat >/dev/null; pwd > "`+marks+`/pwd"; cat work.txt > "`+marks+`/work"; echo "[]"'}
 `)

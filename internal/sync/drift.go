@@ -57,6 +57,7 @@ func decideDrift(l *config.Loaded, f driftFacts) ([]Drift, error) {
 	out = append(out, gitignoreDrift(f.gitignore)...)
 	out = append(out, requiredDrift(l)...)
 	out = append(out, ReviewerDrift(l.Reviewers, l.ReviewersSet)...)
+	out = append(out, levelDrift(l.Level)...)
 	return out, nil
 }
 
@@ -111,6 +112,18 @@ func NoReviewerOptions() []string {
 		"reeve reads these from " + gitx.DefaultBranch + ": a human commits the change there, or pushes the branch that",
 		"makes it once with reeve done --skip-review from a terminal.",
 	}
+}
+
+// levelDrift: level no longer does anything; strict's breaker is a reviewer now.
+func levelDrift(level string) []Drift {
+	if level == "" {
+		return nil
+	}
+	fix := "delete level: from " + config.ConfigPath + " (on a branch, then reeve done)"
+	if level == "strict" {
+		fix += "; to keep the breaker, list it with the default reviewer in reviewers: (docs/config.md, Reviewers)"
+	}
+	return []Drift{{"level: " + level + " no longer does anything", fix}}
 }
 
 func requiredDrift(l *config.Loaded) []Drift {

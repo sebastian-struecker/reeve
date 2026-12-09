@@ -10,7 +10,7 @@ import (
 )
 
 var fullConfig = VersionLine() + `providers: [claude]
-level: strict
+commits: plain
 commands:
   test: go test ./...
   lint: [golangci-lint run, {dir: web, run: npm run lint}]
@@ -33,7 +33,7 @@ func TestParseConfigValid(t *testing.T) {
 	want := &Config{
 		Version:   Version,
 		Providers: []string{"claude"},
-		Level:     Strict,
+		Commits:   Plain,
 		Commands: Commands{
 			Test:  Lines{{Run: "go test ./..."}},
 			Lint:  Lines{{Run: "golangci-lint run"}, {Dir: "web", Run: "npm run lint"}},
@@ -48,13 +48,22 @@ func TestParseConfigValid(t *testing.T) {
 	}
 }
 
+// level does nothing any more, but configs from before still load.
+func TestParseConfigIgnoresLevel(t *testing.T) {
+	t.Parallel()
+	c, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()+"level: strict\n"))
+	if err != nil || c.Level != "strict" {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+}
+
 func TestParseConfigMinimal(t *testing.T) {
 	t.Parallel()
 	c, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Version != Version || c.Level != "" {
+	if c.Version != Version || c.Commits != "" {
 		t.Fatalf("got %+v", c)
 	}
 }
@@ -66,7 +75,7 @@ func TestParseConfigErrors(t *testing.T) {
 		yaml    string
 		wantAll []string // substrings the error must contain
 	}{
-		{"version missing", "level: standard\n", []string{".reeve/config.yaml", "version"}},
+		{"version missing", "commits: plain\n", []string{".reeve/config.yaml", "version"}},
 		{"empty file", "", []string{".reeve/config.yaml", "version"}},
 		{"version zero", "version: 0\n", []string{".reeve/config.yaml", "version 0", "reads version"}},
 		{"another version", fmt.Sprintf("version: %d\n", Version+1), []string{".reeve/config.yaml", fmt.Sprintf("version %d is not one this reeve reads", Version+1)}},
@@ -75,8 +84,6 @@ func TestParseConfigErrors(t *testing.T) {
 		{"unknown top-level key", VersionLine() + "levle: strict\n", []string{".reeve/config.yaml", `"levle"`, "line 2"}},
 		{"unknown nested key", VersionLine() + "commands:\n  tset: x\n", []string{".reeve/config.yaml", `"commands.tset"`}},
 		{"unknown reviewer key", VersionLine() + "reviewers:\n  - id: a\n    model: x\n", []string{`"reviewers[0].model"`}},
-		{"bad level", VersionLine() + "level: fast\n", []string{".reeve/config.yaml", `"fast"`, "standard", "strict"}},
-		{"an unknown level", VersionLine() + "level: lax\n", []string{".reeve/config.yaml", `"lax"`, "standard", "strict"}},
 		{"bad commits", VersionLine() + "commits: angular\n", []string{".reeve/config.yaml", `"angular"`, "conventional", "plain"}},
 		{"bad approvals", VersionLine() + "approvals: sometimes\n", []string{".reeve/config.yaml", `approvals "sometimes"`, "ask", "off"}},
 		{"blank approvals", VersionLine() + "approvals: \"\"\n", []string{`approvals ""`}},
@@ -104,16 +111,6 @@ func TestParseConfigErrors(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestParseConfigLevels(t *testing.T) {
-	t.Parallel()
-	for _, l := range []Level{Standard, Strict} {
-		c, err := ParseConfig("c", []byte(VersionLine()+"level: "+string(l)+"\n"))
-		if err != nil || c.Level != l {
-			t.Fatalf("level %s: %+v, %v", l, c, err)
-		}
 	}
 }
 
@@ -179,7 +176,7 @@ func TestParseMergeKeyWithUnknownKeyIsStillAnError(t *testing.T) {
 
 func TestParseRejectsMultipleDocuments(t *testing.T) {
 	t.Parallel()
-	_, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()+"---\nlevel: strict\n"))
+	_, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()+"---\ncommits: plain\n"))
 	if err == nil || !strings.Contains(err.Error(), "one YAML document") {
 		t.Fatalf("config: got %v", err)
 	}

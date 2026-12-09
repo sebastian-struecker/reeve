@@ -19,11 +19,11 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"status", "x"}, "reeve status: usage: reeve status\n"},
 		{[]string{"clean", "x"}, "reeve clean: usage: reeve clean\n"},
 		{[]string{"remove", "x"}, "reeve remove: usage: reeve remove\n"},
-		{[]string{"init", "--level", "sloppy"}, `reeve init: level "sloppy" is not one of standard, strict` + "\n"},
+		{[]string{"init", "--level", "strict"}, "flag provided but not defined: -level"},
 		{[]string{"init", "--provider", "emacs"}, `reeve init: provider "emacs" is not one of claude`},
-		{[]string{"init", "--git-hooks", "--no-git-hooks"}, "reeve init: usage: reeve init [--level standard|strict]"},
+		{[]string{"init", "--git-hooks", "--no-git-hooks"}, "reeve init: usage: reeve init [--provider"},
 		{[]string{"init", "extra"}, "reeve init: usage: reeve init"},
-		{[]string{"init", "--upgrade", "--level", "strict"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
+		{[]string{"init", "--upgrade", "--git-hooks"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
 		{[]string{"init", "--upgrade", "extra"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
 		{[]string{"init", "--plugins", "--provider", "claude"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
 		{[]string{"init", "--plugins", "--upgrade"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
@@ -74,7 +74,7 @@ func TestHelpText(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"init", "--help"}, []string{"\n  -level string\n", "standard or strict", "\n  -upgrade\n"}},
+		{[]string{"init", "--help"}, []string{"\n  -provider string\n", "\n  -upgrade\n"}},
 		{[]string{"start", "--help"}, []string{"\n  -type string\n", "feature, fix or chore"}},
 		{[]string{"answer", "--help"}, []string{`usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"}},
 		{[]string{"test", "--help"}, []string{"Usage of reeve test:\n"}},

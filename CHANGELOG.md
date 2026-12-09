@@ -9,6 +9,39 @@ versions, and each such change is listed here.
 - `reeve clean` counts a merged session whose worktree folder is already
   gone as removed, also when git had the worktree locked: it drops git's
   record and deletes the branch instead of failing.
+- **Breaking:** `reeve done` no longer asks for approval on the terminal.
+  When something needs you (a change to what main's checks run or a
+  deleted test file), it names `reeve approve <branch>`. You run that in
+  your terminal, from the main checkout or any worktree; it runs no
+  check, shows what waits and asks y/N. An agent's `reeve done` waits for
+  it until 3 minutes before the agent's command timeout (7 minutes in
+  Claude Code) and then pushes; otherwise it exits 3 and the next
+  `reeve done` pushes. An approval holds for exactly what you saw, so the
+  agent can keep fixing other things, and a change to what you approved
+  asks again. A failed run names what the push will also need, so you
+  can approve early.
+- A possible secret that is a false positive is approved the same way,
+  with `reeve approve <branch>`; the next `reeve done` passes it, and it
+  no longer asks on every run.
+- `reeve approve --test-delete <path> [branch]` approves deleting a test
+  file main has before the agent does it: the guard that blocked the
+  agent names the command, then lets the deletion through, and
+  `reeve done` doesn't ask about it again.
+- `level` in `.reeve/config.yaml` no longer does anything, and
+  `reeve init --level` is gone. A config that sets it still loads; the
+  drift check says to delete the line. Each part of `strict` now has its
+  own home:
+  - The breaker is an ordinary reviewer: add one with `lens: breaker` to
+    `reviewers:` ([docs/config.md](docs/config.md#reviewers) shows the
+    entry). Providers no longer ship a default breaker, so a `strict` repo
+    reviews without one until it lists it.
+  - A failing dependency audit blocks the push only when the branch
+    changed a dependency file, as it did at `standard`.
+  - Declining a `high` finding no longer waits for your approval on the
+    terminal. Like every declined finding, it goes into the pull request
+    snippet, where the reviewer sees it with the diff.
+- `reeve done` asks you before a branch drops or changes one of main's
+  reviewers, as it does for main's `commands:` lines.
 
 ## 0.16.1
 

@@ -21,30 +21,9 @@ func declined(fs []review.Finding, answers map[string]string) []review.Finding {
 	return out
 }
 
-// severityLevel is high, medium or low: a severity reeve doesn't know
-// ("critical", "blocker") counts as high, so it can't skip the approval.
-func severityLevel(s string) string {
-	if s == "medium" || s == "low" {
-		return s
-	}
-	return "high"
-}
-
-// highDeclined are the declined findings of severity high: at strict the
-// human approves declining them.
-func highDeclined(fs []review.Finding, answers map[string]string) []review.Finding {
-	var out []review.Finding
-	for _, f := range declined(fs, answers) {
-		if severityLevel(f.Severity) == "high" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // declinedMarkdown is the pull request snippet for the declined findings,
-// "" for none. approved says the human approved declining the high ones.
-func declinedMarkdown(fs []review.Finding, answers map[string]string, approved bool) string {
+// "" for none.
+func declinedMarkdown(fs []review.Finding, answers map[string]string) string {
 	ds := declined(fs, answers)
 	if len(ds) == 0 {
 		return ""
@@ -56,9 +35,6 @@ func declinedMarkdown(fs []review.Finding, answers map[string]string, approved b
 	for _, f := range ds {
 		fmt.Fprintf(&b, "- **%s** %s: %s (%s, `%s`)\n", f.Severity, codeSpan(place(f)), oneLine(f.Title), f.Reviewer, f.ID)
 		fmt.Fprintf(&b, "  - Not fixing: %s\n", oneLine(answers[f.ID]))
-		if approved && severityLevel(f.Severity) == "high" {
-			b.WriteString("  - Declining approved by a human on the terminal.\n")
-		}
 	}
 	return b.String()
 }
@@ -108,7 +84,7 @@ func (r *run) writeDeclined(text string) (string, error) {
 // request's reviewers which findings the agent declined.
 func (r *run) carryDeclined() {
 	findings, answers := r.current()
-	text := declinedMarkdown(findings, answers, r.declinesApproved)
+	text := declinedMarkdown(findings, answers)
 	path, err := r.writeDeclined(text)
 	if err != nil {
 		fmt.Fprintf(r.o.Stderr, "reeve done: warning: the declined findings weren't kept for the pull request: %v\n", err)

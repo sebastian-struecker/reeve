@@ -12,7 +12,7 @@ exec git add .
 exec git commit -q -m code
 
 reeve init --provider claude
-stdout 'reeve is set up in this repo \(level standard\)'
+stdout 'reeve is set up in this repo\.'
 stdout '^reeve suggests these commands; add the ones you want to commands: in .reeve/config.yaml:$'
 stdout '^  go \(go.mod\): test: go test ./...; lint: go vet ./...'
 stdout 'git add .reeve .gitignore && git commit -m "chore: set up reeve"$'
@@ -35,7 +35,7 @@ stdout -count=2 '^[0-9a-f]+ '
 exec git add .reeve .gitignore
 exec git commit -q -m 'Set up reeve'
 reeveconfig
-stdout '^level: standard$'
+! stdout '^level:'
 ! reeve init --provider claude
 stderr 'already set up'
 stderr 'reeve init --upgrade'

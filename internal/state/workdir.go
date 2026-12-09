@@ -60,6 +60,9 @@ func (w *WorkDir) Declined(branch string) string { return w.branchFile("declined
 // Passed holds the lint and test steps that passed on the branch's tree.
 func (w *WorkDir) Passed(branch string) string { return w.branchFile("passed", branch, ".json") }
 
+// Pending is what the last reeve done left for the human to approve.
+func (w *WorkDir) Pending(branch string) string { return w.branchFile("pending", branch, ".json") }
+
 func (w *WorkDir) InitRecord() string { return filepath.Join(w.Dir, "init.json") }
 
 // sanitizeBranch maps a branch name to a flat, unambiguous file-name part:

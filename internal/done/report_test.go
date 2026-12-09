@@ -22,8 +22,8 @@ func TestReportGolden(t *testing.T) {
 	notFixing := f("opus", "low", "b.go", 0, "slow loop", "")
 	open := f("breaker", "medium", "c.go", 9, "off by one", "The test:\nfunc TestX(t *testing.T) {}")
 	d := reportData{
-		Branch: "feature/x", Level: "strict",
-		Head: "0123456789abcdef", Main: "fedcba9876543210",
+		Branch: "feature/x",
+		Head:   "0123456789abcdef", Main: "fedcba9876543210",
 		When: time.Date(2026, 12, 5, 10, 30, 0, 0, time.UTC), Took: 61500 * time.Millisecond,
 		Steps: []Step{
 			{Name: "rebase on main", Status: OK, Took: 100 * time.Millisecond},
@@ -64,7 +64,7 @@ func TestReportGolden(t *testing.T) {
 
 func TestReportWithoutFindingsSaysPassed(t *testing.T) {
 	t.Parallel()
-	got := renderReport(reportData{Branch: "fix/y", Level: "standard", Steps: []Step{{Name: "lint", Status: OK}}})
+	got := renderReport(reportData{Branch: "fix/y", Steps: []Step{{Name: "lint", Status: OK}}})
 	if !strings.Contains(got, "- Result: every step passed, every finding answered") || strings.Contains(got, "- Commit:") {
 		t.Fatalf("report:\n%s", got)
 	}

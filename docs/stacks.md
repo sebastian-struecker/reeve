@@ -96,14 +96,14 @@ The slot decides when a check runs and whether it blocks:
 | ------- | ------------------------------- | ------------------------------------------------------- | ---------------------------------- | ------------- |
 | `lint`  | first, before any reviewer starts | when it fails | yes | `reeve lint` |
 | `test`  | beside the reviewers, once lint and audit passed | when it fails | yes | `reeve test` |
-| `audit` | after lint, before any reviewer starts | when it fails and the branch changed a dependency file, or at `strict` | no: advisories change outside the repo | `reeve audit` |
+| `audit` | after lint, before any reviewer starts | when it fails and the branch changed a dependency file | no: advisories change outside the repo | `reeve audit` |
 
 - **A missing tool** fails its step, like any other failure: install it
   or change the line.
 - **Audits** check dependencies against advisories outside the repo, so
   a failure blocks only when the branch changed a dependency file (any
-  recognised stack's: `go.sum`, `package-lock.json`, …), or at level
-  `strict`. Otherwise it shows as "not blocking".
+  recognised stack's: `go.sum`, `package-lock.json`, …). Otherwise it
+  shows as "not blocking".
 - **A rerun on the same tree.** A `test` or `lint` step that passed on
   the commit's tree doesn't run again in `reeve done` ("passed on this
   tree before"), so answering findings or approving costs no second test
@@ -144,19 +144,14 @@ renaming it to a path that isn't a test, needs your yes. Without
 
 ## Approval
 
-`reeve done` asks for your approval, as it does for a deleted test file,
-when a branch weakens one of main's checks:
-
-- drops or changes a line main's `commands:` sets, its `dir:` included
-  (a new line asks nothing);
-- drops a glob from main's `tests:` (a new glob asks nothing);
-- changes a file one of main's lines runs: main's `make test` runs the
-  branch's Makefile, so an edit to the Makefile, justfile or
-  `package.json` in the line's folder (its `dir:`, or the root), or to a
-  script file the line names, asks first. A new dependency in
-  `package.json` asks nothing. Only `dir:` sets the folder: in
-  `run: cd web && npm test` reeve looks at the root's files, so write
-  `{dir: web, run: npm test}` instead.
+A branch that changes a file one of main's `commands:` lines runs needs
+your approval ([What a branch may change](config.md#what-a-branch-may-change)
+lists the rest). main's `make test` runs the branch's Makefile, so an edit
+to the Makefile, justfile or `package.json` in the line's folder (its
+`dir:`, or the root), or to a script file the line names, asks first. A
+new dependency in `package.json` asks nothing. Only `dir:` sets the
+folder: in `run: cd web && npm test` reeve looks at the root's files, so
+write `{dir: web, run: npm test}` instead.
 
 ## Adding a stack
 

@@ -22,18 +22,18 @@ func TestMainFilesParse(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		files     MainFiles
-		level     Level
+		commits   CommitStyle
 		errHas    []string // substrings; none: no error
 		notInited bool
 	}{
-		{"a config", MainFiles{Config: blob(VersionLine() + "level: strict\n")},
-			Strict, nil, false},
+		{"a config", MainFiles{Config: blob(VersionLine() + "commits: plain\n")},
+			Plain, nil, false},
 		{"no config is ErrNotInitialized with the defaults", MainFiles{},
-			Standard, nil, true},
+			Conventional, nil, true},
 		{"a broken config names main and gives the defaults", MainFiles{Config: blob(VersionLine() + "levle: x\n")},
-			Standard, []string{"main:.reeve/config.yaml", `"levle"`, "line 2"}, false},
+			Conventional, []string{"main:.reeve/config.yaml", `"levle"`, "line 2"}, false},
 		{"a config that isn't a file", MainFiles{Config: gitx.Object{Type: "tree"}},
-			Standard, []string{"main:.reeve/config.yaml is not a file"}, false},
+			Conventional, []string{"main:.reeve/config.yaml is not a file"}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -52,8 +52,8 @@ func TestMainFilesParse(t *testing.T) {
 			if len(tt.errHas) == 0 && !tt.notInited && err != nil {
 				t.Errorf("err %v", err)
 			}
-			if l.Level != tt.level {
-				t.Errorf("level %q, want %q", l.Level, tt.level)
+			if l.Commits != tt.commits {
+				t.Errorf("commits %q, want %q", l.Commits, tt.commits)
 			}
 		})
 	}
@@ -71,21 +71,21 @@ func TestMainFilesParseNamesMain(t *testing.T) {
 func TestLoadReadsMainAndIgnoresBranchAndWorkingTreeEdits(t *testing.T) {
 	testenv.Integration(t) // git: refs/heads/main against a branch, a worktree and uncommitted files
 	repo := testenv.Repo(t, map[string]string{
-		".reeve/config.yaml": VersionLine() + "providers: [claude]\nlevel: strict\ncommands:\n  test: make test\n",
+		".reeve/config.yaml": VersionLine() + "providers: [claude]\ncommits: plain\ncommands:\n  test: make test\n",
 	})
 	wt := filepath.Join(t.TempDir(), "wt")
 	testenv.Git(t, repo, "worktree", "add", "-q", "-b", "feature/x", wt)
-	testenv.Write(t, filepath.Join(wt, ".reeve", "config.yaml"), VersionLine()+"level: standard\n")
+	testenv.Write(t, filepath.Join(wt, ".reeve", "config.yaml"), VersionLine()+"commits: conventional\n")
 	testenv.Git(t, wt, "commit", "-q", "-am", "branch edit")
 	testenv.Write(t, filepath.Join(wt, ".reeve", "config.yaml"), VersionLine()+"commands:\n  test: other\n")
-	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), VersionLine()+"level: standard\n")
+	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), VersionLine()+"commits: conventional\n")
 
 	for _, dir := range []string{wt, repo} {
 		got, err := Load(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Level != Strict || !slices.Equal(got.Commands.Test, Lines{{Run: "make test"}}) {
+		if got.Commits != Plain || !slices.Equal(got.Commands.Test, Lines{{Run: "make test"}}) {
 			t.Errorf("%s: settings %+v, want main's", dir, got.Settings)
 		}
 		if !reflect.DeepEqual(got.Reviewers, ProviderReviewers([]string{"claude"})) {
@@ -96,17 +96,17 @@ func TestLoadReadsMainAndIgnoresBranchAndWorkingTreeEdits(t *testing.T) {
 
 func TestLoadIgnoresTagNamedMain(t *testing.T) {
 	testenv.Integration(t) // git: a tag and a branch both named main
-	repo := testenv.Repo(t, map[string]string{".reeve/config.yaml": VersionLine() + "level: strict\n"})
+	repo := testenv.Repo(t, map[string]string{".reeve/config.yaml": VersionLine() + "commits: plain\n"})
 	testenv.Git(t, repo, "checkout", "-q", "-b", "feature/x")
-	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), VersionLine()+"level: standard\n")
+	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), VersionLine()+"commits: conventional\n")
 	testenv.Git(t, repo, "commit", "-q", "-am", "weaken")
 	testenv.Git(t, repo, "tag", "main")
 	got, err := Load(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Level != Strict {
-		t.Fatalf("level %q: a tag named main must not override the branch", got.Level)
+	if got.Commits != Plain {
+		t.Fatalf("commits %q: a tag named main must not override the branch", got.Commits)
 	}
 }
 
@@ -142,21 +142,6 @@ func TestLoadNotInitialized(t *testing.T) {
 	})
 }
 
-func TestLevelMatrix(t *testing.T) {
-	t.Parallel()
-	type row struct{ breaker, decline bool }
-	want := map[Level]row{
-		Standard: {breaker: false, decline: false},
-		Strict:   {breaker: true, decline: true},
-	}
-	for l, w := range want {
-		got := row{l.BreakerLens(), l.DeclineApproval()}
-		if got != w {
-			t.Errorf("%s: got %+v, want %+v", l, got, w)
-		}
-	}
-}
-
 // What ReadBranch does with the file's content is ParseConfig's; this covers
 // which branch and file it reads.
 func TestReadBranch(t *testing.T) {
@@ -170,8 +155,8 @@ func TestReadBranch(t *testing.T) {
 		t.Fatalf("detached: %+v %v", c, err)
 	}
 	testenv.Git(t, repo, "checkout", "-q", "-b", "feature/x")
-	testenv.Write(t, filepath.Join(repo, ConfigPath), VersionLine()+"level: strict\n")
-	if c, err := ReadBranch(repo); err != nil || c == nil || c.Level != Strict {
+	testenv.Write(t, filepath.Join(repo, ConfigPath), VersionLine()+"commits: plain\n")
+	if c, err := ReadBranch(repo); err != nil || c == nil || c.Commits != Plain {
 		t.Fatalf("branch: %+v %v", c, err)
 	}
 	testenv.Write(t, filepath.Join(repo, ConfigPath), "version: [\n")

@@ -13,13 +13,12 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-// settled is a standard level's settings with nothing missing.
+// settled is settings with nothing missing.
 func settled() *config.Loaded {
 	return &config.Loaded{
 		Settings: &config.Settings{Config: config.Config{
 			Version:   config.Version,
 			Providers: []string{"claude"},
-			Level:     config.Standard,
 			Reviewers: []config.Reviewer{{ID: "r", Run: "review"}},
 			Commands:  config.Commands{Test: config.Lines{{Run: "go test ./..."}}, Lint: config.Lines{{Run: "golangci-lint run"}}},
 		}},
@@ -133,7 +132,6 @@ func TestRequiredDrift(t *testing.T) {
 	}{
 		{"all set", func(*config.Loaded) {}, nil},
 		{"blank counts as not set", func(l *config.Loaded) { l.Commands.Lint = config.Lines{{Run: "  "}} }, needs("commands.lint")},
-		{"strict needs the same", func(l *config.Loaded) { l.Level, l.Commands.Lint = config.Strict, nil }, needs("commands.lint")},
 		{"none set, joined in order", func(l *config.Loaded) { l.Commands = config.Commands{} }, needs("commands.test, commands.lint")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,6 +142,24 @@ func TestRequiredDrift(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// level does nothing any more; at strict the fix says where the breaker went.
+func TestLevelDrift(t *testing.T) {
+	t.Parallel()
+	del := "delete level: from .reeve/config.yaml (on a branch, then reeve done)"
+	for _, tc := range []struct {
+		level string
+		want  []Drift
+	}{
+		{"", nil},
+		{"standard", []Drift{{"level: standard no longer does anything", del}}},
+		{"strict", []Drift{{"level: strict no longer does anything", del + "; to keep the breaker, list it with the default reviewer in reviewers: (docs/config.md, Reviewers)"}}},
+	} {
+		if got := levelDrift(tc.level); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: got %q, want %q", tc.level, got, tc.want)
+		}
 	}
 }
 

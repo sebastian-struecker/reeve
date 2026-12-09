@@ -12,19 +12,6 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// reviewers: the list, plus the breaker at strict.
-func (r *run) reviewers() []config.Reviewer {
-	list := append([]config.Reviewer(nil), r.settings.Reviewers...)
-	if r.settings.Level.BreakerLens() && r.settings.Breaker.Run != "" {
-		list = append(list, r.settings.Breaker)
-	}
-	return list
-}
-
-func (r *run) breakerMissing() bool {
-	return r.settings.Level.BreakerLens() && r.settings.Breaker.Run == ""
-}
-
 // slowStage runs the reviewers and the tests at the same time. It returns
 // the findings, whether every reviewer gave a usable review, and the ids of
 // those that did. brief is nil when there is nothing to review (skip says why).
@@ -38,9 +25,6 @@ func (r *run) slowStage(brief *review.Brief, skip string) ([]review.Finding, boo
 	}
 	reviewSteps := steps[:len(j.steps)]
 	ok, readable := j.outcome(reviewSteps, tampered == nil)
-	if r.breakerMissing() {
-		r.notes = append(r.notes, "level strict, but the settings have no breaker reviewer: it didn't run")
-	}
 	return review.Merge(j.found...), ok, readable
 }
 
@@ -57,7 +41,7 @@ type reviewJobs struct {
 // planReview runs each reviewer in a throwaway worktree, or gives one skipped or failed step.
 func (r *run) planReview(brief *review.Brief, skip string) *reviewJobs {
 	j := &reviewJobs{d: r.d, cleanup: func() {}}
-	rvs := r.reviewers()
+	rvs := r.settings.Reviewers
 	switch {
 	case r.o.Skips.Review:
 		j.steps = []func() Step{func() Step { return skipped("review", "--skip-review") }}
@@ -142,7 +126,7 @@ func (r *run) testSteps() []func() Step {
 // covers the whole diff.
 func (r *run) reviewerKeys() []string {
 	var keys []string
-	for _, rv := range r.reviewers() {
+	for _, rv := range r.settings.Reviewers {
 		keys = append(keys, rv.ID+"|"+rv.Lens+"|"+rv.Run)
 	}
 	return keys

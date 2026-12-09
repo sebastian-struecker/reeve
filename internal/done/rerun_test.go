@@ -12,11 +12,13 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-// Boundary: the passed steps file under .git/reeve; the human's rerun on the
-// same tree runs no test again and approves the change to what main's checks run.
-func TestTheHumansRerunReusesPassedSteps(t *testing.T) {
+// Boundary: the pending, approvals and passed steps files under .git/reeve.
+// The agent's run waits for the change to what main's checks run; reeve
+// approve keeps the human's yes; the agent's rerun on the same tree runs no
+// test again and pushes.
+func TestApproveThenRerunPushes(t *testing.T) {
 	testenv.Integration(t)
-	dir := session(t, config.VersionLine()+"providers: [claude]\nlevel: standard\nreviewers: []\ncommands:\n  test: sh t.sh\n")
+	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\ncommands:\n  test: sh t.sh\n")
 	testenv.Git(t, dir, "checkout", "-q", "main")
 	testenv.Write(t, filepath.Join(dir, "t.sh"), "exit 0\n")
 	testenv.Git(t, dir, "add", ".")
@@ -35,10 +37,18 @@ func TestTheHumansRerunReusesPassedSteps(t *testing.T) {
 		t.Fatalf("no passed steps: %v", err)
 	}
 
-	var stdout, stderr bytes.Buffer
-	code = Run(Options{Dir: dir, TTY: true, Stdin: strings.NewReader("y\n"), Stdout: &stdout, Stderr: &stderr})
-	if code != ExitOK || !strings.Contains(stdout.String(), passedBefore) {
-		t.Fatalf("human: exit %d\n%s\n%s", code, stdout.String(), stderr.String())
+	var approved bytes.Buffer
+	code, err := Approve(ApproveOptions{Dir: dir, Stdin: strings.NewReader("y\n"), Stdout: &approved, TTY: true, Now: newFakeClock().now})
+	if code != ExitOK || err != nil || !strings.Contains(approved.String(), "Approve the change to t.sh on feature/x? [y/N]") {
+		t.Fatalf("approve: exit %d, %v\n%s", code, err, approved.String())
+	}
+
+	code, out, errs = runDone(t, dir)
+	if code != ExitOK || !strings.Contains(out, passedBefore) {
+		t.Fatalf("rerun: exit %d\n%s\n%s", code, out, errs)
+	}
+	if _, err := os.Stat(mustWork(t, dir).Pending("feature/x")); !os.IsNotExist(err) {
+		t.Errorf("the pending file outlived the approval: %v", err)
 	}
 
 	// reeve report: the current branch's, a named one's, none for another.

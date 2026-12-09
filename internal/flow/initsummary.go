@@ -29,7 +29,7 @@ func initSummary(r initReport) string {
 
 func setupText(r initReport) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "reeve is set up in this repo (level %s).\n", r.level)
+	b.WriteString("reeve is set up in this repo.\n")
 	fmt.Fprintf(&b, "  created  %s\n", config.ConfigPath)
 	if r.hasBlock {
 		fmt.Fprintf(&b, "  .gitignore  reeve's block ignores %s\n", strings.Join(reevesync.GitignoreLines(r.chosen), ", "))

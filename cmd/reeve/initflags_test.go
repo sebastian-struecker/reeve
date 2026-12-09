@@ -51,7 +51,7 @@ func TestInitFlagsClash(t *testing.T) {
 		{[]string{"--provider", "claude", "--git-hooks"}, false},
 		{[]string{"--upgrade"}, false},
 		{[]string{"--plugins"}, false},
-		{[]string{"--upgrade", "--level", "strict"}, true},
+		{[]string{"--upgrade", "--git-hooks"}, true},
 		{[]string{"--plugins", "--provider", "claude"}, true},
 		{[]string{"--plugins", "--upgrade"}, true},
 		{[]string{"--git-hooks", "--no-git-hooks"}, true},

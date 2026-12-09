@@ -40,7 +40,7 @@ func (r *run) checkReviewers(s *Step) {
 		s.Status, s.Note = Skipped, "--skip-review"
 		return
 	}
-	rvs := r.reviewers()
+	rvs := r.settings.Reviewers
 	if len(rvs) == 0 {
 		if r.settings.ReviewersSet {
 			s.Status, s.Note = Skipped, "reviewers: [] in the config"

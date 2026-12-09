@@ -15,17 +15,6 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/provider"
 )
 
-type Level string
-
-const (
-	Standard Level = "standard"
-	Strict   Level = "strict"
-)
-
-func (l Level) Valid() bool {
-	return l == Standard || l == Strict
-}
-
 // CommitStyle is how reeve words the commits it makes.
 type CommitStyle string
 
@@ -54,8 +43,10 @@ func (a Approvals) Asks() bool { return a != ApprovalsOff }
 type Config struct {
 	Version int `yaml:"version"`
 	// Drift warns when a listed provider isn't enabled in a clone.
-	Providers []string    `yaml:"providers,omitempty"`
-	Level     Level       `yaml:"level,omitempty"`
+	Providers []string `yaml:"providers,omitempty"`
+	// Level is read and ignored: every reeve init before its removal wrote
+	// it, and the drift check says to delete it.
+	Level     string      `yaml:"level,omitempty"`
 	Commits   CommitStyle `yaml:"commits,omitempty"`
 	Approvals Approvals   `yaml:"approvals,omitempty"`
 	Commands  Commands    `yaml:"commands,omitempty"`
@@ -146,10 +137,6 @@ func checkConfig(name string, c *Config, raw map[string]any) error {
 		if _, ok := provider.Get(pr); !ok {
 			return fmt.Errorf("%s: provider %q is not one of %s", name, pr, strings.Join(provider.IDs(), ", "))
 		}
-	}
-	// A null level means absent; any other value, "" included, must be valid.
-	if l, ok := raw["level"]; ok && l != nil && !c.Level.Valid() {
-		return fmt.Errorf("%s: level %q is not one of standard, strict", name, c.Level)
 	}
 	if v, ok := raw["commits"]; ok && v != nil && !c.Commits.Valid() {
 		return fmt.Errorf("%s: commits %q is not one of conventional, plain", name, c.Commits)

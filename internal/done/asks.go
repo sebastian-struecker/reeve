@@ -14,11 +14,13 @@ import (
 // (the branch's copy runs), or a line of main's the branch drops or
 // changes. A line new on the branch asks nothing.
 type ask struct {
-	Part   string // in the prompt: "the change to Makefile"
-	Detail string // shown before the prompt
+	Part   string // in "Needs you": "the change to Makefile"
+	Detail string // what reeve approve shows
+	Key    string // what an approval holds for
 }
 
-const asksApproved = "changes to what the checks run approved"
+// plainAsk is an ask whose Detail says all that an approval holds for.
+func plainAsk(part, detail string) ask { return ask{Part: part, Detail: detail, Key: detail} }
 
 func (r *run) recordAsks() {
 	r.asks = r.runFileAsks()
@@ -29,21 +31,13 @@ func (r *run) recordAsks() {
 	}
 }
 
-// askDetails is what the approval record keeps: what changed, not only its name.
+// askDetails lists what changed, not only its name, for the approvals: off note.
 func askDetails(as []ask) string {
 	var out []string
 	for _, a := range as {
 		out = append(out, a.Detail)
 	}
 	return strings.Join(out, "; ")
-}
-
-func askList(as []ask) string {
-	var parts []string
-	for _, a := range as {
-		parts = append(parts, a.Part)
-	}
-	return strings.Join(parts, ", ")
 }
 
 // check is one command line main runs, the folder it runs in and its step.

@@ -53,24 +53,24 @@ func TestOpenRepo(t *testing.T) {
 	t.Run("the cache follows main", func(t *testing.T) {
 		repo := newRepo(t, map[string]string{".reeve/config.yaml": goodConfig})
 		r, err := OpenRepo(repo)
-		if err != nil || r.Settings.Level != "standard" {
+		if err != nil || r.Settings.Commits != config.Conventional {
 			t.Fatalf("first open: %v %+v", err, r)
 		}
 		if _, err := os.Stat(filepath.Join(repo, ".git", "reeve", "main-settings.json")); err != nil {
 			t.Fatalf("no cache: %v", err)
 		}
-		write(t, filepath.Join(repo, ".reeve", "config.yaml"), config.VersionLine()+"providers: [claude]\nlevel: strict\n")
-		git(t, repo, "commit", "-q", "-am", "strict")
+		write(t, filepath.Join(repo, ".reeve", "config.yaml"), config.VersionLine()+"providers: [claude]\ncommits: plain\n")
+		git(t, repo, "commit", "-q", "-am", "plain")
 		git(t, repo, "pack-refs", "--all") // main now lives in packed-refs
-		if r, err = OpenRepo(repo); err != nil || r.Settings.Level != "strict" {
+		if r, err = OpenRepo(repo); err != nil || r.Settings.Commits != config.Plain {
 			t.Fatalf("after main moved: %v %+v", err, r)
 		}
 		// A branch edit has no effect, even from a linked worktree.
 		wt := filepath.Join(t.TempDir(), "wt")
 		git(t, repo, "worktree", "add", "-q", "-b", "feature/x", wt)
-		write(t, filepath.Join(wt, ".reeve", "config.yaml"), config.VersionLine()+"providers: [claude]\nlevel: standard\n")
+		write(t, filepath.Join(wt, ".reeve", "config.yaml"), config.VersionLine()+"providers: [claude]\ncommits: conventional\n")
 		git(t, wt, "commit", "-q", "-am", "branch edit")
-		if r, err = OpenRepo(wt); err != nil || r.Settings.Level != "strict" {
+		if r, err = OpenRepo(wt); err != nil || r.Settings.Commits != config.Plain {
 			t.Fatalf("worktree: %v %+v", err, r)
 		}
 	})

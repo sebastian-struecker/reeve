@@ -6,15 +6,47 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/done"
 	"github.com/sebastian-struecker/reeve/internal/flow"
+	"github.com/sebastian-struecker/reeve/internal/provider"
 )
 
 func init() {
 	commands["done"] = command{"finish the session: rebase, checks, review, tests, push", runDone}
 	commands["answer"] = command{`answer a review finding: reeve answer <id> fixed|"reason"`, runAnswer}
 	commands["report"] = command{"print the last reeve done report: reeve report [branch]", runReport}
+	commands["approve"] = command{"approve what a session's reeve done needs (human-only): reeve approve [--test-delete <path>]... [branch]", runApprove}
+}
+
+func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int {
+	const use = "usage: reeve approve [--test-delete <path>]... [branch]"
+	fs := newFlags("approve", stderr)
+	var deletes paths
+	fs.Var(&deletes, "test-delete", "approve deleting this test file main has, before the agent does (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		return parseExit(fs, err, stdout)
+	}
+	if fs.NArg() > 1 {
+		return usageErr(stderr, "approve", use)
+	}
+	code, err := done.Approve(done.ApproveOptions{Dir: dir, Branch: fs.Arg(0), TestDeletes: deletes, Stdin: os.Stdin, Stdout: stdout,
+		TTY: h.canApprove(), Now: h.now})
+	if err != nil {
+		return fail(stderr, "approve", err)
+	}
+	return code
+}
+
+// paths is a flag given once per path.
+type paths []string
+
+func (p *paths) String() string { return strings.Join(*p, ", ") }
+
+func (p *paths) Set(s string) error {
+	*p = append(*p, s)
+	return nil
 }
 
 func runReport(_ host, dir string, args []string, stdout, stderr io.Writer) int {
@@ -46,8 +78,9 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		return usageErr(stderr, "done", "takes no arguments; "+use)
 	}
-	return done.Run(done.Options{Dir: dir, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
-		TTY: h.canApprove(), Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain})
+	until := approvalUntil(h.now(), agentTools(os.Getenv, provider.All()), provider.All())
+	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain,
+		ApprovalUntil: until})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {
@@ -69,4 +102,23 @@ func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int 
 	}
 	fmt.Fprintf(stdout, "answered %s: %s\n", args[0], got)
 	return exitOK
+}
+
+// approvalMargin is what an agent's reeve done leaves of its tool's
+// long_timeout for the push and the report after the human approves.
+const approvalMargin = 3 * time.Minute
+
+// approvalUntil is when reeve done stops waiting for reeve approve: before
+// the timeout of the agent tool running it. A human, or a tool with no
+// long_timeout, gets exit 3 at once.
+func approvalUntil(now time.Time, tools []string, ps []*provider.Provider) time.Time {
+	if len(tools) != 1 {
+		return time.Time{}
+	}
+	for _, p := range ps {
+		if p.ID == tools[0] && p.LongTimeout > approvalMargin {
+			return now.Add(p.LongTimeout - approvalMargin)
+		}
+	}
+	return time.Time{}
 }

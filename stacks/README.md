@@ -87,7 +87,7 @@ reused: `matches: &ruff '…'`, then `matches: *ruff`.
 | `vars` | Values commands use as `{name}`. Each var is a list of options with `value`; the first that holds gives it, none gives "". |
 | `test` | The test command: the first option that holds. |
 | `lint` | The lint command: the first option that holds. |
-| `audit` | The dependency audit: the first option that holds. It checks the dependencies against advisory data outside the repo, so `reeve done` blocks on it only when the branch changed one of the stack's `files` (or at level `strict`). |
+| `audit` | The dependency audit: the first option that holds. It checks the dependencies against advisory data outside the repo, so `reeve done` blocks on it only when the branch changed one of the stack's `files`. |
 | `analyze` | Analyzers: **every** option that holds, joined with ` && `, each command once. They join `lint`. List an analyzer behind a condition that shows the repo uses it (a config file, a dependency). |
 | `standalone` | `true`: a stack that checks something other than the code (Docker). `reeve init` offers only its own commands, not the folder's Makefile or justfile targets. |
 

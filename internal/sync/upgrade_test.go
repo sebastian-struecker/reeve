@@ -16,7 +16,7 @@ import (
 
 func reeveRepo(t *testing.T) string {
 	t.Helper()
-	return testenv.Repo(t, map[string]string{config.ConfigPath: config.VersionLine() + "level: strict\nproviders: [claude]\n"})
+	return testenv.Repo(t, map[string]string{config.ConfigPath: config.VersionLine() + "commits: plain\nproviders: [claude]\n"})
 }
 
 func upgrade(t *testing.T, dir string) (string, error) {

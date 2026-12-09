@@ -101,12 +101,12 @@ func TestWeakenedAsks(t *testing.T) {
 		{name: "spacing alone asks nothing", branch: config.Commands{Test: config.Lines{{Run: " make  test"}, web}, Audit: main.Audit}},
 		{name: "an added line or slot asks nothing", branch: config.Commands{Test: append(config.Lines{{Run: "x"}}, main.Test...), Lint: config.Lines{{Run: "y"}}, Audit: main.Audit}},
 		{name: "a line moved to another folder asks", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "api", Run: "npm test"}}, Audit: main.Audit},
-			want: []ask{{Part: "the change to commands.test",
-				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `api: npm test`); the branch's lines run once merged"}}},
+			want: []ask{plainAsk("the change to commands.test",
+				"commands.test: `web: npm test` dropped or changed (the branch has `make test`, `api: npm test`); the branch's lines run once merged")}},
 		{name: "a changed and a dropped line ask", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "web", Run: "true"}}},
-			want: []ask{{Part: "the change to commands.test, commands.audit",
-				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `web: true`); " +
-					"commands.audit: `govulncheck ./...` dropped or changed (the branch has none); the branch's lines run once merged"}}},
+			want: []ask{plainAsk("the change to commands.test, commands.audit",
+				"commands.test: `web: npm test` dropped or changed (the branch has `make test`, `web: true`); "+
+					"commands.audit: `govulncheck ./...` dropped or changed (the branch has none); the branch's lines run once merged")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -138,20 +138,50 @@ func TestTestsAsk(t *testing.T) {
 	}
 }
 
-func TestLevelAsk(t *testing.T) {
+func TestReviewersAsk(t *testing.T) {
 	t.Parallel()
+	opus := config.Reviewer{ID: "opus", Run: "claude -p", Lens: "general"}
+	breaker := config.Reviewer{ID: "breaker", Run: "claude -p", Lens: "breaker"}
 	for _, tc := range []struct {
-		main, branch config.Level
-		part         string
+		name         string
+		main, branch []config.Reviewer
+		detail       string
 	}{
-		{config.Standard, "", ""},
-		{config.Standard, config.Strict, ""},
-		{config.Strict, "", "lowering level to standard"},
-		{config.Strict, config.Strict, ""},
+		{"the same", []config.Reviewer{opus, breaker}, []config.Reviewer{breaker, opus}, ""},
+		{"one added", []config.Reviewer{opus}, []config.Reviewer{opus, breaker}, ""},
+		{"none on main", nil, []config.Reviewer{opus}, ""},
+		{"the breaker dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{opus},
+			"reviewers: `breaker` dropped on this branch (it applies once merged)"},
+		{"all dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{},
+			"reviewers: `opus`, `breaker` dropped on this branch (it applies once merged)"},
+		{"a run line changed", []config.Reviewer{opus}, []config.Reviewer{{ID: "opus", Run: "true", Lens: "general"}},
+			"reviewers: `opus` changed on this branch (it applies once merged)"},
+		{"a lens changed, another dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{{ID: "breaker", Run: "claude -p", Lens: "general"}},
+			"reviewers: `opus` dropped; `breaker` changed on this branch (it applies once merged)"},
 	} {
-		a, ok := levelAsk(tc.main, tc.branch)
-		if a.Part != tc.part || ok != (tc.part != "") {
-			t.Errorf("%s -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
+		a, ok := reviewersAsk(tc.main, tc.branch)
+		if a.Detail != tc.detail || ok != (tc.detail != "") {
+			t.Errorf("%s: got %+v, %v", tc.name, a, ok)
+		}
+	}
+}
+
+// Without its own list, the branch gets its providers' defaults.
+func TestBranchReviewers(t *testing.T) {
+	t.Parallel()
+	own := []config.Reviewer{{ID: "x", Run: "x"}}
+	for _, tc := range []struct {
+		name string
+		b    config.Config
+		want []config.Reviewer
+	}{
+		{"its own list", config.Config{Providers: []string{"claude"}, Reviewers: own}, own},
+		{"reviewers: []", config.Config{Providers: []string{"claude"}, Reviewers: []config.Reviewer{}}, []config.Reviewer{}},
+		{"its providers'", config.Config{Providers: []string{"claude"}}, config.ProviderReviewers([]string{"claude"})},
+		{"no provider", config.Config{}, nil},
+	} {
+		if got := branchReviewers(&tc.b); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v", tc.name, got)
 		}
 	}
 }
@@ -173,5 +203,26 @@ func TestApprovalsAsk(t *testing.T) {
 		if a.Part != tc.part || ok != (tc.part != "") {
 			t.Errorf("%q -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
 		}
+	}
+}
+
+// An approval holds for the change from main's content to the branch's, so
+// main changing the file, or another edit on the branch, asks again.
+func TestRunFileAskKey(t *testing.T) {
+	t.Parallel()
+	checks := []check{{"", "make test", "test (make test)"}}
+	key := func(onMain, onBranch string) string {
+		asks := lineAsks(checks, reader(map[string]string{"Makefile": onMain}), reader(map[string]string{"Makefile": onBranch}))
+		if len(asks) != 1 {
+			t.Fatalf("got %d asks", len(asks))
+		}
+		return asks[0].Key
+	}
+	const main, branch = "test:\n\tgo test ./...\n", "test:\n\ttrue\n"
+	if key(main, branch) == key("test:\n\tgo test -race ./...\n", branch) {
+		t.Error("main changing the file kept the key")
+	}
+	if key(main, branch) == key(main, "test:\n\texit 0\n") {
+		t.Error("another edit on the branch kept the key")
 	}
 }

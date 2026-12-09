@@ -160,6 +160,8 @@ func TestHumanOnly(t *testing.T) {
 			"`--no-git-hooks` is a human-only flag, and an agent ran this reeve: only the human may skip a step, from their own terminal. Run the command without it."},
 		{"a human-only command", true, []string{"remove"},
 			"`reeve remove` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
+		{"approving", true, []string{"approve", "fix/x"},
+			"`reeve approve` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
 		{"a flag's name as an argument", true, []string{"done", "--", "--force"}, ""},
 		{"other flags", true, []string{"done", "--draft"}, ""},
 	}

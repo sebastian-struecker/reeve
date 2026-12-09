@@ -3,11 +3,11 @@
 package done
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -28,9 +28,7 @@ const (
 
 type Options struct {
 	Dir            string
-	Stdin          io.Reader // answers the approval prompts on a terminal
 	Stdout, Stderr io.Writer
-	TTY            bool   // stdin and stdout are a terminal
 	Draft          bool   // --draft: run everything, never push
 	Skips          Skips  // the human-only skip flags
 	Version        string // reeve's version, part of a passed step's key
@@ -38,7 +36,10 @@ type Options struct {
 	// print, or ""; ok is false when main may still be behind. nil leaves
 	// main as it is, and so does a draft, which stays offline.
 	SyncMain func(dir string) (line string, ok bool)
-	deps     deps
+	// ApprovalUntil is when an agent's reeve done stops waiting for reeve
+	// approve, when only an approval keeps it from pushing; zero: no wait.
+	ApprovalUntil time.Time
+	deps          deps
 }
 
 // opened is what open reads before anything runs.
@@ -48,8 +49,9 @@ type opened struct {
 	typ        string // the branch's reeve-type
 	settings   *config.Loaded
 	work       *state.WorkDir
-	loadedMain string // main when the settings were read
-	synced     *Step  // bringing main up to date, when it ran
+	loadedMain string           // main when the settings were read
+	synced     *Step            // bringing main up to date, when it ran
+	approved   []state.Approval // what the human approved with reeve approve
 }
 
 // changes is the branch against main, read once the rebase is done.
@@ -61,18 +63,21 @@ type changes struct {
 	asks      []ask             // changes to what the checks run, for approval
 	// main's test files the branch deletes or renames away, for approval
 	testDeletes []string
+	testsOnMain map[string][]byte // their content on main, which an approval holds for
+	// read: all of the above is read, so savePending may trust it. A run
+	// that stops before the secrets scan leaves its hits out; the next run
+	// finds them again.
+	read bool
 }
 
 // results are what the stages found, for the verdict and the report.
 type results struct {
-	steps            []Step
-	notes            []string          // things the report should mention
-	approvals        []string          // approvals given on the terminal
-	declinesApproved bool              // the human approved declining the high-severity findings
-	findings         []review.Finding  // the branch's findings after this run
-	answers          map[string]string // and their answers
-	held             []string          // the pass line, printed by the approval step
-	secretHits       []secrets.Hit     // the secrets scan's hits, for the human to pass
+	steps      []Step
+	notes      []string          // things the report should mention
+	findings   []review.Finding  // the branch's findings after this run
+	answers    map[string]string // and their answers
+	held       []string          // the pass line, printed by the approval step
+	secretHits []secrets.Hit     // the secrets scan's hits, approved or not
 }
 
 type run struct {
@@ -81,7 +86,6 @@ type run struct {
 	opened
 	changes
 	results
-	in        *bufio.Reader  // o.Stdin, shared by the prompts
 	passes    *passCache     // the lint and test steps that passed on HEAD's tree
 	main      slots.MainDirs // main's files, read once by gone
 	branchCfg                // the branch's config, read once
@@ -99,6 +103,7 @@ func Run(o Options) int {
 	}
 	started := r.d.now()
 	code := r.pipeline()
+	r.savePending()
 	r.writeReport(started, code)
 	return code
 }
@@ -125,7 +130,11 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced}
+	approved, err := work.LoadApprovals(f.branch)
+	if err != nil {
+		return nil, err
+	}
+	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, approved: approved}
 	return &run{o: o, d: d, opened: s}, nil
 }
 
@@ -197,15 +206,6 @@ func refuse(f sessionFacts) error {
 		return errors.New(b.String())
 	}
 	return nil
-}
-
-// stdin is the one reader of o.Stdin the prompts share, so an answer typed
-// ahead isn't lost in an earlier prompt's buffer. It is nil without a stdin.
-func (r *run) stdin() *bufio.Reader {
-	if r.in == nil && r.o.Stdin != nil {
-		r.in = bufio.NewReader(r.o.Stdin)
-	}
-	return r.in
 }
 
 func (r *run) step(name string, f func(*Step)) Step {

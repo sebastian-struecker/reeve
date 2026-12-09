@@ -4,6 +4,7 @@ usage: reeve <command> [arguments]
 
 commands:
   answer     answer a review finding: reeve answer <id> fixed|"reason"
+  approve    approve what a session's reeve done needs (human-only): reeve approve [--test-delete <path>]... [branch]
   audit      run the repo's dependency audits (each commands.audit line; extra arguments go to a single line)
   check      lint, secrets scan and drift; --quiet: failures only
   clean      remove worktrees and branches of merged reeve sessions

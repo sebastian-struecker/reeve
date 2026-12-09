@@ -17,18 +17,18 @@ import (
 )
 
 type reportData struct {
-	Branch, Level string
-	Head, Main    string
-	When          time.Time
-	Took          time.Duration
-	Steps         []Step
-	Findings      []review.Finding // ranked
-	Answers       map[string]string
-	HumanSkips    []string // the human-only skip flags used
-	Approvals     []string // approvals given on the terminal
-	Notes         []string
-	Drift         []string // how the repo is behind this reeve, each with its fix
-	Commands      []string // the branch's changes to the command lines, not-blocking audits
+	Branch     string
+	Head, Main string
+	When       time.Time
+	Took       time.Duration
+	Steps      []Step
+	Findings   []review.Finding // ranked
+	Answers    map[string]string
+	HumanSkips []string // the human-only skip flags used
+	Approvals  []string // what the approvals given with reeve approve covered
+	Notes      []string
+	Drift      []string // how the repo is behind this reeve, each with its fix
+	Commands   []string // the branch's changes to the command lines, not-blocking audits
 }
 
 func (d reportData) result() string {
@@ -39,7 +39,7 @@ func (d reportData) result() string {
 	if n := len(unanswered(d.Findings, d.Answers)); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d %s to answer", n, textx.Plural(n, "finding", "findings")))
 	}
-	if waiting(d.Steps) {
+	if stoppedForApproval(d.Steps) {
 		parts = append(parts, "not pushed: waiting for your approval")
 	}
 	notBlocking := stepsWith(d.Steps, NotBlocking)
@@ -76,7 +76,6 @@ func renderReport(d reportData) string {
 func writeHeader(b *strings.Builder, d reportData) {
 	fmt.Fprintf(b, "# reeve done: %s\n\n", d.Branch)
 	fmt.Fprintf(b, "- When: %s (took %.1fs)\n", d.When.Format("2006-01-02 15:04"), d.Took.Seconds())
-	fmt.Fprintf(b, "- Level: %s\n", d.Level)
 	if d.Head != "" {
 		fmt.Fprintf(b, "- Commit: %s on main %s\n", short(d.Head), short(d.Main))
 	}
@@ -140,9 +139,9 @@ func writeList(b *strings.Builder, title, none string, items []string) {
 	}
 }
 
-// waiting is true when the approval waits for a human, so nothing was pushed.
-// A step that waited before an approval given on the terminal doesn't count.
-func waiting(steps []Step) bool {
+// stoppedForApproval: the approval step waits for the human, so nothing was
+// pushed.
+func stoppedForApproval(steps []Step) bool {
 	s, ok := stepNamed(steps, approvalStep)
 	return ok && s.Status == Wait
 }
@@ -180,9 +179,9 @@ func (r *run) writeReport(started time.Time, code int) {
 	findings, answers := r.current()
 	drift := reevesync.ReportLines(r.root, r.settings)
 	d := reportData{
-		Branch: r.branch, Level: string(r.settings.Level), Head: r.headSHA, Main: r.mainSHA,
+		Branch: r.branch, Head: r.headSHA, Main: r.mainSHA,
 		When: started, Took: r.d.now().Sub(started), Steps: r.steps,
-		Findings: findings, Answers: answers, HumanSkips: r.o.Skips.lines(), Approvals: r.approvals, Notes: r.notes,
+		Findings: findings, Answers: answers, HumanSkips: r.o.Skips.lines(), Approvals: approvedRecords(r.items(), r.approved), Notes: r.notes,
 		Drift: drift, Commands: r.commandLines(),
 	}
 	path := r.work.Report(r.branch)
@@ -207,12 +206,9 @@ func (d reportData) outcome(code int) string {
 	open := len(unanswered(d.Findings, d.Answers))
 	findings := fmt.Sprintf("%d %s", open, textx.Plural(open, "finding", "findings"))
 	push, pushed := stepNamed(d.Steps, "push")
-	approval, _ := stepNamed(d.Steps, approvalStep)
 	switch {
 	case code == ExitNeedsYou:
 		return "waiting for your approval"
-	case approval.Status == Failed:
-		return "not approved"
 	case len(failed) > 0:
 		return "failed: " + strings.Join(failed, ", ")
 	case pushed && push.Status == OK && open > 0: // --force

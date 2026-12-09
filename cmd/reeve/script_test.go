@@ -104,8 +104,8 @@ func exits(ts *testscript.TestScript, neg bool, args []string) {
 	}
 }
 
-// isolate points HOME into the work dir, makes git ignore
-// user and system config, and puts reeve and the fake claude first on PATH;
+// isolate points HOME into the work dir, makes git ignore user and system
+// config (testenv's isolation), and puts reeve and the fake claude first on PATH;
 // claude records its calls in $WORK/claude.log.
 func isolate(env *testscript.Env) error {
 	if err := configVersions(env); err != nil {
@@ -129,14 +129,10 @@ func isolate(env *testscript.Env) error {
 		return err
 	}
 	env.Setenv("WORKREAL", real)
-	env.Setenv("HOME", home)
-	env.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	env.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	env.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
-	env.Setenv("GIT_AUTHOR_NAME", "reeve test")
-	env.Setenv("GIT_AUTHOR_EMAIL", "reeve@example.com")
-	env.Setenv("GIT_COMMITTER_NAME", "reeve test")
-	env.Setenv("GIT_COMMITTER_EMAIL", "reeve@example.com")
+	for _, kv := range testenv.Env(home) {
+		k, v, _ := strings.Cut(kv, "=")
+		env.Setenv(k, v)
+	}
 	reeveBin := filepath.Join(env.WorkDir, "dist", "bin")
 	if err := os.MkdirAll(reeveBin, 0o755); err != nil {
 		return err

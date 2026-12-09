@@ -43,7 +43,11 @@ func UnsetType(dir, branch string) error {
 }
 
 func Types(dir string) (map[string]string, error) {
-	return branchKeys(dir, "reeve-type")
+	m, err := gitx.ConfigGetRegexp(dir, `^branch\..*\.reeve-type$`)
+	if err != nil {
+		return nil, err
+	}
+	return byBranch(m, "reeve-type"), nil
 }
 
 func ReeveBranches(dir string) ([]string, error) {
@@ -67,14 +71,6 @@ func branchesOf(keys map[string]string) []string {
 		}
 	}
 	return out
-}
-
-func branchKeys(dir, key string) (map[string]string, error) {
-	m, err := gitx.ConfigGetRegexp(dir, `^branch\..*\.`+key+`$`)
-	if err != nil {
-		return nil, err
-	}
-	return byBranch(m, key), nil
 }
 
 // byBranch keys the values of branch.<name>.<key> config keys by name.

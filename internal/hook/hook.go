@@ -2,6 +2,7 @@ package hook
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/event"
@@ -120,7 +121,7 @@ func (c *call) answer(name string, r *Repo, h handler) *event.Result {
 	if out == nil {
 		out = &event.Result{}
 	}
-	out.Message = configWarning(r.ConfigErr)
+	out.Message = strings.TrimSpace(configWarning(r.ConfigErr) + "\n" + out.Message)
 	return out
 }
 

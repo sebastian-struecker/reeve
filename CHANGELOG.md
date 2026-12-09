@@ -8,18 +8,19 @@ versions, and each such change is listed here.
 
 - `reeve done` first brings `main` up to the remote's `main`, as `reeve
   start` and `reeve clean` do, so a branch is rebased on and reviewed
-  against what was merged there, not a `main` that fell behind.
+  against what was merged there, not a `main` that fell behind. Its
+  `sync main` step warns when `main` stays behind; `--draft` skips it.
 - The review reports a dependency a change adds only when the change
   doesn't need it or the repo already has something that does the same
   job, so a needed one no longer asks for an answer.
-- `commands.format_check` may run for 5 seconds, not 1, and when it runs
-  past that you are told once per session instead of only in reeve's
-  error log.
+- `commands.format_check` may run for 5 seconds, not 1. When it runs past
+  that you are told, instead of only in reeve's error log, and the session
+  skips it from then on.
 - An agent in Claude Code that runs `reeve start` is told to load the
   EnterWorktree tool first when it is deferred, so it moves into the
   worktree instead of prefixing every command with `cd`.
-- A reviewer whose answer reeve can't read is run once more before its
-  answer becomes a finding to answer.
+- A reviewer whose answer reeve can't read is run once more, within what
+  is left of its time, before its answer becomes a finding to answer.
 
 ## 0.14.0
 

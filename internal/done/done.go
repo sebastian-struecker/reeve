@@ -34,8 +34,9 @@ type Options struct {
 	Skips          Skips  // the human-only skip flags
 	Version        string // reeve's version, part of a passed step's key
 	// SyncMain brings main up to the remote's main and returns the line to
-	// print, or ""; nil leaves main as it is.
-	SyncMain func(dir string) string
+	// print, or ""; ok is false when main may still be behind. nil leaves
+	// main as it is, and so does a draft, which stays offline.
+	SyncMain func(dir string) (line string, ok bool)
 	deps     deps
 }
 
@@ -47,6 +48,7 @@ type opened struct {
 	settings   *config.Loaded
 	work       *state.WorkDir
 	loadedMain string // main when the settings were read
+	synced     *Step  // bringing main up to date, when it ran
 }
 
 // changes is the branch against main, read once the rebase is done.
@@ -110,12 +112,9 @@ func open(o Options) (*run, error) {
 	if err := refuse(f); err != nil {
 		return nil, err
 	}
+	d := o.deps.withDefaults()
 	// Before main is read: the rules, the rebase and the review all use it.
-	if o.SyncMain != nil {
-		if line := o.SyncMain(root); line != "" {
-			fmt.Fprintln(o.Stdout, line)
-		}
-	}
+	synced := syncStep(d, o, root)
 	loadedMain, _ := gitx.RevParse(root, gitx.BranchRef(gitx.DefaultBranch))
 	settings, err := config.Load(root)
 	if err != nil {
@@ -125,8 +124,24 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain}
-	return &run{o: o, d: o.deps.withDefaults(), opened: s}, nil
+	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced}
+	return &run{o: o, d: d, opened: s}, nil
+}
+
+// syncStep brings main up to the remote's main; a main left behind it is a
+// warning, since the review then sees what was merged there as the branch's.
+func syncStep(d deps, o Options, root string) *Step {
+	if o.SyncMain == nil || o.Draft {
+		return nil
+	}
+	s := d.step("sync main", func(s *Step) {
+		line, ok := o.SyncMain(root)
+		s.Note = line
+		if !ok {
+			s.Status = Warning
+		}
+	})
+	return &s
 }
 
 // sessionFacts are what refuse decides on; an error reading one is kept

@@ -12,7 +12,7 @@ import (
 )
 
 // A format check that runs longer is stopped and logged, not reported to the
-// agent; the user hears of it once per session.
+// agent; the user hears of it once, and the session skips it from then on.
 const formatTimeout = 5 * time.Second
 
 var errStopped = errors.New("stopped")
@@ -26,7 +26,7 @@ func postToolUse(c *call, r *Repo) outcome {
 		return outcome{}
 	}
 	p, rel, ok := c.toolFile()
-	if !ok {
+	if !ok || warned(r, formatMarker, c.sessionKey()) {
 		return outcome{}
 	}
 	msg, err := r.formatCheck(p, c.formatTimeout)
@@ -39,7 +39,7 @@ func postToolUse(c *call, r *Repo) outcome {
 
 // slowFormat tells the user, since the agent can't change main's config.
 func slowFormat(limit time.Duration) string {
-	return fmt.Sprintf("reeve: commands.format_check ran past %v and was stopped, so an edit it can't check in time goes unchecked for format. Point it at a quicker command on main, such as the formatter's own binary (node_modules/.bin/prettier rather than npx prettier).", limit)
+	return fmt.Sprintf("reeve: commands.format_check ran past %v and was stopped, so this session's edits are no longer format-checked; reeve done's lint still runs. Point it at a quicker command on main, such as the formatter's own binary rather than a launcher like npx.", limit)
 }
 
 // formatOutcome answers the edit; problem is the failed format check, or "".

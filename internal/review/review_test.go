@@ -259,19 +259,23 @@ func TestRetry(t *testing.T) {
 	unreadable := Parse("opus", "not json")[0]
 	timedOut := Finding{Kind: TimeoutKind}
 	found := Finding{Kind: "bug"}
+	const limit = 10 * time.Minute
 	for name, tc := range map[string]struct {
 		fs   []Finding
-		want bool
+		took time.Duration
+		want time.Duration // 0: no retry
 	}{
-		"unreadable answer": {[]Finding{unreadable}, true},
-		"no findings":       {nil, false},
-		"findings":          {[]Finding{found}, false},
-		"timed out":         {[]Finding{timedOut}, false},
+		"unreadable answer gets what is left": {[]Finding{unreadable}, 3 * time.Minute, 7 * time.Minute},
+		"unreadable after half the limit":     {[]Finding{unreadable}, 6 * time.Minute, 0},
+		"no findings":                         {nil, time.Minute, 0},
+		"findings":                            {[]Finding{found}, time.Minute, 0},
+		"timed out":                           {[]Finding{timedOut}, time.Minute, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := retry(tc.fs); got != tc.want {
-				t.Errorf("retry = %v, want %v", got, tc.want)
+			got, ok := retry(tc.fs, tc.took, limit)
+			if got != tc.want || ok != (tc.want != 0) {
+				t.Errorf("retry = %v, %v; want %v", got, ok, tc.want)
 			}
 		})
 	}

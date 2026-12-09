@@ -7,8 +7,9 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 )
 
-// Syncing main: reeve clean, reeve start and reeve done fast-forward main to the remote's
-// main, so a merge made there is seen here and a session starts from it.
+// Syncing main: reeve clean, reeve start and reeve done fast-forward main to
+// the remote's main, so a merge made there is seen here and a session starts
+// from it.
 // reeve's reference-transaction hook lets an agent make only this move.
 
 // mainFacts are what moving main depends on.
@@ -31,23 +32,24 @@ const (
 )
 
 // SyncMain is syncMain for the clone dir is in; reeve done runs it first.
-func SyncMain(dir string) string {
+func SyncMain(dir string) (string, bool) {
 	repo, err := gitx.MainWorktree(dir)
 	if err != nil {
-		return ""
+		return "", true
 	}
 	return syncMain(repo)
 }
 
 // syncMain moves main up to the remote's main when it may, and returns the
-// line to print, or "".
-func syncMain(repo string) string {
+// line to print, or "". ok is false when main stays though the remote's
+// main may be ahead of it.
+func syncMain(repo string) (line string, ok bool) {
 	f := gatherMain(repo)
 	step, line := decideMain(f)
 	if err := applyMain(repo, f, step); err != nil {
-		return "main stays as it is: " + firstLine(err.Error())
+		return "main stays as it is: " + firstLine(err.Error()), false
 	}
-	return line
+	return line, step != mainStay || line == ""
 }
 
 func gatherMain(repo string) mainFacts {

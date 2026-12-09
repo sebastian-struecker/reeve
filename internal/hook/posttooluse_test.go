@@ -108,12 +108,13 @@ func TestFormatCheckTimeout(t *testing.T) {
 		t.Fatalf("first timeout: %+v", o)
 	}
 	if o := edit("s1"); o != nil {
-		t.Fatalf("second timeout in the session: %+v", o)
+		t.Fatalf("the session's next edit: %+v", o)
 	}
 	if o := edit("s2"); o == nil || o.Message == "" {
 		t.Fatalf("first timeout in another session: %+v", o)
 	}
-	if log := readLog(t, repo); strings.Count(log, "ran past 100ms and was stopped") != 3 {
-		t.Fatalf("timeouts not logged: %s", log)
+	// The warned session skipped its check: two timeouts, not three.
+	if log := readLog(t, repo); strings.Count(log, "ran past 100ms and was stopped") != 2 {
+		t.Fatalf("timeouts logged: %s", log)
 	}
 }

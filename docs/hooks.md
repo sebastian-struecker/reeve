@@ -72,10 +72,11 @@ this reeve wrote it (`reeve init --git-hooks` overwrites that).
   except to fast-forward it to the remote's `main`, which it asks the
   remote for on the spot. It needs git 2.28 or later.
 
-`reeve clean`, `reeve start` and `reeve done` make that fast-forward
-themselves, so once you merge on the remote, whichever host it is, an
-agent's `reeve clean` brings `main` up to date and removes the session, and
-a `reeve done` rebases on and is reviewed against what was merged. They leave `main` alone when it has commits the remote
+`reeve clean`, `reeve start` and `reeve done` (but not `reeve done
+--draft`, which stays offline) make that fast-forward themselves, so once
+you merge on the remote, whichever host it is, an agent's `reeve clean`
+brings `main` up to date and removes the session, and a `reeve done`
+rebases on and is reviewed against what was merged. They leave `main` alone when it has commits the remote
 lacks, or when its checkout has uncommitted changes. You push and update
 `main` and other branches as usual. A clone without
 the hooks is drift until it runs `reeve init --git-hooks`, or

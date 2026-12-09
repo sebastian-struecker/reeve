@@ -117,22 +117,30 @@ const (
 // firstWarning reports whether the session is unwarned about what name
 // marks, and marks it warned.
 func firstWarning(r *Repo, name, session string) bool {
-	w := r.WorkDir()
-	// One line per warned session, so concurrent sessions don't reset each
-	// other; keyed by main's commit too, so a new config on main warns again.
-	marker := filepath.Join(w.Dir, name)
-	key := r.MainSHA + " " + session
-	if b, err := os.ReadFile(marker); err == nil && session != "" {
-		for _, line := range strings.Split(string(b), "\n") {
-			if line == key {
-				return false
-			}
-		}
+	if warned(r, name, session) {
+		return false
 	}
-	if w.Ensure() == nil {
-		state.AppendLine(marker, key, maxLogSize)
+	if w := r.WorkDir(); w.Ensure() == nil {
+		state.AppendLine(filepath.Join(w.Dir, name), r.MainSHA+" "+session, maxLogSize)
 	}
 	return true
+}
+
+// warned: one line per warned session, so concurrent sessions don't reset
+// each other; keyed by main's commit too, so a new config on main warns
+// again. A session without an id is never taken as warned.
+func warned(r *Repo, name, session string) bool {
+	b, err := os.ReadFile(filepath.Join(r.WorkDir().Dir, name))
+	if err != nil || session == "" {
+		return false
+	}
+	key := r.MainSHA + " " + session
+	for _, line := range strings.Split(string(b), "\n") {
+		if line == key {
+			return true
+		}
+	}
+	return false
 }
 
 // logError is the only trace of an internal error: the hook never blocks because of one.

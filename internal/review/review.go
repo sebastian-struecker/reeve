@@ -53,17 +53,26 @@ func Run(dir string, rv config.Reviewer, brief string) ([]Finding, error) {
 }
 
 func run(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
+	start := time.Now()
 	fs, err := runOnce(dir, rv, brief, timeout)
-	if err == nil && retry(fs) {
-		return runOnce(dir, rv, brief, timeout)
+	if err != nil {
+		return fs, err
 	}
-	return fs, err
+	if limit, ok := retry(fs, time.Since(start), timeout); ok {
+		return runOnce(dir, rv, brief, limit)
+	}
+	return fs, nil
 }
 
 // retry: a malformed answer is most often a slip in the JSON, not the
-// review, and a second run usually gets it right.
-func retry(fs []Finding) bool {
-	return len(fs) == 1 && fs[0].Kind == UnreadableKind
+// review, so it is asked for once more, within what is left of timeout. A
+// first run that took more than half of it leaves too little: its answer
+// stands, since an agent's command limit is about as long as timeout.
+func retry(fs []Finding, took, timeout time.Duration) (time.Duration, bool) {
+	if len(fs) != 1 || fs[0].Kind != UnreadableKind || took > timeout/2 {
+		return 0, false
+	}
+	return timeout - took, true
 }
 
 func runOnce(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {

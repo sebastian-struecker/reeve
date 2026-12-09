@@ -69,7 +69,7 @@ exec git add synced.txt
 exec git commit -q -m 'synced work'
 env CLAUDECODE=1
 reeve done
-stdout '^main updated to origin''s main \([0-9a-f]{7}\)$'
+stdout '^ok +sync main +[0-9.]+s  main updated to origin''s main \([0-9a-f]{7}\)$'
 exec git log --format=%s -3
 cmp stdout $WORK/synced.log
 

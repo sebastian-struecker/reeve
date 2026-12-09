@@ -80,7 +80,8 @@ func prepareMain(dir string) (synced string, refreshed []string, refreshErr erro
 		return "", nil, nil
 	}
 	refreshed, refreshErr = reevesync.RefreshGitHooks(repo)
-	return syncMain(repo), refreshed, refreshErr
+	synced, _ = syncMain(repo)
+	return synced, refreshed, refreshErr
 }
 
 // argsRefusal checks the type and that the slug makes one folder.

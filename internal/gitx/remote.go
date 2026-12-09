@@ -65,18 +65,24 @@ func MoveBranch(dir, branch, to, from string) error {
 	return err
 }
 
-// ChangesNothing: merging branch into onto would leave onto's tree as it is,
-// so onto holds branch's changes already, as after a squash or rebase merge.
-// A conflict counts as a change.
-func ChangesNothing(dir, branch, onto string) (bool, error) {
-	out, err := run(dir, "merge-tree", "--write-tree", "--no-messages", BranchRef(onto), BranchRef(branch))
-	if exitCode(err) == 1 {
-		return false, nil
-	}
+// UpstreamGone: branch tracks a remote branch that is gone, as after a
+// fetch with prune once its pull request was merged and the branch deleted.
+// A branch that tracks nothing isn't gone.
+func UpstreamGone(dir, branch string) (bool, error) {
+	ref := BranchRef(branch)
+	out, err := run(dir, "for-each-ref", "--format=%(refname)%00%(upstream:track)", ref)
 	if err != nil {
 		return false, err
 	}
-	tree, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	own, err := TreeOf(dir, BranchRef(onto))
-	return err == nil && tree == own, err
+	return parseUpstreamTrack(out, ref) == "[gone]", nil
+}
+
+// parseUpstreamTrack picks ref's line: the pattern also matches refs below it.
+func parseUpstreamTrack(out []byte, ref string) string {
+	for _, l := range strings.Split(string(out), "\n") {
+		if name, track, ok := strings.Cut(l, "\x00"); ok && name == ref {
+			return track
+		}
+	}
+	return ""
 }

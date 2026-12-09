@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -26,8 +27,13 @@ type Session struct {
 	Type     string
 	Worktree string // "" when the branch has no worktree
 	Merged   bool   // merged into main: reeve clean removes it
-	Report   string // path of the last done report, if any
-	Outcome  string // how the last done ended, if one ran
+	// NotMerged says why the branch isn't merged; "" when it is.
+	NotMerged string
+	// Gone: the remote branch it tracks is gone, as once its pull request
+	// was merged and the branch deleted.
+	Gone    bool
+	Report  string // path of the last done report, if any
+	Outcome string // how the last done ended, if one ran
 	// Moved: the branch has commits that last done didn't check.
 	Moved bool
 }
@@ -86,11 +92,15 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 	if err != nil || !ok {
 		return Session{}, false, err
 	}
-	merged, err := IsMerged(repo, branch)
+	merged, why, err := IsMerged(repo, branch)
 	if err != nil {
 		return Session{}, false, err
 	}
-	s := Session{Repo: repo, Branch: branch, Merged: merged}
+	gone, err := gitx.UpstreamGone(repo, branch)
+	if err != nil {
+		return Session{}, false, err
+	}
+	s := Session{Repo: repo, Branch: branch, Merged: merged, NotMerged: why, Gone: gone}
 	if fsx.Present(w.Report(branch)) {
 		s.Report = w.Report(branch)
 	}
@@ -113,49 +123,74 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 //     or a cherry-pick), not only fast-forwards to main's commits.
 //
 // A fresh session, or an idle one fast-forwarded to main, isn't merged.
-func IsMerged(repo, branch string) (bool, error) {
+// why says, for a person, what is missing.
+func IsMerged(repo, branch string) (merged bool, why string, err error) {
 	base, err := GetBase(repo, branch)
 	if err != nil || base == "" {
-		return false, err
+		return false, "it has no reeve-base, the commit reeve start branched from", err
 	}
-	held, err := mainHolds(repo, branch, base)
-	if err != nil || !held {
-		return false, err
+	if why, err := mainHolds(repo, branch, base); err != nil || why != "" {
+		return false, why, err
 	}
 	tip, err := gitx.RevParse(repo, gitx.BranchRef(branch))
 	if err != nil || tip == base {
-		return false, err
+		return false, "it has no commits of its own", err
 	}
 	subjects, err := gitx.ReflogSubjects(repo, branch)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	for _, s := range subjects {
 		if ownWork(s) {
-			return true, nil
+			return true, "", nil
 		}
 	}
-	return false, nil
+	return false, "its reflog shows no commit made on it", nil
 }
 
-func mainHolds(repo, branch, base string) (bool, error) {
+// mainHolds says why main doesn't hold the branch, or "" when it does.
+func mainHolds(repo, branch, base string) (why string, err error) {
 	ref := gitx.BranchRef(branch)
 	anc, err := gitx.IsAncestor(repo, ref, gitx.BranchRef(gitx.DefaultBranch))
 	if err != nil || anc {
-		return anc, err
+		return "", err
 	}
 	// A branch that changes no file would always "change nothing".
 	tree, err := gitx.TreeOf(repo, ref)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if baseTree, err := gitx.TreeOf(repo, base); err != nil || tree == baseTree {
-		return false, err
+		return "it changes no file", err
 	}
 	// git before 2.38 has no merge-tree --write-tree: no evidence, so not
 	// merged, rather than no session list at all.
-	same, err := gitx.ChangesNothing(repo, branch, gitx.DefaultBranch)
-	return same && err == nil, nil
+	m, err := gitx.TryMerge(repo, branch, gitx.DefaultBranch)
+	if err != nil {
+		return "reeve couldn't try merging it into " + gitx.DefaultBranch + " (git merge-tree needs git 2.38 or later)", nil
+	}
+	return mergeReason(m), nil
+}
+
+// mergeReason: "" when merging the branch would change nothing on main.
+func mergeReason(m gitx.MergeCheck) string {
+	into := "merging it into " + gitx.DefaultBranch
+	switch {
+	case len(m.Conflicts) > 0:
+		return into + " conflicts in " + fileList(m.Conflicts)
+	case len(m.Changes) > 0:
+		return into + " would change " + fileList(m.Changes)
+	}
+	return ""
+}
+
+// fileList names the first three files and counts the rest.
+func fileList(files []string) string {
+	const shown = 3
+	if len(files) <= shown {
+		return strings.Join(files, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(files[:shown], ", "), len(files)-shown)
 }
 
 func ownWork(subject string) bool {

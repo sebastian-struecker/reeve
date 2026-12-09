@@ -51,7 +51,7 @@ func TestCleanSessions(t *testing.T) {
 	testenv.Git(t, repo, "checkout", "-q", "main")
 	testenv.Git(t, repo, "config", "branch.feature/x.reeve-type", "feature")
 	_, err := cleanSessions(repo, &out)
-	if err == nil || !strings.Contains(err.Error(), "feature/x (unmerged)") {
+	if err == nil || !strings.Contains(err.Error(), "feature/x (unmerged: it has no reeve-base, the commit reeve start branched from)") {
 		t.Errorf("an unmerged session: %v", err)
 	}
 }
@@ -71,16 +71,38 @@ func TestNothingRemoved(t *testing.T) {
 
 func TestOpenSessionsError(t *testing.T) {
 	t.Parallel()
-	err := openSessionsError([]state.Session{{Branch: "fix/a"}, {Branch: "chore/b", Merged: true}}, "Nothing removed.")
+	err := openSessionsError([]state.Session{
+		{Branch: "fix/a", NotMerged: "merging it into main would change a.go"},
+		{Branch: "chore/b", Merged: true},
+	}, "Nothing removed.")
 	msg := err.Error()
 	for _, want := range []string{
-		"\n  fix/a (unmerged)",
+		"\n  fix/a (unmerged: merging it into main would change a.go)",
 		"\n  chore/b (merged, but its worktree has changes or ignored files)",
 		"git branch -D fix/a",
 		"\nNothing removed.",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("missing %q in:\n%s", want, msg)
+		}
+	}
+}
+
+func TestOpenReason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		s    state.Session
+		want string
+	}{
+		{"merged", state.Session{Merged: true}, "merged, but its worktree has changes or ignored files"},
+		{"no reason", state.Session{}, "unmerged"},
+		{"a reason", state.Session{NotMerged: "it changes no file"}, "unmerged: it changes no file"},
+		{"remote branch gone", state.Session{Gone: true, NotMerged: "merging it into main conflicts in a.go"},
+			"unmerged, its remote branch gone: merging it into main conflicts in a.go"},
+	} {
+		if got := openReason(tc.s); got != tc.want {
+			t.Errorf("%s: %q", tc.name, got)
 		}
 	}
 }

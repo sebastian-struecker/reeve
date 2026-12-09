@@ -147,14 +147,23 @@ func nothingRemoved(cleaned int) string {
 func openSessionsError(left []state.Session, nothing string) error {
 	var b strings.Builder
 	for _, s := range left {
-		why := "unmerged"
-		if s.Merged {
-			why = "merged, but its worktree has changes or ignored files"
-		}
-		fmt.Fprintf(&b, "\n  %s (%s)", s.Branch, why)
+		fmt.Fprintf(&b, "\n  %s (%s)", s.Branch, openReason(s))
 	}
-	hint := fmt.Sprintf("\nIf one was squash- or rebase-merged, reeve can't see it: delete it yourself, e.g. `git worktree remove <path>` and `git branch -D %s`.", left[0].Branch)
+	hint := fmt.Sprintf("\nIf %s has a branch's work anyway (its pull request merged a newer version, say), delete it yourself, e.g. `git worktree remove <path>` and `git branch -D %s`.", gitx.DefaultBranch, left[0].Branch)
 	return fmt.Errorf("reeve sessions with unmerged work; merge or delete them first:%s%s\n%s", b.String(), hint, nothing)
+}
+
+// openReason says why a session is left after cleaning.
+func openReason(s state.Session) string {
+	switch {
+	case s.Merged:
+		return "merged, but its worktree has changes or ignored files"
+	case s.NotMerged == "":
+		return "unmerged"
+	case s.Gone:
+		return "unmerged, its remote branch gone: " + s.NotMerged
+	}
+	return "unmerged: " + s.NotMerged
 }
 
 type removal struct {

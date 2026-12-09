@@ -50,6 +50,9 @@ func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error
 	var errs []error
 	for _, s := range sessions {
 		if !s.Merged {
+			if why := goneNotMerged(s); why != "" {
+				fmt.Fprintf(w, "kept %s: %s\n  %s\n", s.Branch, why, deleteHint(s))
+			}
 			continue
 		}
 		reported++

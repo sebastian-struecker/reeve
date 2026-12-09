@@ -3,6 +3,7 @@ package gitx
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/testenv"
@@ -84,34 +85,34 @@ func TestTryMerge(t *testing.T) {
 			t.Fatalf("%s: TryMerge = %+v, %v; want %+v", name, got, err, want)
 		}
 	}
-	check("unmerged", MergeCheck{Changes: []string{".reeve/config.yaml"}})
+	check("unmerged", MergeCheck{Files: []string{".reeve/config.yaml"}})
 	git(t, repo, "merge", "-q", "--squash", "feature")
 	git(t, repo, "commit", "-q", "-m", "squashed")
-	check("squashed", MergeCheck{})
+	check("squashed", MergeCheck{Same: true})
 	testenv.Write(t, filepath.Join(wt, "more.txt"), "more")
 	git(t, wt, "add", "more.txt")
 	git(t, wt, "commit", "-q", "-m", "more")
-	check("more work after the squash", MergeCheck{Changes: []string{"more.txt"}})
+	check("more work after the squash", MergeCheck{Files: []string{"more.txt"}})
 	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), "# reeve settings\nlevel: relaxed\n")
 	git(t, repo, "commit", "-q", "-am", "main changes the same line")
 	git(t, wt, "reset", "-q", "--hard", "HEAD~1")
-	check("conflict", MergeCheck{Conflicts: []string{".reeve/config.yaml"}})
+	check("conflict", MergeCheck{Conflict: true, Files: []string{".reeve/config.yaml"}})
 }
 
-func TestMergeCheckChangesNothing(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name string
-		m    MergeCheck
-		want bool
-	}{
-		{"nothing", MergeCheck{}, true},
-		{"a change", MergeCheck{Changes: []string{"a"}}, false},
-		{"a conflict", MergeCheck{Conflicts: []string{"a"}}, false},
-	} {
-		if got := tc.m.ChangesNothing(); got != tc.want {
-			t.Errorf("%s: %v", tc.name, got)
-		}
+// Boundary: git merge-tree and the user's diff config. A branch that only
+// moves a gitlink changes main even when diff.ignoreSubmodules hides it.
+func TestTryMergeIgnoredSubmodule(t *testing.T) {
+	testenv.Integration(t)
+	repo, wt := scratchRepo(t)
+	first, second := git(t, repo, "rev-parse", "main"), git(t, wt, "rev-parse", "HEAD")
+	git(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+first+",sub")
+	git(t, repo, "commit", "-q", "-m", "add sub")
+	git(t, wt, "reset", "-q", "--hard", "main")
+	git(t, wt, "update-index", "--cacheinfo", "160000,"+second+",sub")
+	git(t, wt, "commit", "-q", "-m", "bump sub")
+	git(t, repo, "config", "diff.ignoreSubmodules", "all")
+	if m, err := TryMerge(repo, "feature", "main"); err != nil || m.Same {
+		t.Fatalf("TryMerge = %+v, %v; want a change", m, err)
 	}
 }
 
@@ -123,11 +124,11 @@ func TestParseMergeTree(t *testing.T) {
 		conflicts []string
 	}{
 		{"empty", "", "", nil},
-		{"clean", "abc\x00", "abc", []string{}},
+		{"clean", "abc\x00", "abc", nil},
 		{"conflicts", "abc\x00a b.txt\x00c\x00", "abc", []string{"a b.txt", "c"}},
 	} {
 		tree, conflicts := parseMergeTree([]byte(tc.out))
-		if tree != tc.tree || len(conflicts) != len(tc.conflicts) || len(conflicts) > 0 && !reflect.DeepEqual(conflicts, tc.conflicts) {
+		if tree != tc.tree || !slices.Equal(conflicts, tc.conflicts) {
 			t.Errorf("%s: %q %q", tc.name, tree, conflicts)
 		}
 	}

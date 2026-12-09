@@ -129,7 +129,7 @@ func IsMerged(repo, branch string) (merged bool, why string, err error) {
 	if err != nil || base == "" {
 		return false, "it has no reeve-base, the commit reeve start branched from", err
 	}
-	if why, err := mainHolds(repo, branch, base); err != nil || why != "" {
+	if why, err := notInMain(repo, branch, base); err != nil || why != "" {
 		return false, why, err
 	}
 	tip, err := gitx.RevParse(repo, gitx.BranchRef(branch))
@@ -148,8 +148,8 @@ func IsMerged(repo, branch string) (merged bool, why string, err error) {
 	return false, "its reflog shows no commit made on it", nil
 }
 
-// mainHolds says why main doesn't hold the branch, or "" when it does.
-func mainHolds(repo, branch, base string) (why string, err error) {
+// notInMain says why main doesn't hold the branch, or "" when it does.
+func notInMain(repo, branch, base string) (why string, err error) {
 	ref := gitx.BranchRef(branch)
 	anc, err := gitx.IsAncestor(repo, ref, gitx.BranchRef(gitx.DefaultBranch))
 	if err != nil || anc {
@@ -167,7 +167,7 @@ func mainHolds(repo, branch, base string) (why string, err error) {
 	// merged, rather than no session list at all.
 	m, err := gitx.TryMerge(repo, branch, gitx.DefaultBranch)
 	if err != nil {
-		return "reeve couldn't try merging it into " + gitx.DefaultBranch + " (git merge-tree needs git 2.38 or later)", nil
+		return "reeve couldn't try merging it into " + gitx.DefaultBranch, nil
 	}
 	return mergeReason(m), nil
 }
@@ -176,12 +176,16 @@ func mainHolds(repo, branch, base string) (why string, err error) {
 func mergeReason(m gitx.MergeCheck) string {
 	into := "merging it into " + gitx.DefaultBranch
 	switch {
-	case len(m.Conflicts) > 0:
-		return into + " conflicts in " + fileList(m.Conflicts)
-	case len(m.Changes) > 0:
-		return into + " would change " + fileList(m.Changes)
+	case m.Same:
+		return ""
+	case m.Conflict && len(m.Files) > 0:
+		return into + " conflicts in " + fileList(m.Files)
+	case m.Conflict:
+		return into + " conflicts"
+	case len(m.Files) > 0:
+		return into + " would change " + fileList(m.Files)
 	}
-	return ""
+	return into + " would change it"
 }
 
 // fileList names the first three files and counts the rest.

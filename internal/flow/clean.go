@@ -32,7 +32,7 @@ func Clean(o CleanOptions) error {
 	if line, _ := syncMain(repo); line != "" {
 		fmt.Fprintln(o.Stdout, line)
 	}
-	n, _, err := cleanRepo(repo, o.Dir, o.Stdout)
+	n, _, err := cleanRepo(repo, o.Dir, o.Stdout, true)
 	if n == 0 && err == nil {
 		fmt.Fprintln(o.Stdout, "nothing to clean: no merged reeve branches")
 	}
@@ -42,7 +42,8 @@ func Clean(o CleanOptions) error {
 // cleanRepo returns how many merged sessions it reported (removed or kept)
 // and removed. A failing session doesn't stop the rest. The worktree holding
 // here stays: removing it pulls the folder from under the shell in it.
-func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error) {
+// explainGone says why an unmerged session whose remote branch is gone stays.
+func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, removed int, err error) {
 	sessions, err := state.ListSessions(repo)
 	if err != nil {
 		return 0, 0, err
@@ -50,7 +51,7 @@ func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error
 	var errs []error
 	for _, s := range sessions {
 		if !s.Merged {
-			if why := goneNotMerged(s); why != "" {
+			if why := goneNotMerged(s); why != "" && explainGone {
 				fmt.Fprintf(w, "kept %s: %s\n  %s\n", s.Branch, why, deleteHint(s))
 			}
 			continue

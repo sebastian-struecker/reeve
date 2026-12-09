@@ -1,6 +1,7 @@
 package state
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -101,6 +102,27 @@ func TestIsMergedSquashed(t *testing.T) {
 	notMerged(t, repo, "feature/x", "merging it into main would change b.txt")
 }
 
+// A conflict git names no file for (a split directory rename) still keeps
+// the branch unmerged: main lacks the file the branch adds.
+func TestIsMergedConflictNamingNoFile(t *testing.T) {
+	testenv.Integration(t) // git
+	t.Parallel()
+	repo := testenv.Repo(t, map[string]string{"a/x": "x\n", "a/y": "y\n"})
+	wt := startSession(t, repo, "feature/x")
+	testenv.Write(t, filepath.Join(wt, "a", "z"), "z\n")
+	testenv.Git(t, wt, "add", "a/z")
+	testenv.Git(t, wt, "commit", "-q", "-m", "add a/z")
+	for _, d := range []string{"b", "c"} {
+		if err := os.Mkdir(filepath.Join(repo, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testenv.Git(t, repo, "mv", "a/x", "b/x")
+	testenv.Git(t, repo, "mv", "a/y", "c/y")
+	testenv.Git(t, repo, "commit", "-q", "-m", "split a")
+	notMerged(t, repo, "feature/x", "merging it into main conflicts")
+}
+
 func TestMergeReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -108,9 +130,11 @@ func TestMergeReason(t *testing.T) {
 		m    gitx.MergeCheck
 		want string
 	}{
-		{"changes nothing", gitx.MergeCheck{}, ""},
-		{"changes", gitx.MergeCheck{Changes: []string{"a.go"}}, "merging it into main would change a.go"},
-		{"conflicts first", gitx.MergeCheck{Conflicts: []string{"b.go"}, Changes: []string{"a.go"}}, "merging it into main conflicts in b.go"},
+		{"changes nothing", gitx.MergeCheck{Same: true}, ""},
+		{"changes", gitx.MergeCheck{Files: []string{"a.go"}}, "merging it into main would change a.go"},
+		{"a change no diff shows", gitx.MergeCheck{}, "merging it into main would change it"},
+		{"conflicts", gitx.MergeCheck{Conflict: true, Files: []string{"b.go"}}, "merging it into main conflicts in b.go"},
+		{"a conflict naming no file", gitx.MergeCheck{Conflict: true}, "merging it into main conflicts"},
 	} {
 		if got := mergeReason(tc.m); got != tc.want {
 			t.Errorf("%s: %q", tc.name, got)

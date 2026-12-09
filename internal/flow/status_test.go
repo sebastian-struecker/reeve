@@ -47,13 +47,17 @@ func TestFormatSessions(t *testing.T) {
 		{"remote branch gone, not merged", []state.Session{
 			{Branch: "fix/x", Type: "fix", Worktree: "/w", Gone: true, NotMerged: "merging it into main conflicts in a.go"},
 			{Branch: "fix/y", Type: "fix", Gone: true, NotMerged: "it changes no file"},
+			{Branch: "fix/z", Type: "fix", Worktree: "/my w", Gone: true, NotMerged: "merging it into main conflicts"},
 		}, "app (/r/app)\n" +
 			"fix/x  fix  /w\n" +
 			"    its remote branch is gone, but it isn't merged: merging it into main conflicts in a.go\n" +
 			"    if main has its work (its pull request merged a newer version), delete it yourself: git worktree remove /w && git branch -D fix/x\n" +
 			"fix/y  fix  (no worktree)\n" +
 			"    its remote branch is gone, but it isn't merged: it changes no file\n" +
-			"    if main has its work (its pull request merged a newer version), delete it yourself: git branch -D fix/y\n"},
+			"    if main has its work (its pull request merged a newer version), delete it yourself: git branch -D fix/y\n" +
+			"fix/z  fix  /my w\n" +
+			"    its remote branch is gone, but it isn't merged: merging it into main conflicts\n" +
+			"    if main has its work (its pull request merged a newer version), delete it yourself: git worktree remove '/my w' && git branch -D fix/z\n"},
 		{"not merged, remote branch there: no reason shown", []state.Session{
 			{Branch: "fix/x", Type: "fix", Worktree: "/w", NotMerged: "merging it into main would change a.go"},
 		}, "app (/r/app)\n" +

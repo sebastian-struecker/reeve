@@ -8,6 +8,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
@@ -102,7 +103,7 @@ func goneNotMerged(s state.Session) string {
 func deleteHint(s state.Session) string {
 	del := "git branch -D " + s.Branch
 	if s.Worktree != "" {
-		del = "git worktree remove " + s.Worktree + " && " + del
+		del = "git worktree remove " + runx.ShellQuote(s.Worktree) + " && " + del
 	}
 	return "if " + gitx.DefaultBranch + " has its work (its pull request merged a newer version), delete it yourself: " + del
 }

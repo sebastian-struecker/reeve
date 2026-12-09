@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/secrets"
@@ -290,7 +291,7 @@ func TestNeedsYouText(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := needsYouText(s, tc.held, "deleting 1 test file", "fix/y"); got != tc.want {
+			if got := needsYouText(s, tc.held, "deleting 1 test file", approveHint("fix/y", time.Time{}, false)); got != tc.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tc.want)
 			}
 		})

@@ -92,7 +92,8 @@ reeve treats a call as an agent's when a provider's agent variables are set
 (`CLAUDECODE` for Claude Code), `REEVE_AGENT=1` is set, or it runs below one
 of the tool's processes. An agent can't use the human-only flags or
 `reeve remove` or `reeve approve`. When something needs your approval,
-`reeve done` exits 3 and names the `reeve approve` command for you.
+`reeve done` names the `reeve approve` command for you, waits a few minutes
+for it, and exits 3 if it doesn't come.
 
 What a sandbox around the agent adds to these guards, and which paths it
 should keep read-only, is in

@@ -11,10 +11,12 @@ versions, and each such change is listed here.
   record and deletes the branch instead of failing.
 - **Breaking:** `reeve done` no longer asks for approval on the terminal.
   When something needs you (a change to what main's checks run, a deleted
-  test file, a possible secret that is a false positive), it exits 3 and
-  names `reeve approve <branch>`. You run that in your terminal, from the
+  test file, a possible secret that is a false positive), it names
+  `reeve approve <branch>`. You run that in your terminal, from the
   main checkout or any worktree; it runs no check, shows what waits and
-  asks y/N. The next `reeve done` pushes. An approval holds for exactly
+  asks y/N. An agent's `reeve done` waits up to 8 minutes from its start
+  for it and then pushes; otherwise it exits 3 and the next `reeve done`
+  pushes. An approval holds for exactly
   what you saw, so the
   agent can keep fixing other things, and a change to what you approved
   asks again. A failed run names what the push will also need, so you can

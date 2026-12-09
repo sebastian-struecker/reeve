@@ -12,7 +12,7 @@ How to work:
 - `reeve done` lists the review findings: answer each one with `reeve answer <id> fixed` or `reeve answer <id> "reason for not fixing"`, then run `reeve done` again. `reeve report` prints the full report.
 - A finding that asks to change what the work covers (add a command, a test suite or a check, or move tests between them) is the human's decision: ask them before answering it.
 - Changing what main's checks run (a Makefile or justfile in its folder, its `package.json` scripts, or a script file it names) needs the human's approval (`reeve approve`).
-- If `reeve done` exits with code 3, it needs the human to approve something (a deleted test file, say): report what it printed, including the `reeve approve` command, and stop. Never run `reeve approve` yourself. If it says the push will also need the human, tell them, then go on fixing the rest.
+- When `reeve done` needs the human to approve something (a deleted test file, say), it waits a few minutes for them to run `reeve approve`, then pushes. If it exits with code 3, they didn't: report what it printed, including the `reeve approve` command, and stop. Never run `reeve approve` yourself. If it says the push will also need the human, tell them, then go on fixing the rest.
 
 {blocked}, and why:
 - `git push`: `reeve done` pushes, after the checks pass.

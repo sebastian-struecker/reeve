@@ -158,11 +158,14 @@ or a possible secret, when a branch weakens one of main's checks:
   `run: cd web && npm test` reeve looks at the root's files, so write
   `{dir: web, run: npm test}` instead.
 
-It doesn't ask on the terminal. It exits 3 with `Needs you: …` and the
+It doesn't ask on the terminal. It prints `Needs you: …` and the
 command to run, `reeve approve <branch>`, which you run in your terminal
 from the main checkout or any of its worktrees. That command runs no check: it shows what the
 last `reeve done` left waiting, asks one y/N, and keeps the yes in
-`.git/reeve/`, out of the agent's reach. The next `reeve done` pushes.
+`.git/reeve/`, out of the agent's reach. An agent's `reeve done` waits for
+it until 8 minutes after it started, within the agent's 10-minute timeout,
+and then pushes; past that, or when you run `reeve done` yourself, it exits
+3 and the next `reeve done` pushes.
 
 Each approval holds for exactly what you saw: the content of the edited
 file a check runs, the dropped line or glob, the reviewer's new `run`

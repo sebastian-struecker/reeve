@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/secrets"
 	"github.com/sebastian-struecker/reeve/internal/state"
@@ -105,25 +106,38 @@ func parts(items []item) string {
 }
 
 // waitForYou ends a run that passed but for what only the human may
-// approve: exit 3, and the command that approves it.
+// approve: it names the command that approves it and, for an agent's run,
+// waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
+	deadline, waits := approvalDeadline(r.started, r.d.now(), r.o.ApprovalWait)
+	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, deadline, waits)))
+	from := r.d.now()
+	if waits && r.pollApprovals(deadline) {
+		r.record(Step{Name: approvalStep, Status: OK, Note: "approved by you while reeve done waited", Took: r.d.now().Sub(from)})
+		return r.pushApproved()
+	}
+	if waits {
+		fmt.Fprintf(r.o.Stdout, "No approval by %s. %s\n", deadline.Format("15:04"), approveHint(r.branch, deadline, false))
+	}
 	r.steps = append(r.steps, s)
-	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), r.branch))
 	return ExitNeedsYou
 }
 
 // needsYouText is the approval step's line, then the verdict held for it,
 // then what the human has to approve and how.
-func needsYouText(s Step, held []string, what, branch string) string {
+func needsYouText(s Step, held []string, what, hint string) string {
 	var b strings.Builder
 	printStep(&b, s)
 	printLines(&b, held)
-	fmt.Fprintf(&b, "Needs you: %s to approve. %s\n", what, approveHint(branch))
+	fmt.Fprintf(&b, "Needs you: %s to approve. %s\n", what, hint)
 	return b.String()
 }
 
-func approveHint(branch string) string {
+func approveHint(branch string, deadline time.Time, waits bool) string {
+	if waits {
+		return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; reeve done waits for it until %s, then pushes.", branch, deadline.Format("15:04"))
+	}
 	return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; then run reeve done again.", branch)
 }
 

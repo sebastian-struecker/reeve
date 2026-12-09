@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/done"
 	"github.com/sebastian-struecker/reeve/internal/flow"
@@ -76,7 +77,12 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		return usageErr(stderr, "done", "takes no arguments; "+use)
 	}
-	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain})
+	var wait time.Duration // a human at a terminal runs reeve approve, then reeve done
+	if h.inAgent() {
+		wait = h.approvalWait
+	}
+	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain,
+		ApprovalWait: wait})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {

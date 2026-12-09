@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -35,7 +36,10 @@ type Options struct {
 	// print, or ""; ok is false when main may still be behind. nil leaves
 	// main as it is, and so does a draft, which stays offline.
 	SyncMain func(dir string) (line string, ok bool)
-	deps     deps
+	// ApprovalWait is how long after it started reeve done may wait for
+	// reeve approve when only an approval keeps it from pushing; 0 doesn't.
+	ApprovalWait time.Duration
+	deps         deps
 }
 
 // opened is what open reads before anything runs.
@@ -83,6 +87,7 @@ type run struct {
 	passes    *passCache     // the lint and test steps that passed on HEAD's tree
 	main      slots.MainDirs // main's files, read once by gone
 	branchCfg                // the branch's config, read once
+	started   time.Time
 }
 
 // Run is reeve done: a line per step on stdout, messages on stderr.
@@ -95,10 +100,10 @@ func Run(o Options) int {
 	for _, l := range o.Skips.lines() {
 		fmt.Fprintf(o.Stdout, "skip    %s\n", l)
 	}
-	started := r.d.now()
+	r.started = r.d.now()
 	code := r.pipeline()
 	r.savePending()
-	r.writeReport(started, code)
+	r.writeReport(r.started, code)
 	return code
 }
 

@@ -106,6 +106,11 @@ func (r *run) finish() int {
 	if r.needsApproval() {
 		return r.waitForYou()
 	}
+	return r.pushApproved()
+}
+
+// pushApproved pushes, with the report's lines for what the human approved.
+func (r *run) pushApproved() int {
 	r.approvals = approvedRecords(r.pendingItems(), r.approved)
 	return r.push()
 }

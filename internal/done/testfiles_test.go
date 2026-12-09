@@ -1,10 +1,12 @@
 package done
 
 import (
+	"bytes"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -70,5 +72,41 @@ func TestDeletingATestFileNeedsYou(t *testing.T) {
 	var o state.Outcome
 	if _, err := state.ReadJSON(w.Outcome("feature/x"), &o); err != nil || o.State != "waiting for your approval" || o.Head != testenv.Git(t, dir, "rev-parse", "HEAD") {
 		t.Errorf("outcome %+v, %v", o, err)
+	}
+}
+
+// Boundary: git and .git/reeve/ as reeve approve, run while reeve done
+// waits, writes them; the waiting run then finishes.
+func TestWaitingRunTakesTheApproval(t *testing.T) {
+	testenv.Integration(t)
+	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\ntests: [\"**/*_test.go\"]\n")
+	testenv.Git(t, dir, "checkout", "-q", "main")
+	testenv.Write(t, filepath.Join(dir, "x_test.go"), "package x\n")
+	testenv.Git(t, dir, "add", ".")
+	testenv.Git(t, dir, "commit", "-q", "-m", "a test")
+	testenv.Git(t, dir, "checkout", "-q", "feature/x")
+	testenv.Git(t, dir, "rebase", "-q", "main")
+	testenv.Git(t, dir, "rm", "-q", "x_test.go")
+	testenv.Git(t, dir, "commit", "-q", "-m", "drop the test")
+	clock := newFakeClock()
+	var human bytes.Buffer
+	sleep := func(d time.Duration) {
+		clock.sleep(d)
+		if human.Len() == 0 {
+			_, err := Approve(ApproveOptions{Dir: dir, Branch: "feature/x", TTY: true, Stdin: strings.NewReader("y\n"), Stdout: &human, Now: clock.now})
+			if err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	var out, errb bytes.Buffer
+	code := Run(Options{Dir: dir, Stdout: &out, Stderr: &errb, ApprovalWait: 5 * time.Minute, deps: deps{now: clock.now, sleep: sleep}})
+	if code != ExitOK || !strings.Contains(out.String(), "reeve done waits for it until") ||
+		!strings.Contains(out.String(), "approved by you while reeve done waited") || !strings.Contains(human.String(), "Approved 1 item.") {
+		t.Fatalf("exit %d\n%s\n%s\nhuman:\n%s", code, out.String(), errb.String(), human.String())
+	}
+	w, _ := state.Open(dir)
+	if p, err := loadPending(w, "feature/x"); err != nil || len(p.Items) != 0 {
+		t.Errorf("pending left %+v %v", p, err)
 	}
 }

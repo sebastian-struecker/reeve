@@ -54,7 +54,9 @@ flowchart TD
     Q -->|yes| Dr{"--draft?"}
     Dr -->|yes| N(["No push"])
     Dr -->|no| Ap{"Needs approval?"}
-    Ap -->|yes, not approved yet| E3(["Exit 3: you run reeve approve,<br/>then reeve done again"])
+    Ap -->|yes, not approved yet| W{"You run reeve approve<br/>while an agent's run waits?"}
+    W -->|no| E3(["Exit 3: you run reeve approve,<br/>then reeve done again"])
+    W -->|yes| Pu
     Ap -->|no, or approved| Pu["Push"]
 ```
 

@@ -15,6 +15,9 @@ versions, and each such change is listed here.
 - `commands.format_check` may run for 5 seconds, not 1, and when it runs
   past that you are told once per session instead of only in reeve's
   error log.
+- An agent in Claude Code that runs `reeve start` is told to load the
+  EnterWorktree tool first when it is deferred, so it moves into the
+  worktree instead of prefixing every command with `cd`.
 
 ## 0.14.0
 

@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.17.0
+
 - `reeve clean` counts a merged session whose worktree folder is already
   gone as removed, also when git had the worktree locked: it drops git's
   record and deletes the branch instead of failing.

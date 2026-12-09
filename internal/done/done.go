@@ -33,7 +33,10 @@ type Options struct {
 	Draft          bool   // --draft: run everything, never push
 	Skips          Skips  // the human-only skip flags
 	Version        string // reeve's version, part of a passed step's key
-	deps           deps
+	// SyncMain brings main up to the remote's main and returns the line to
+	// print, or ""; nil leaves main as it is.
+	SyncMain func(dir string) string
+	deps     deps
 }
 
 // opened is what open reads before anything runs.
@@ -103,13 +106,19 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
+	f := gatherSession(root)
+	if err := refuse(f); err != nil {
+		return nil, err
+	}
+	// Before main is read: the rules, the rebase and the review all use it.
+	if o.SyncMain != nil {
+		if line := o.SyncMain(root); line != "" {
+			fmt.Fprintln(o.Stdout, line)
+		}
+	}
 	loadedMain, _ := gitx.RevParse(root, gitx.BranchRef(gitx.DefaultBranch))
 	settings, err := config.Load(root)
 	if err != nil {
-		return nil, err
-	}
-	f := gatherSession(root)
-	if err := refuse(f); err != nil {
 		return nil, err
 	}
 	work, err := state.Open(root)

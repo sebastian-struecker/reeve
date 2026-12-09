@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/done"
+	"github.com/sebastian-struecker/reeve/internal/flow"
 )
 
 func init() {
@@ -46,7 +47,7 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 		return usageErr(stderr, "done", "takes no arguments; "+use)
 	}
 	return done.Run(done.Options{Dir: dir, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
-		TTY: h.canApprove(), Draft: *draft, Skips: sk, Version: version})
+		TTY: h.canApprove(), Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {

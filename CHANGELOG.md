@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve done` first brings `main` up to the remote's `main`, as `reeve
+  start` and `reeve clean` do, so a branch is rebased on and reviewed
+  against what was merged there, not a `main` that fell behind.
+
 ## 0.14.0
 
 - `reeve clean` and `reeve start` first bring `main` up to the remote's

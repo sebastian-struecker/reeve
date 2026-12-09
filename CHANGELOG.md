@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.16.0
+
 - Every install of reeve (Homebrew, the install script, `make install`)
   carries its Claude Code plugin in `share/reeve`, and `reeve init` has
   Claude Code read the plugin from there. Upgrading reeve now upgrades the

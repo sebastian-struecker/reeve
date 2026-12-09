@@ -64,25 +64,24 @@ func TestParseHookRejectsGarbage(t *testing.T) {
 	}
 }
 
-func TestNotebookPath(t *testing.T) {
+// NotebookEdit and Grep name their path in their own key.
+func TestPathKeys(t *testing.T) {
 	t.Parallel()
-	in, err := ParseHook([]byte(`{"hook_event_name":"PreToolUse","tool_name":"NotebookEdit","tool_input":{"notebook_path":"/r/a.ipynb"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.Kind != event.Write || in.Path != "/r/a.ipynb" {
-		t.Fatalf("kind %v path %q", in.Kind, in.Path)
-	}
-}
-
-func TestSearchPath(t *testing.T) {
-	t.Parallel()
-	in, err := ParseHook([]byte(`{"hook_event_name":"PreToolUse","tool_name":"Grep","tool_input":{"pattern":"x","path":"/r/src"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.Kind != event.Search || in.Path != "/r/src" {
-		t.Fatalf("kind %v path %q", in.Kind, in.Path)
+	for _, tc := range []struct {
+		payload string
+		kind    event.Kind
+		path    string
+	}{
+		{`{"hook_event_name":"PreToolUse","tool_name":"NotebookEdit","tool_input":{"notebook_path":"/r/a.ipynb"}}`, event.Write, "/r/a.ipynb"},
+		{`{"hook_event_name":"PreToolUse","tool_name":"Grep","tool_input":{"pattern":"x","path":"/r/src"}}`, event.Search, "/r/src"},
+	} {
+		in, err := ParseHook([]byte(tc.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.Kind != tc.kind || in.Path != tc.path {
+			t.Errorf("%s: kind %v path %q", tc.payload, in.Kind, in.Path)
+		}
 	}
 }
 

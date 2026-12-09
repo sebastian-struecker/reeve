@@ -32,10 +32,10 @@ func (Driver) CheckInstall(root string) error {
 // follows each upgrade of reeve. Without one, it comes from the repo.
 func (Driver) Install(root, plugins string) (string, error) {
 	added, err := EnsureMarketplace(root, plugins)
-	if err != nil {
-		return keptText(added, plugins), err
+	if err == nil {
+		err = Install(root, LocalScope)
 	}
-	return keptText(added, plugins), Install(root, LocalScope)
+	return keptText(added, plugins), err
 }
 
 // keptText is what an undone install leaves: a marketplace reeve added or

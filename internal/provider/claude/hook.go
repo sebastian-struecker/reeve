@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,13 +59,7 @@ func ParseHook(data []byte) (*event.Call, error) {
 	if c.Kind == event.Shell {
 		c.Command = t.Command
 	} else {
-		c.Path = t.FilePath
-		if c.Path == "" {
-			c.Path = t.NotebookPath
-		}
-		if c.Path == "" {
-			c.Path = t.SearchPath
-		}
+		c.Path = cmp.Or(t.FilePath, t.NotebookPath, t.SearchPath)
 	}
 	return c, nil
 }

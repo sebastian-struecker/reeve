@@ -18,6 +18,8 @@ versions, and each such change is listed here.
 - An agent in Claude Code that runs `reeve start` is told to load the
   EnterWorktree tool first when it is deferred, so it moves into the
   worktree instead of prefixing every command with `cd`.
+- A reviewer whose answer reeve can't read is run once more before its
+  answer becomes a finding to answer.
 
 ## 0.14.0
 

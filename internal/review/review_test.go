@@ -254,6 +254,50 @@ func TestRunGivesTheBriefOnStdinWithReeveReviewerSet(t *testing.T) {
 	}
 }
 
+func TestRetry(t *testing.T) {
+	t.Parallel()
+	unreadable := Parse("opus", "not json")[0]
+	timedOut := Finding{Kind: TimeoutKind}
+	found := Finding{Kind: "bug"}
+	for name, tc := range map[string]struct {
+		fs   []Finding
+		want bool
+	}{
+		"unreadable answer": {[]Finding{unreadable}, true},
+		"no findings":       {nil, false},
+		"findings":          {[]Finding{found}, false},
+		"timed out":         {[]Finding{timedOut}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := retry(tc.fs); got != tc.want {
+				t.Errorf("retry = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The process boundary: an unreadable answer runs the reviewer once more,
+// and only once.
+func TestRunAsksAgainAfterAnUnreadableAnswer(t *testing.T) {
+	testenv.Integration(t)
+	slip := config.Reviewer{ID: "slip", Run: `echo run >> runs.txt; if [ -e tried ]; then echo '[{"title":"t","file":"f"}]'; else touch tried; echo 'not json'; fi`}
+	dir := t.TempDir()
+	got, err := Run(dir, slip, "")
+	if err != nil || len(got) != 1 || got[0].Title != "t" {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	garbled := config.Reviewer{ID: "garbled", Run: `echo run >> runs.txt; echo 'not json'`}
+	dir = t.TempDir()
+	got, err = Run(dir, garbled, "")
+	if err != nil || len(got) != 1 || got[0].Kind != UnreadableKind {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "runs.txt")); string(b) != "run\nrun\n" {
+		t.Fatalf("runs: %q", b)
+	}
+}
+
 // The process boundary: a reviewer past its timeout is killed.
 func TestRunTimesOutAsAFinding(t *testing.T) {
 	testenv.Integration(t)

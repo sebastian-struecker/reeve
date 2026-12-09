@@ -46,12 +46,27 @@ const TimeoutKind = "reviewer-timeout"
 func Unusable(f Finding) bool { return f.Kind == UnreadableKind || f.Kind == TimeoutKind }
 
 // Run kills a reviewer past Timeout and gives a TimeoutKind finding; a
-// non-zero exit is an error carrying the end of stderr.
+// non-zero exit is an error carrying the end of stderr. An answer reeve
+// can't read is asked for once more.
 func Run(dir string, rv config.Reviewer, brief string) ([]Finding, error) {
 	return run(dir, rv, brief, Timeout)
 }
 
 func run(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
+	fs, err := runOnce(dir, rv, brief, timeout)
+	if err == nil && retry(fs) {
+		return runOnce(dir, rv, brief, timeout)
+	}
+	return fs, err
+}
+
+// retry: a malformed answer is most often a slip in the JSON, not the
+// review, and a second run usually gets it right.
+func retry(fs []Finding) bool {
+	return len(fs) == 1 && fs[0].Kind == UnreadableKind
+}
+
+func runOnce(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
 	var out, errb bytes.Buffer
 	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, timeout, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
 	return outcome(rv.ID, exit{code, signaled, err}, timeout, out.String(), errb.String())

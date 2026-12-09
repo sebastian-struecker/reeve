@@ -10,6 +10,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/secrets"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
@@ -60,17 +61,20 @@ func TestSecretsVerdict(t *testing.T) {
 		nText     int
 		unscanned []secrets.Unscanned
 		hits      []secrets.Hit
+		approved  int
 		status    Status
 		note, out string
 	}{
-		{"nothing changed", 0, nil, nil, "", "no file added or changed", ""},
-		{"clean", 2, nil, nil, "", "2 files clean", ""},
-		{"a binary is noted, not failed", 1, bin, nil, "", "1 file clean, 1 not scanned", "logo.png: binary file, not scanned"},
-		{"a hit fails", 1, bin, hits, Failed, "1 possible secret to redact", "app/config.go:2: aws-access-key\nlogo.png: binary file, not scanned"},
+		{"nothing changed", 0, nil, nil, 0, "", "no file added or changed", ""},
+		{"clean", 2, nil, nil, 0, "", "2 files clean", ""},
+		{"a binary is noted, not failed", 1, bin, nil, 0, "", "1 file clean, 1 not scanned", "logo.png: binary file, not scanned"},
+		{"a hit fails", 1, bin, hits, 0, Failed, "1 possible secret to redact", "app/config.go:2: aws-access-key\nlogo.png: binary file, not scanned"},
+		{"an approved hit is scanned, not clean", 1, nil, nil, 1, "", "1 file scanned, 1 possible secret approved by you", ""},
+		{"a hit fails beside approved ones", 1, nil, hits, 2, Failed, "1 possible secret to redact, 2 possible secrets approved by you", "app/config.go:2: aws-access-key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			st, note, out := secretsVerdict(tc.nText, tc.unscanned, tc.hits)
+			st, note, out := secretsVerdict(tc.nText, tc.unscanned, tc.hits, tc.approved)
 			if st != tc.status || note != tc.note || out != tc.out {
 				t.Errorf("got %q %q %q", st, note, out)
 			}
@@ -130,24 +134,6 @@ func TestCheckSecretsWorktree(t *testing.T) {
 	}
 }
 
-func TestWithApprovedHits(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		note     string
-		passed   bool
-		approved int
-		want     string
-	}{
-		{"3 files clean", true, 0, "3 files clean"},
-		{"1 file clean", true, 1, "1 file scanned, 1 possible secret approved by you"},
-		{"1 possible secret to redact", false, 2, "1 possible secret to redact, 2 possible secrets approved by you"},
-	} {
-		if got := withApprovedHits(tc.note, tc.passed, tc.approved); got != tc.want {
-			t.Errorf("%q: got %q", tc.note, got)
-		}
-	}
-}
-
 // Boundary: the branch's files at HEAD. A hit fails the step until the
 // human approves it; then it passes, and only that line does.
 func TestSecretsStepPassesApprovedHits(t *testing.T) {
@@ -156,7 +142,7 @@ func TestSecretsStepPassesApprovedHits(t *testing.T) {
 	testenv.Write(t, filepath.Join(dir, "fixture.txt"), "AKIA"+strings.Repeat("ABCD2345", 2)+"\n")
 	testenv.Git(t, dir, "add", ".")
 	testenv.Git(t, dir, "commit", "-q", "-m", "fixture")
-	scan := func(approved []approval) (bool, *run, string) {
+	scan := func(approved []state.Approval) (bool, *run, string) {
 		r, out := fakeRun(t, config.VersionLine()+"providers: [claude]\nreviewers: []\n")
 		r.root, r.approved = dir, approved
 		r.files, _ = gitx.DiffFiles(dir, gitx.BranchRef(gitx.DefaultBranch), "HEAD")

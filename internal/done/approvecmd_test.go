@@ -21,7 +21,7 @@ func TestApproveCommand(t *testing.T) {
 	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\n")
 	w := mustWork(t, dir)
 	tip := testenv.Git(t, dir, "rev-parse", "HEAD")
-	if err := writePending(w, "feature/x", pendingFile{Head: "old", Items: pendingItems(oneAsk, nil, nil, nil, true)}); err != nil {
+	if err := writePending(w, "feature/x", pendingFile{Head: "old", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	approve0 := func() error {
@@ -31,7 +31,7 @@ func TestApproveCommand(t *testing.T) {
 	if err := approve0(); err == nil || !strings.Contains(err.Error(), "but the branch is at") {
 		t.Fatalf("a pending file from another commit: %v", err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: tip, Items: pendingItems(oneAsk, []string{"a_test.go"}, nil, nil, true)}); err != nil {
+	if err := writePending(w, "feature/x", pendingFile{Head: tip, Items: allItems(oneAsk, []string{"a_test.go"}, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	approve := func(o ApproveOptions) (int, string, error) {
@@ -44,14 +44,14 @@ func TestApproveCommand(t *testing.T) {
 		return code, out.String(), err
 	}
 
-	if _, _, err := approve(ApproveOptions{Dir: dir}); !errors.Is(err, ErrNoTerminal) {
+	if _, _, err := approve(ApproveOptions{Dir: dir}); !errors.Is(err, errNoTerminal) {
 		t.Errorf("no terminal: %v", err)
 	}
 	code, out, err := approve(ApproveOptions{Dir: dir, TTY: true, Stdin: strings.NewReader("n\n")})
 	if code != ExitFail || err != nil || !strings.Contains(out, "Not approved") {
 		t.Errorf("no: %d %v\n%s", code, err, out)
 	}
-	if got, _ := loadApprovals(w, "feature/x"); got != nil {
+	if got, _ := w.LoadApprovals("feature/x"); got != nil {
 		t.Fatalf("a no kept %+v", got)
 	}
 
@@ -65,7 +65,7 @@ func TestApproveCommand(t *testing.T) {
 	if code != ExitOK || err != nil || !strings.Contains(out, want) || !strings.Contains(out, "Approved 2 items.") {
 		t.Fatalf("yes: %d %v\n%s", code, err, out)
 	}
-	if got, _ := loadApprovals(w, "feature/x"); len(got) != 2 || got[0].When != "2026-01-02 03:04" {
+	if got, _ := w.LoadApprovals("feature/x"); len(got) != 2 || got[0].When != "2026-01-02 03:04" {
 		t.Errorf("approvals %+v", got)
 	}
 	if code, out, err = approve(ApproveOptions{Dir: dir, Branch: "feature/x"}); code != ExitOK || err != nil || out != "Nothing on feature/x waits for your approval.\n" {
@@ -105,7 +105,7 @@ func TestApproveTestDeletes(t *testing.T) {
 		!strings.Contains(out, "Approve deleting 1 test file on fix/y? [y/N]") {
 		t.Fatalf("%d %v\n%s", code, err, out)
 	}
-	approved, _ := loadApprovals(mustWork(t, dir), "fix/y")
+	approved, _ := mustWork(t, dir).LoadApprovals("fix/y")
 	if len(approved) != 1 || approved[0].Key != state.TestDeleteKey("a_test.go", []byte("package a\n")) {
 		t.Errorf("approvals %+v", approved)
 	}

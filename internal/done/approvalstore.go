@@ -16,17 +16,6 @@ type pendingFile struct {
 	Items []item `json:"items"`
 }
 
-// The approvals file is state's: the hooks read it too. Like reeve's other
-// records it lives in .git/reeve/, which the hooks keep an agent from
-// writing.
-func loadApprovals(w *state.WorkDir, branch string) ([]approval, error) {
-	return w.LoadApprovals(branch)
-}
-
-func saveApprovals(w *state.WorkDir, branch string, approved []approval) error {
-	return w.SaveApprovals(branch, approved)
-}
-
 func loadPending(w *state.WorkDir, branch string) (pendingFile, error) {
 	var f pendingFile
 	_, err := state.ReadJSON(w.Pending(branch), &f)
@@ -51,9 +40,6 @@ func writePending(w *state.WorkDir, branch string, f pendingFile) error {
 			return err
 		}
 		return nil
-	}
-	if err := w.Ensure(); err != nil {
-		return err
 	}
 	return state.WriteJSON(w.Pending(branch), f)
 }

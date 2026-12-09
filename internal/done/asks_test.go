@@ -101,12 +101,12 @@ func TestWeakenedAsks(t *testing.T) {
 		{name: "spacing alone asks nothing", branch: config.Commands{Test: config.Lines{{Run: " make  test"}, web}, Audit: main.Audit}},
 		{name: "an added line or slot asks nothing", branch: config.Commands{Test: append(config.Lines{{Run: "x"}}, main.Test...), Lint: config.Lines{{Run: "y"}}, Audit: main.Audit}},
 		{name: "a line moved to another folder asks", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "api", Run: "npm test"}}, Audit: main.Audit},
-			want: []ask{{Part: "the change to commands.test",
-				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `api: npm test`); the branch's lines run once merged"}}},
+			want: []ask{plainAsk("the change to commands.test",
+				"commands.test: `web: npm test` dropped or changed (the branch has `make test`, `api: npm test`); the branch's lines run once merged")}},
 		{name: "a changed and a dropped line ask", branch: config.Commands{Test: config.Lines{{Run: "make test"}, {Dir: "web", Run: "true"}}},
-			want: []ask{{Part: "the change to commands.test, commands.audit",
-				Detail: "commands.test: `web: npm test` dropped or changed (the branch has `make test`, `web: true`); " +
-					"commands.audit: `govulncheck ./...` dropped or changed (the branch has none); the branch's lines run once merged"}}},
+			want: []ask{plainAsk("the change to commands.test, commands.audit",
+				"commands.test: `web: npm test` dropped or changed (the branch has `make test`, `web: true`); "+
+					"commands.audit: `govulncheck ./...` dropped or changed (the branch has none); the branch's lines run once merged")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

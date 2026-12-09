@@ -23,7 +23,7 @@ func reasonTestDelete(rel, branch string) string {
 	if branch != "" {
 		approve += " " + runx.ShellQuote(branch)
 	}
-	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop; they can approve it with `" + approve + "`, and then you may. Adding and editing tests is fine."
+	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop; they can approve it with `" + approve + "` at the top of their checkout, and then you may. Adding and editing tests is fine."
 }
 
 func testGuard(c *call, cmds []Cmd) (string, error) {

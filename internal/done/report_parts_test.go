@@ -149,8 +149,6 @@ func TestReportResult(t *testing.T) {
 			"failed: push"},
 		{"approval waits", []Step{{Name: "test files", Status: Wait}, {Name: approvalStep, Status: Wait}},
 			"not pushed: waiting for your approval"},
-		{"approved on the terminal", []Step{{Name: "test files", Status: Wait}, {Name: approvalStep, Status: OK}},
-			"every step passed, every finding answered"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

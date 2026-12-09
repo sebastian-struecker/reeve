@@ -17,9 +17,9 @@ const (
 	minWait   = 30 * time.Second // less left isn't worth asking the human for
 )
 
-// approvalDeadline: waits is false for no deadline or too little time left.
-func approvalDeadline(until, now time.Time) (time.Time, bool) {
-	return until, !until.IsZero() && until.Sub(now) >= minWait
+// canWait: there is a deadline, with enough time left.
+func canWait(until, now time.Time) bool {
+	return !until.IsZero() && until.Sub(now) >= minWait
 }
 
 // awaitApproval waits until the deadline; done is false when the run
@@ -42,19 +42,18 @@ func (r *run) awaitApproval(until time.Time) (code int, done bool) {
 	}
 	r.record(Step{Name: approvalStep, Status: OK, Note: "approved by you while reeve done waited", Took: r.d.now().Sub(from)})
 	r.settleTestFiles()
-	return r.pushApproved(), true
+	return r.push(), true
 }
 
 // pollApprovals: true once the approvals hold for all that waits.
 func (r *run) pollApprovals(until time.Time) (bool, error) {
-	r.savePending()
 	for r.d.now().Before(until) {
 		r.d.sleep(pollEvery)
-		approved, err := loadApprovals(r.work, r.branch)
+		approved, err := r.work.LoadApprovals(r.branch)
 		if err != nil {
 			return false, err
 		}
-		if len(unapproved(r.pendingItems(), approved)) == 0 {
+		if len(unapproved(r.items(), approved)) == 0 {
 			r.approved = approved
 			return true, nil
 		}

@@ -144,45 +144,14 @@ renaming it to a path that isn't a test, needs your yes. Without
 
 ## Approval
 
-`reeve done` waits for your approval, as it does for a deleted test file
-or a possible secret, when a branch weakens one of main's checks:
-
-- drops or changes a line main's `commands:` sets, its `dir:` included
-  (a new line asks nothing);
-- drops a glob from main's `tests:` (a new glob asks nothing);
-- changes a file one of main's lines runs: main's `make test` runs the
-  branch's Makefile, so an edit to the Makefile, justfile or
-  `package.json` in the line's folder (its `dir:`, or the root), or to a
-  script file the line names, asks first. A new dependency in
-  `package.json` asks nothing. Only `dir:` sets the folder: in
-  `run: cd web && npm test` reeve looks at the root's files, so write
-  `{dir: web, run: npm test}` instead.
-
-It doesn't ask on the terminal. It prints `Needs you: …` and the
-command to run, `reeve approve <branch>`, which you run in your terminal
-from the main checkout or any of its worktrees. That command runs no check: it shows what the
-last `reeve done` left waiting, asks one y/N, and keeps the yes in
-`.git/reeve/`, out of the agent's reach. An agent's `reeve done` waits for
-it until 3 minutes before the agent's own timeout for the command (7
-minutes in Claude Code) and then pushes, unless the branch moved meanwhile.
-Past that, or when you run `reeve done` yourself, it exits 3 and the next
-`reeve done` pushes.
-
-Each approval holds for exactly what you saw: the content of the edited
-file a check runs, the dropped line or glob, the reviewer's new `run`
-line, the deleted test file, the line a possible secret is on. The rest of
-the branch can still change; a change to what you approved asks again.
-`reeve approve` refuses when the branch has moved since that `reeve done`,
-so what it shows is what the branch holds.
-
-A run that fails for another reason, a finding say, names what the push
-will also need, so you can approve it while the agent works.
-
-A test file the agent wants to delete can be approved before it does:
-the guard stops the agent and names
-`reeve approve --test-delete <path> <branch>`. Once you approve it, the
-guard lets the deletion through and `reeve done` doesn't ask about it
-again, unless main changes the file meanwhile.
+A branch that changes a file one of main's `commands:` lines runs needs
+your approval ([What a branch may change](config.md#what-a-branch-may-change)
+lists the rest). main's `make test` runs the branch's Makefile, so an edit
+to the Makefile, justfile or `package.json` in the line's folder (its
+`dir:`, or the root), or to a script file the line names, asks first. A
+new dependency in `package.json` asks nothing. Only `dir:` sets the
+folder: in `run: cd web && npm test` reeve looks at the root's files, so
+write `{dir: web, run: npm test}` instead.
 
 ## Adding a stack
 

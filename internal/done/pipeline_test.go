@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/secrets"
 	"github.com/sebastian-struecker/reeve/internal/slots"
 )
 
@@ -143,7 +144,7 @@ func TestAwaitApproval(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			now, held := awaitApproval(tc.lines, tc.pending)
+			now, held := holdPassLine(tc.lines, tc.pending)
 			if !reflect.DeepEqual(now, tc.now) || !reflect.DeepEqual(held, tc.held) {
 				t.Errorf("got %q, %q", now, held)
 			}
@@ -157,7 +158,14 @@ func TestApprovalAhead(t *testing.T) {
 		t.Errorf("nothing pending: %q", got)
 	}
 	want := []string{"The push will also need you: deleting 1 test file to approve. The human can run `reeve approve fix/y` now, while you fix the rest."}
-	if got := approvalAhead(pendingItems(nil, []string{"a_test.go"}, nil, nil, true), "fix/y"); !reflect.DeepEqual(got, want) {
+	if got := approvalAhead(allItems(nil, []string{"a_test.go"}, nil), "fix/y"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
+	}
+	// A possible secret fails the run itself; its step says what to do.
+	if got := approvalAhead(allItems(nil, []string{"a_test.go"}, []secrets.Hit{oneHit}), "fix/y"); !reflect.DeepEqual(got, want) {
+		t.Errorf("with a secret: %q", got)
+	}
+	if got := approvalAhead(allItems(nil, nil, []secrets.Hit{oneHit}), "fix/y"); got != nil {
+		t.Errorf("a secret alone: %q", got)
 	}
 }

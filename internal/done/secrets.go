@@ -122,26 +122,14 @@ func (r *run) secretsScan(s *Step) {
 	}
 	r.secretHits = hits
 	open := openHits(hits, r.approved)
-	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, open)
-	s.Note = withApprovedHits(s.Note, len(open) == 0, len(hits)-len(open))
+	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, open, len(hits)-len(open))
 	if len(open) > 0 {
 		s.Output += "\n" + doneSecretsAdvice(r.branch)
 	}
 }
 
-// withApprovedHits: a file with an approved hit isn't clean, only scanned.
-func withApprovedHits(note string, passed bool, approved int) string {
-	if approved == 0 {
-		return note
-	}
-	if passed {
-		note = strings.Replace(note, " clean", " scanned", 1)
-	}
-	return note + fmt.Sprintf(", %d possible %s approved by you", approved, textx.Plural(approved, "secret", "secrets"))
-}
-
-// openHits are the hits no approval holds for.
-func openHits(hits []secrets.Hit, approved []approval) []secrets.Hit {
+// openHits are the hits no approval holds for (secretItems' key).
+func openHits(hits []secrets.Hit, approved []state.Approval) []secrets.Hit {
 	var out []secrets.Hit
 	for _, h := range hits {
 		if !state.Approved(approved, secretKey(h)) {
@@ -156,21 +144,30 @@ func doneSecretsAdvice(branch string) string {
 }
 
 // secretsVerdict fails on a hit; files it couldn't scan are noted, and a
-// pass leaves the status empty.
-func secretsVerdict(nText int, unscanned []secrets.Unscanned, hits []secrets.Hit) (status Status, note, output string) {
+// pass leaves the status empty. approved counts the hits the human approved,
+// which hits leaves out; a file with one isn't clean, only scanned.
+func secretsVerdict(nText int, unscanned []secrets.Unscanned, hits []secrets.Hit, approved int) (status Status, note, output string) {
 	lines := secrets.Findings{Hits: hits, Unscanned: unscanned}.Lines()
 	output = strings.Join(lines, "\n")
+	byYou := ""
+	if approved > 0 {
+		byYou = fmt.Sprintf(", %d possible %s approved by you", approved, textx.Plural(approved, "secret", "secrets"))
+	}
 	if len(hits) > 0 {
-		return Failed, fmt.Sprintf("%d possible %s to redact", len(hits), textx.Plural(len(hits), "secret", "secrets")), output
+		return Failed, fmt.Sprintf("%d possible %s to redact", len(hits), textx.Plural(len(hits), "secret", "secrets")) + byYou, output
 	}
 	if nText == 0 && len(unscanned) == 0 {
 		return "", "no file added or changed", ""
 	}
-	note = fmt.Sprintf("%d %s clean", nText, textx.Plural(nText, "file", "files"))
+	how := "clean"
+	if approved > 0 {
+		how = "scanned"
+	}
+	note = fmt.Sprintf("%d %s %s", nText, textx.Plural(nText, "file", "files"), how)
 	if n := len(unscanned); n > 0 {
 		note += fmt.Sprintf(", %d not scanned", n)
 	}
-	return "", note, output
+	return "", note + byYou, output
 }
 
 // secretsStep runs the scan alone, first: a hit stops the run before a

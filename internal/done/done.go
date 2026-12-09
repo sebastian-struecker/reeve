@@ -49,9 +49,9 @@ type opened struct {
 	typ        string // the branch's reeve-type
 	settings   *config.Loaded
 	work       *state.WorkDir
-	loadedMain string     // main when the settings were read
-	synced     *Step      // bringing main up to date, when it ran
-	approved   []approval // what the human approved with reeve approve
+	loadedMain string           // main when the settings were read
+	synced     *Step            // bringing main up to date, when it ran
+	approved   []state.Approval // what the human approved with reeve approve
 }
 
 // changes is the branch against main, read once the rebase is done.
@@ -64,14 +64,16 @@ type changes struct {
 	// main's test files the branch deletes or renames away, for approval
 	testDeletes []string
 	testsOnMain map[string][]byte // their content on main, which an approval holds for
-	read        bool              // all of the above is read: savePending may trust it
+	// read: all of the above is read, so savePending may trust it. A run
+	// that stops before the secrets scan leaves its hits out; the next run
+	// finds them again.
+	read bool
 }
 
 // results are what the stages found, for the verdict and the report.
 type results struct {
 	steps      []Step
 	notes      []string          // things the report should mention
-	approvals  []string          // the report's lines for what the approvals covered
 	findings   []review.Finding  // the branch's findings after this run
 	answers    map[string]string // and their answers
 	held       []string          // the pass line, printed by the approval step
@@ -87,7 +89,6 @@ type run struct {
 	passes    *passCache     // the lint and test steps that passed on HEAD's tree
 	main      slots.MainDirs // main's files, read once by gone
 	branchCfg                // the branch's config, read once
-	started   time.Time
 }
 
 // Run is reeve done: a line per step on stdout, messages on stderr.
@@ -100,10 +101,10 @@ func Run(o Options) int {
 	for _, l := range o.Skips.lines() {
 		fmt.Fprintf(o.Stdout, "skip    %s\n", l)
 	}
-	r.started = r.d.now()
+	started := r.d.now()
 	code := r.pipeline()
 	r.savePending()
-	r.writeReport(r.started, code)
+	r.writeReport(started, code)
 	return code
 }
 
@@ -129,7 +130,7 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	approved, err := loadApprovals(work, f.branch)
+	approved, err := work.LoadApprovals(f.branch)
 	if err != nil {
 		return nil, err
 	}

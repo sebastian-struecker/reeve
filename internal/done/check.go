@@ -135,7 +135,7 @@ func checkSecrets(s *Step, root string, changes []gitx.FileStatus, chErr error) 
 		s.Status, s.Note = Failed, err.Error()
 		return
 	}
-	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, hits)
+	s.Status, s.Note, s.Output = secretsVerdict(len(text), unscanned, hits, 0)
 	if len(hits) > 0 {
 		s.Output += "\n" + checkSecretsAdvice
 	}

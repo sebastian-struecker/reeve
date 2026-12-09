@@ -29,23 +29,25 @@ const (
 	kindSecret = "secret"
 )
 
-// approval is an item the human approved, and when.
-type approval = state.Approval
-
-func itemKey(parts ...string) string { return state.ApprovalKey(parts...) }
-
-// pendingItems: the asks and test deletions only with approvals: ask; a
-// possible secret always.
-func pendingItems(asks []ask, testDeletes []string, onMain map[string][]byte, hits []secrets.Hit, asksOn bool) []item {
+func askItems(asks []ask) []item {
 	var out []item
-	if asksOn {
-		for _, a := range asks {
-			out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: itemKey(kindAsk, a.key())})
-		}
-		for _, f := range testDeletes {
-			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
-		}
+	for _, a := range asks {
+		out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(kindAsk, a.Key)})
 	}
+	return out
+}
+
+// testItems: an approval holds for the file as main has it.
+func testItems(deletes []string, onMain map[string][]byte) []item {
+	var out []item
+	for _, f := range deletes {
+		out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
+	}
+	return out
+}
+
+func secretItems(hits []secrets.Hit) []item {
+	var out []item
 	for _, h := range hits {
 		out = append(out, item{Kind: kindSecret, Part: h.File, Shown: h.String(), Key: secretKey(h)})
 	}
@@ -54,10 +56,10 @@ func pendingItems(asks []ask, testDeletes []string, onMain map[string][]byte, hi
 
 // secretKey leaves the line number out: the same line, moved, is the same
 // false positive.
-func secretKey(h secrets.Hit) string { return itemKey(kindSecret, h.File, h.Pattern, h.Sum) }
+func secretKey(h secrets.Hit) string { return state.ApprovalKey(kindSecret, h.File, h.Pattern, h.Sum) }
 
 // unapproved keeps the items no approval holds for.
-func unapproved(items []item, approved []approval) []item {
+func unapproved(items []item, approved []state.Approval) []item {
 	var out []item
 	for _, it := range items {
 		if !state.Approved(approved, it.Key) {
@@ -67,12 +69,18 @@ func unapproved(items []item, approved []approval) []item {
 	return out
 }
 
-func (r *run) pendingItems() []item {
-	return pendingItems(r.asks, r.testDeletes, r.testsOnMain, r.secretHits, r.settings.Approvals.Asks())
+// items are what the push needs approved: the asks and test deletions only
+// with approvals: ask, a possible secret always.
+func (r *run) items() []item {
+	var out []item
+	if r.settings.Approvals.Asks() {
+		out = append(askItems(r.asks), testItems(r.testDeletes, r.testsOnMain)...)
+	}
+	return append(out, secretItems(r.secretHits)...)
 }
 
 // waiting is what still needs the human before the push.
-func (r *run) waiting() []item { return unapproved(r.pendingItems(), r.approved) }
+func (r *run) waiting() []item { return unapproved(r.items(), r.approved) }
 
 func (r *run) needsApproval() bool { return len(r.waiting()) > 0 }
 
@@ -110,9 +118,10 @@ func parts(items []item) string {
 // waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
-	until, waits := approvalDeadline(r.o.ApprovalUntil, r.d.now())
+	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
 	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, until, waits)))
 	if waits {
+		r.savePending() // for reeve approve, now
 		if code, done := r.awaitApproval(until); done {
 			return code
 		}
@@ -168,7 +177,7 @@ func view(items []item) string {
 }
 
 // approvedRecords are the report's lines for the items an approval holds for.
-func approvedRecords(items []item, approved []approval) []string {
+func approvedRecords(items []item, approved []state.Approval) []string {
 	when := map[string]string{}
 	for _, a := range approved {
 		when[a.Key] = a.When

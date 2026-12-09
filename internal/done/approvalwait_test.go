@@ -13,7 +13,7 @@ func (c *fakeClock) sleep(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-func TestApprovalDeadline(t *testing.T) {
+func TestCanWait(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -26,8 +26,8 @@ func TestApprovalDeadline(t *testing.T) {
 		{"too little left", now.Add(minWait - time.Second), false},
 		{"past it", now.Add(-time.Minute), false},
 	} {
-		if until, waits := approvalDeadline(tc.until, now); waits != tc.waits || !until.Equal(tc.until) {
-			t.Errorf("%s: %v %v", tc.name, until, waits)
+		if got := canWait(tc.until, now); got != tc.waits {
+			t.Errorf("%s: %v", tc.name, got)
 		}
 	}
 }
@@ -50,7 +50,7 @@ func waitingRun(t *testing.T, wait time.Duration) (*run, *fakeClock, func() stri
 	r, out := fakeRun(t, approvals)
 	clock := newFakeClock()
 	r.d.now, r.d.sleep = clock.now, clock.sleep
-	r.asks, r.read, r.started = oneAsk, true, clock.now()
+	r.asks, r.read = oneAsk, true
 	r.o.ApprovalUntil = clock.now().Add(wait)
 	return r, clock, out.String
 }
@@ -62,7 +62,7 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 	r.d.sleep = func(d time.Duration) {
 		clock.sleep(d)
 		if sleeps++; sleeps == 3 { // the human runs reeve approve
-			if err := saveApprovals(r.work, r.branch, withApprovals(nil, r.waiting(), "now")); err != nil {
+			if err := r.work.SaveApprovals(r.branch, withApprovals(nil, r.waiting(), "now")); err != nil {
 				t.Error(err)
 			}
 		}
@@ -73,19 +73,20 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 	if sleeps != 3 || r.needsApproval() {
 		t.Errorf("sleeps %d, still waiting %v", sleeps, r.waiting())
 	}
-	if p, err := loadPending(r.work, r.branch); err != nil || len(p.Items) != 1 {
-		t.Errorf("pending for reeve approve: %+v %v", p, err)
-	}
 }
 
 func TestWaitForYouGivesUp(t *testing.T) {
 	t.Parallel()
 	r, clock, out := waitingRun(t, 5*time.Minute)
+	start := clock.now()
 	if code := r.waitForYou(); code != ExitNeedsYou {
 		t.Fatalf("code %d", code)
 	}
-	if got := clock.now().Sub(r.started); got != 5*time.Minute {
+	if got := clock.now().Sub(start); got != 5*time.Minute {
 		t.Errorf("waited %v", got)
+	}
+	if p, err := loadPending(r.work, r.branch); err != nil || len(p.Items) != 1 {
+		t.Errorf("pending for reeve approve: %+v %v", p, err)
 	}
 	for _, want := range []string{
 		"Needs you: the change to Makefile to approve. The human runs `reeve approve feature/x` in their terminal; reeve done waits for it until 03:09, then pushes.\n",

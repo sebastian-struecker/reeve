@@ -16,16 +16,11 @@ import (
 type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
-	// Key is what an approval holds for, when Detail doesn't say all of it.
-	Key string
+	Key    string // what an approval holds for
 }
 
-func (a ask) key() string {
-	if a.Key != "" {
-		return a.Key
-	}
-	return a.Detail
-}
+// plainAsk is an ask whose Detail says all that an approval holds for.
+func plainAsk(part, detail string) ask { return ask{Part: part, Detail: detail, Key: detail} }
 
 func (r *run) recordAsks() {
 	r.asks = r.runFileAsks()

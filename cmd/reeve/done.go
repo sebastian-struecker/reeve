@@ -17,7 +17,7 @@ func init() {
 	commands["done"] = command{"finish the session: rebase, checks, review, tests, push", runDone}
 	commands["answer"] = command{`answer a review finding: reeve answer <id> fixed|"reason"`, runAnswer}
 	commands["report"] = command{"print the last reeve done report: reeve report [branch]", runReport}
-	commands["approve"] = command{"approve what a session's reeve done waits for (human-only): reeve approve [branch]", runApprove}
+	commands["approve"] = command{"approve what a session's reeve done waits for (human-only): reeve approve [--test-delete <path>]... [branch]", runApprove}
 }
 
 func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int {

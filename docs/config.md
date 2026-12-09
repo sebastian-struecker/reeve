@@ -106,10 +106,12 @@ whoever reviews the pull request sees what the agent chose not to fix.
 A branch can't loosen the rules it is checked against, so `reeve done` asks
 you before a branch:
 
-- drops or changes a line that `main`'s `commands:` sets;
+- drops or changes a line that `main`'s `commands:` sets, its `dir:`
+  included;
 - drops a glob from `main`'s `tests:`;
 - changes a file one of those lines runs: the Makefile or justfile in
-  its folder, its `package.json` scripts, or a script file it names;
+  its folder, its `package.json` scripts, or a script file it names
+  ([stacks.md](stacks.md#approval) says how reeve finds them);
 - drops or changes a reviewer `main` has (its `run` or `lens`), counting
   the providers' defaults when the branch sets no `reviewers:`;
 - sets `approvals: off`;
@@ -126,8 +128,33 @@ An added line can't skip or soften one of main's, but it runs with the same
 reach as the branch's tests: like them, it could change the tree main's
 lines check. The reviewers see it in the diff.
 
-`reeve done` doesn't ask on the terminal: it exits 3 with what waits, and
-you approve it with `reeve approve <branch>` (see [Approval](stacks.md#approval)).
+### Approving
+
+`reeve done` doesn't ask on the terminal. It prints `Needs you: …` and
+the command to run, `reeve approve <branch>`, which you run in your
+terminal from the main checkout or any of its worktrees. That command runs
+no check: it shows what the last `reeve done` left waiting, asks one y/N,
+and keeps the yes in `.git/reeve/`, out of the agent's reach. An agent's
+`reeve done` waits for it until 3 minutes before the agent's own timeout
+for the command (7 minutes in Claude Code) and then pushes, unless the
+branch moved meanwhile. Past that, or when you run `reeve done` yourself,
+it exits 3 and the next `reeve done` pushes.
+
+Each approval holds for exactly what you saw: the content of the edited
+file a check runs, the dropped line or glob, the reviewer's new `run`
+line, the deleted test file, the line a possible secret is on. The rest of
+the branch can still change; a change to what you approved asks again.
+`reeve approve` refuses when the branch has moved since that `reeve done`,
+so what it shows is what the branch holds.
+
+A run that fails for another reason, a finding say, names what the push
+will also need, so you can approve it while the agent works.
+
+A test file the agent wants to delete can be approved before it does:
+the guard stops the agent and names
+`reeve approve --test-delete <path> <branch>`. Once you approve it, the
+guard lets the deletion through and `reeve done` doesn't ask about it
+again, unless main changes the file meanwhile.
 
 With `approvals: off` on `main`, `reeve done` asks none of these: each
 becomes a note in the report, and the hook no longer blocks deleting a
@@ -145,7 +172,8 @@ the scan first, so a hit stops the run before any reviewer sees the code.
 A binary file, a Git LFS pointer, a file over 8 MiB or anything that isn't
 a regular file isn't scanned; the step names it and still passes.
 
-A hit fails the step until it is redacted. If it is a false positive,
-approve it with `reeve approve <branch>`: the approval holds for that line
-in that file, wherever it moves, and not for another. An agent can't
-approve.
+A hit fails the step, and the run, until it is redacted. If it is a false
+positive, approve it with `reeve approve <branch>`; the next `reeve done`
+passes it. reeve done doesn't wait for this approval: a hit stops the run
+before any reviewer sees the code. The approval holds for that line in
+that file, wherever it moves, and not for another. An agent can't approve.

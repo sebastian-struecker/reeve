@@ -11,8 +11,9 @@ import (
 // key for the same thing, and an approval holds only while it matches.
 type Approval struct {
 	Key   string `json:"key"`
-	Shown string `json:"shown"`
-	When  string `json:"when"`
+	Shown string `json:"shown"` // for a human reading the file
+
+	When string `json:"when"`
 }
 
 type approvalsFile struct {
@@ -43,9 +44,6 @@ func (w *WorkDir) LoadApprovals(branch string) ([]Approval, error) {
 }
 
 func (w *WorkDir) SaveApprovals(branch string, approved []Approval) error {
-	if err := w.Ensure(); err != nil {
-		return err
-	}
 	return WriteJSON(w.Approvals(branch), approvalsFile{Approved: approved})
 }
 

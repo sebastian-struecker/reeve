@@ -29,8 +29,8 @@ type ApproveOptions struct {
 	Now         func() time.Time
 }
 
-// ErrNoTerminal: only a human at a terminal approves.
-var ErrNoTerminal = errors.New("reeve approve asks the human on a terminal; an agent can't approve")
+// errNoTerminal: only a human at a terminal approves.
+var errNoTerminal = errors.New("reeve approve asks the human on a terminal; an agent can't approve")
 
 // Approve is reeve approve: it shows what the last reeve done left waiting
 // for the branch, or with TestDeletes the test files to approve deleting
@@ -42,7 +42,7 @@ func Approve(o ApproveOptions) (int, error) {
 	if err != nil {
 		return ExitFail, err
 	}
-	approved, err := loadApprovals(t.work, t.branch)
+	approved, err := t.work.LoadApprovals(t.branch)
 	if err != nil {
 		return ExitFail, err
 	}
@@ -94,6 +94,7 @@ func testDeletesAsking(t target, paths []string) (asking, error) {
 		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
 		after:  "The agent may delete them now; reeve done won't ask about them again.",
 	}
+	onMain := map[string][]byte{}
 	for _, p := range paths {
 		objs, err := gitx.Objects(t.root, gitx.BranchRef(gitx.DefaultBranch)+":"+p)
 		if err != nil || len(objs) != 1 || objs[0].Type != "blob" {
@@ -102,8 +103,9 @@ func testDeletesAsking(t target, paths []string) (asking, error) {
 		if !settings.IsTestFile(p) {
 			return asking{}, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", p)
 		}
-		a.items = append(a.items, item{Kind: kindTest, Part: p, Shown: p, Key: state.TestDeleteKey(p, objs[0].Data)})
+		onMain[p] = objs[0].Data
 	}
+	a.items = testItems(paths, onMain)
 	return a, nil
 }
 
@@ -137,14 +139,14 @@ func repoPaths(root string, abs []string) ([]string, error) {
 }
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.
-func confirm(o ApproveOptions, t target, approved []approval, a asking) (int, error) {
+func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (int, error) {
 	waiting := unapproved(a.items, approved)
 	if len(waiting) == 0 {
 		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", t.branch)
 		return ExitOK, nil
 	}
 	if !o.TTY {
-		return ExitFail, ErrNoTerminal
+		return ExitFail, errNoTerminal
 	}
 	fmt.Fprintln(o.Stdout, a.header)
 	fmt.Fprint(o.Stdout, view(waiting))
@@ -153,7 +155,7 @@ func confirm(o ApproveOptions, t target, approved []approval, a asking) (int, er
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")
 		return ExitFail, nil
 	}
-	if err := saveApprovals(t.work, t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
+	if err := t.work.SaveApprovals(t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
 		return ExitFail, err
 	}
 	fmt.Fprintf(o.Stdout, "Approved %d %s. %s\n", len(waiting), textx.Plural(len(waiting), "item", "items"), a.after)
@@ -201,10 +203,10 @@ func stalePending(p pendingFile, tip, branch string) error {
 }
 
 // withApprovals adds the items to what was approved before.
-func withApprovals(approved []approval, items []item, when string) []approval {
-	out := append([]approval(nil), approved...)
+func withApprovals(approved []state.Approval, items []item, when string) []state.Approval {
+	out := append([]state.Approval(nil), approved...)
 	for _, it := range items {
-		out = append(out, approval{Key: it.Key, Shown: it.Shown, When: when})
+		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when})
 	}
 	return out
 }

@@ -48,10 +48,7 @@ func weakenedAsks(main, branch config.Commands, gone func(dir string) bool) []as
 	if len(parts) == 0 {
 		return nil
 	}
-	return []ask{{
-		Part:   "the change to " + strings.Join(parts, ", "),
-		Detail: strings.Join(details, "; ") + "; the branch's lines run once merged",
-	}}
+	return []ask{plainAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
 }
 
 func linesText(lines []config.Line) string {
@@ -77,10 +74,8 @@ func testsAsk(main, branch []string) (ask, bool) {
 	if len(dropped) == 0 {
 		return ask{}, false
 	}
-	return ask{
-		Part:   "the change to tests",
-		Detail: fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", ")),
-	}, true
+	return plainAsk("the change to tests",
+		fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", "))), true
 }
 
 // branchReviewers are the reviewers the branch's config gives once merged:
@@ -128,8 +123,5 @@ func approvalsAsk(main, branch config.Approvals) (ask, bool) {
 	if !main.Asks() || branch.Asks() {
 		return ask{}, false
 	}
-	return ask{
-		Part:   "turning approvals off",
-		Detail: "approvals: ask on main, off on this branch (it applies once merged)",
-	}, true
+	return plainAsk("turning approvals off", "approvals: ask on main, off on this branch (it applies once merged)"), true
 }

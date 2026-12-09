@@ -36,10 +36,10 @@ type Options struct {
 	// print, or ""; ok is false when main may still be behind. nil leaves
 	// main as it is, and so does a draft, which stays offline.
 	SyncMain func(dir string) (line string, ok bool)
-	// ApprovalWait is how long after it started reeve done may wait for
-	// reeve approve when only an approval keeps it from pushing; 0 doesn't.
-	ApprovalWait time.Duration
-	deps         deps
+	// ApprovalUntil is when an agent's reeve done stops waiting for reeve
+	// approve, when only an approval keeps it from pushing; zero: no wait.
+	ApprovalUntil time.Time
+	deps          deps
 }
 
 // opened is what open reads before anything runs.

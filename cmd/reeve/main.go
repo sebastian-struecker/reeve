@@ -41,9 +41,6 @@ type host struct {
 	// tty needs stdin and stdout both terminals (reeve never opens /dev/tty), so
 	// an agent's Bash is not one.
 	tty bool
-	// approvalWait is how long after it starts an agent's reeve done waits
-	// for reeve approve: within the plugins' 10-minute timeout for it.
-	approvalWait time.Duration
 }
 
 // inAgent is false for a host without a check, as in tests.
@@ -58,8 +55,6 @@ func machine(above func() bool) host {
 		agent: sync.OnceValue(func() bool { return detectAgent(os.Getenv, provider.All(), above) }),
 		now:   time.Now,
 		tty:   runx.IsTerminal(os.Stdin) && runx.IsTerminal(os.Stdout),
-
-		approvalWait: 8 * time.Minute,
 	}
 }
 

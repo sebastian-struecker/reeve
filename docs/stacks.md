@@ -163,9 +163,10 @@ command to run, `reeve approve <branch>`, which you run in your terminal
 from the main checkout or any of its worktrees. That command runs no check: it shows what the
 last `reeve done` left waiting, asks one y/N, and keeps the yes in
 `.git/reeve/`, out of the agent's reach. An agent's `reeve done` waits for
-it until 8 minutes after it started, within the agent's 10-minute timeout,
-and then pushes; past that, or when you run `reeve done` yourself, it exits
-3 and the next `reeve done` pushes.
+it until 3 minutes before the agent's own timeout for the command (7
+minutes in Claude Code) and then pushes, unless the branch moved meanwhile.
+Past that, or when you run `reeve done` yourself, it exits 3 and the next
+`reeve done` pushes.
 
 Each approval holds for exactly what you saw: the content of the edited
 file a check runs, the dropped line or glob, the reviewer's new `run`

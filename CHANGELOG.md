@@ -14,9 +14,9 @@ versions, and each such change is listed here.
   test file, a possible secret that is a false positive), it names
   `reeve approve <branch>`. You run that in your terminal, from the
   main checkout or any worktree; it runs no check, shows what waits and
-  asks y/N. An agent's `reeve done` waits up to 8 minutes from its start
-  for it and then pushes; otherwise it exits 3 and the next `reeve done`
-  pushes. An approval holds for exactly
+  asks y/N. An agent's `reeve done` waits for it until 3 minutes before
+  the agent's command timeout (7 minutes in Claude Code) and then
+  pushes; otherwise it exits 3 and the next `reeve done` pushes. An approval holds for exactly
   what you saw, so the
   agent can keep fixing other things, and a change to what you approved
   asks again. A failed run names what the push will also need, so you can

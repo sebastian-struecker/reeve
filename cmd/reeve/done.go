@@ -10,6 +10,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/done"
 	"github.com/sebastian-struecker/reeve/internal/flow"
+	"github.com/sebastian-struecker/reeve/internal/provider"
 )
 
 func init() {
@@ -77,12 +78,9 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		return usageErr(stderr, "done", "takes no arguments; "+use)
 	}
-	var wait time.Duration // a human at a terminal runs reeve approve, then reeve done
-	if h.inAgent() {
-		wait = h.approvalWait
-	}
+	until := approvalUntil(h.now(), agentTools(os.Getenv, provider.All()), provider.All())
 	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain,
-		ApprovalWait: wait})
+		ApprovalUntil: until})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {
@@ -104,4 +102,23 @@ func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int 
 	}
 	fmt.Fprintf(stdout, "answered %s: %s\n", args[0], got)
 	return exitOK
+}
+
+// approvalMargin is what an agent's reeve done leaves of its tool's
+// long_timeout for the push and the report after the human approves.
+const approvalMargin = 3 * time.Minute
+
+// approvalUntil is when reeve done stops waiting for reeve approve: before
+// the timeout of the agent tool running it. A human, or a tool with no
+// long_timeout, gets exit 3 at once.
+func approvalUntil(now time.Time, tools []string, ps []*provider.Provider) time.Time {
+	if len(tools) != 1 {
+		return time.Time{}
+	}
+	for _, p := range ps {
+		if p.ID == tools[0] && p.LongTimeout > approvalMargin {
+			return now.Add(p.LongTimeout - approvalMargin)
+		}
+	}
+	return time.Time{}
 }

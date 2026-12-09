@@ -1,6 +1,7 @@
 package done
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -14,21 +15,19 @@ func (c *fakeClock) sleep(d time.Duration) {
 
 func TestApprovalDeadline(t *testing.T) {
 	t.Parallel()
-	start := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name  string
-		now   time.Duration // after start
-		wait  time.Duration
+		until time.Time
 		waits bool
 	}{
-		{"no wait", time.Minute, 0, false},
-		{"time left", time.Minute, 8 * time.Minute, true},
-		{"too little left", 8*time.Minute - minWait + time.Second, 8 * time.Minute, false},
-		{"past it", 9 * time.Minute, 8 * time.Minute, false},
+		{"no deadline", time.Time{}, false},
+		{"time left", now.Add(5 * time.Minute), true},
+		{"too little left", now.Add(minWait - time.Second), false},
+		{"past it", now.Add(-time.Minute), false},
 	} {
-		deadline, waits := approvalDeadline(start, start.Add(tc.now), tc.wait)
-		if waits != tc.waits || !deadline.Equal(start.Add(tc.wait)) {
-			t.Errorf("%s: %v %v", tc.name, deadline, waits)
+		if until, waits := approvalDeadline(tc.until, now); waits != tc.waits || !until.Equal(tc.until) {
+			t.Errorf("%s: %v %v", tc.name, until, waits)
 		}
 	}
 }
@@ -52,7 +51,7 @@ func waitingRun(t *testing.T, wait time.Duration) (*run, *fakeClock, func() stri
 	clock := newFakeClock()
 	r.d.now, r.d.sleep = clock.now, clock.sleep
 	r.asks, r.read, r.started = oneAsk, true, clock.now()
-	r.o.ApprovalWait = wait
+	r.o.ApprovalUntil = clock.now().Add(wait)
 	return r, clock, out.String
 }
 
@@ -68,8 +67,8 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 			}
 		}
 	}
-	if !r.pollApprovals(r.started.Add(5 * time.Minute)) {
-		t.Fatal("no approval seen")
+	if ok, err := r.pollApprovals(r.o.ApprovalUntil); !ok || err != nil {
+		t.Fatalf("no approval seen: %v", err)
 	}
 	if sleeps != 3 || r.needsApproval() {
 		t.Errorf("sleeps %d, still waiting %v", sleeps, r.waiting())
@@ -98,5 +97,18 @@ func TestWaitForYouGivesUp(t *testing.T) {
 	}
 	if s := r.steps[len(r.steps)-1]; s.Name != approvalStep || s.Status != Wait {
 		t.Errorf("step %+v", s)
+	}
+}
+
+// A file in the approvals' place can't be read: the run says so, not that
+// no approval came, and ends waiting for the human.
+func TestWaitForYouUnreadableApprovals(t *testing.T) {
+	t.Parallel()
+	r, _, out := waitingRun(t, 5*time.Minute)
+	if err := os.MkdirAll(r.work.Approvals(r.branch), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.waitForYou(); code != ExitNeedsYou || strings.Contains(out(), "No approval by") || !strings.Contains(out(), "can't read the approvals") {
+		t.Errorf("code %d\n%s", code, out())
 	}
 }

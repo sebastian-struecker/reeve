@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -29,19 +30,20 @@ type Reviewer struct {
 
 // providers/README.md describes each key.
 type Provider struct {
-	ID            string     `yaml:"-"`
-	Name          string     `yaml:"name"`
-	Order         int        `yaml:"order"`
-	Launch        string     `yaml:"launch"`
-	AgentEnv      []string   `yaml:"agent_env"`
-	AgentProcess  []string   `yaml:"agent_process"`
-	Events        []string   `yaml:"events"`
-	BlocksBefore  bool       `yaml:"blocks_before"`
-	LongCommand   string     `yaml:"long_command"`
-	EnterWorktree string     `yaml:"enter_worktree"`
-	LocalFiles    []string   `yaml:"local_files"`
-	Reviewers     []Reviewer `yaml:"reviewers"`
-	BareHook      bool       `yaml:"bare_hook"`
+	ID            string        `yaml:"-"`
+	Name          string        `yaml:"name"`
+	Order         int           `yaml:"order"`
+	Launch        string        `yaml:"launch"`
+	AgentEnv      []string      `yaml:"agent_env"`
+	AgentProcess  []string      `yaml:"agent_process"`
+	Events        []string      `yaml:"events"`
+	BlocksBefore  bool          `yaml:"blocks_before"`
+	LongCommand   string        `yaml:"long_command"`
+	LongTimeout   time.Duration `yaml:"long_timeout"`
+	EnterWorktree string        `yaml:"enter_worktree"`
+	LocalFiles    []string      `yaml:"local_files"`
+	Reviewers     []Reviewer    `yaml:"reviewers"`
+	BareHook      bool          `yaml:"bare_hook"`
 
 	Driver Driver `yaml:"-"`
 }
@@ -211,6 +213,9 @@ func (p *Provider) basicProblems() []string {
 	}
 	if p.EnterWorktree != "" && !strings.Contains(p.EnterWorktree, "{path}") {
 		errs = append(errs, "enter_worktree must name {path}")
+	}
+	if p.LongTimeout < 0 {
+		errs = append(errs, "long_timeout can't be negative")
 	}
 	return errs
 }

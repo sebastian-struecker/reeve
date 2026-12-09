@@ -38,6 +38,8 @@ func (r *run) recordTestDeletes() error {
 
 // testFilesStep reports what recordTestDeletes found; it never fails, and
 // waits when a delete still needs approval.
+const testFilesStep = "test files"
+
 func (r *run) testFilesStep(s *Step) {
 	var open []string
 	for _, it := range unapproved(pendingItems(nil, r.testDeletes, r.testsOnMain, nil, true), r.approved) {

@@ -33,6 +33,7 @@ commas, or `none`).
 | `events` | The hook events the plugin sends: `PreToolUse`, `PostToolUse`, `SessionStart`. |
 | `blocks_before` | `true` when a `PreToolUse` answer can stop the tool call. Without it, the guards report after the call instead of blocking it. |
 | `long_command` | How the agent runs a command that may take ten minutes, as reeve's rules say it: "Run it `<long_command>`". |
+| `long_timeout` | How long `long_command` lets a command run, as a duration (`10m`). An agent's `reeve done` waits for `reeve approve` until 3 minutes before it ends; without it, `reeve done` doesn't wait (optional). |
 | `enter_worktree` | How the agent moves its running session into a worktree, as a sentence naming `{path}` (optional). `reeve start` run by the agent prints its own tool's sentence (all of them when its environment names none) instead of the launch line; without it, the agent is told to run every command in the worktree. |
 | `local_files` | Untracked files the plugin keeps in the repo (relative paths). `reeve start` copies them into a new worktree, `reeve clean` ignores an unchanged copy, `reeve remove` deletes them when they are left empty, and reeve's `.gitignore` block lists them. |
 | `reviewers` | Default reviewers, as in `.reeve/config.yaml` (`id`, `run`, `lens`). Their IDs must be unique across all providers. |

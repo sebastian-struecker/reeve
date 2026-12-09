@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func TestShippedProviders(t *testing.T) {
@@ -13,7 +14,7 @@ func TestShippedProviders(t *testing.T) {
 		t.Fatalf("providers = %v, want claude first", IDs())
 	}
 	c, _ := Get("claude")
-	if c.Name != "Claude Code" || c.Launch != "claude" || !c.BlocksBefore {
+	if c.Name != "Claude Code" || c.Launch != "claude" || !c.BlocksBefore || c.LongTimeout != 10*time.Minute {
 		t.Errorf("claude = %+v", c)
 	}
 	if len(c.Reviewers) != 1 || c.Reviewers[0].ID != "opus" {
@@ -42,6 +43,8 @@ func TestParseRejects(t *testing.T) {
 		{"order zero", "t", strings.Replace(good, "order: 5", "order: 0", 1), "order must be"},
 		{"no launch", "t", strings.Replace(good, "launch: tool\n", "", 1), "launch is missing"},
 		{"enter_worktree without the path", "t", good + "enter_worktree: move in\n", "must name {path}"},
+		{"long_timeout not a duration", "t", good + "long_timeout: ten minutes\n", "time.Duration"},
+		{"negative long_timeout", "t", good + "long_timeout: -1m\n", "can't be negative"},
 		{"unknown event", "t", strings.Replace(good, "[PreToolUse]", "[Boot]", 1), `"Boot" is not one of`},
 		{"blocks without PreToolUse", "t", strings.Replace(good, "[PreToolUse]", "[SessionStart]", 1), "blocks_before needs PreToolUse"},
 		{"agent process with a folder", "t", good + "agent_process: [bin/tool]\n", "must be a program's name"},

@@ -110,15 +110,12 @@ func parts(items []item) string {
 // waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
-	deadline, waits := approvalDeadline(r.started, r.d.now(), r.o.ApprovalWait)
-	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, deadline, waits)))
-	from := r.d.now()
-	if waits && r.pollApprovals(deadline) {
-		r.record(Step{Name: approvalStep, Status: OK, Note: "approved by you while reeve done waited", Took: r.d.now().Sub(from)})
-		return r.pushApproved()
-	}
+	until, waits := approvalDeadline(r.o.ApprovalUntil, r.d.now())
+	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, until, waits)))
 	if waits {
-		fmt.Fprintf(r.o.Stdout, "No approval by %s. %s\n", deadline.Format("15:04"), approveHint(r.branch, deadline, false))
+		if code, done := r.awaitApproval(until); done {
+			return code
+		}
 	}
 	r.steps = append(r.steps, s)
 	return ExitNeedsYou

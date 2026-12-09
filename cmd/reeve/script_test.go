@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 
@@ -39,14 +38,12 @@ func TestMain(m *testing.M) {
 
 // scriptHost is the machine as a script plays it. The scripts may run under
 // an agent, so only REEVETEST_AGENT_PROCESS=1 plays one above reeve.
-// REEVETEST_TTY=1 plays a terminal, so scripts can drive y/N prompts. An
-// agent's reeve done waits for an approval only REEVETEST_APPROVAL_WAIT.
+// REEVETEST_TTY=1 plays a terminal, so scripts can drive y/N prompts.
 func scriptHost() host {
 	h := machine(func() bool { return os.Getenv("REEVETEST_AGENT_PROCESS") == "1" })
 	if os.Getenv("REEVETEST_TTY") == "1" {
 		h.tty = true
 	}
-	h.approvalWait, _ = time.ParseDuration(os.Getenv("REEVETEST_APPROVAL_WAIT"))
 	return h
 }
 

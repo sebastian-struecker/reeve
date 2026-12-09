@@ -128,27 +128,35 @@ if git symbolic-ref -q refs/heads/main >/dev/null; then
 	echo 'reeve: main is a symbolic ref, so an agent may not update refs until a human makes it a branch again.' >&2
 	exit 1
 fi
-common=$(git rev-parse --git-common-dir)
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
 packed="$common/packed-refs"
+# clean_git runs git on this clone with none of the settings or programs the
+# agent's command carries in (-c, GIT_SSH_COMMAND, another HOME, ...), from
+# the clone's folder, where reeve done reads a relative remote URL from.
+clean_git() {
+	u=$(id -un) || return 1
+	case "$u" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
+	eval "home=~$u"
+	n=$#
+	for v in SSH_AUTH_SOCK TMPDIR http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY; do
+		x=$(printenv "$v") && set -- "$@" "$v=$x"
+	done
+	set -- "$@" PATH="$PATH" HOME="$home" GIT_DIR="$common" git
+	# Move git's own arguments, the first n, behind the environment.
+	while [ "$n" -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
+	(cd "$common/.." && env -i "$@" </dev/null)
+}
 # The remote is picked as reeve done picks main's: branch.main.remote, origin,
-# or the only one. It is asked live, without the settings and programs the
-# agent's command carries in (-c, GIT_SSH_COMMAND, another HOME, ...).
+# or the only one, and asked live.
 remote_main() {
-	remotes=$(git remote)
-	r=$(git config --local branch.main.remote)
+	remotes=$(clean_git remote) || return 1
+	r=$(clean_git config --local branch.main.remote)
 	if [ -n "$r" ] && printf '%s\n' "$remotes" | grep -qxF -- "$r"; then :
 	elif printf '%s\n' "$remotes" | grep -qx origin; then r=origin
 	elif [ "$(printf '%s\n' "$remotes" | grep -c .)" = 1 ]; then r=$remotes
 	else return 1
 	fi
-	u=$(id -un) || return 1
-	case "$u" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-	eval "home=~$u"
-	set -- PATH="$PATH" HOME="$home" GIT_DIR="$common"
-	for v in SSH_AUTH_SOCK TMPDIR http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY; do
-		x=$(printenv "$v") && set -- "$@" "$v=$x"
-	done
-	env -i "$@" git ls-remote -- "$r" refs/heads/main </dev/null | cut -f1
+	clean_git ls-remote -- "$r" refs/heads/main | cut -f1
 }
 # fast_forward <new>: new is the remote's main, and main only moves on from
 # where it is (git hands update-ref's move without an old value as zeros).

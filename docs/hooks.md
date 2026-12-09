@@ -34,7 +34,8 @@ blocks a tool call.
   `reeve.*`, also through `-c`), changing which remote git asks for `main`
   or how it reaches it (`git remote add`, `set-url`, `rename`, `remove`;
   `remote.*`, `url.*`, `http.*`, `core.sshCommand`, `core.gitProxy`,
-  `branch.main.remote`), and writes to `.git/hooks`, `.git/config`,
+  `branch.main.remote`, `git branch --set-upstream-to` for `main`), and
+  writes to `.git/hooks`, `.git/config`,
   `.git/reeve` and the refs by a redirect, `tee`, `cp`, `mv`, `rm` or
   `chmod`. The guards read the common ways; a sandbox
   ([SECURITY.md](../SECURITY.md#running-reeve-in-a-sandbox)) keeps the

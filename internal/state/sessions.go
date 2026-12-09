@@ -152,7 +152,10 @@ func mainHolds(repo, branch, base string) (bool, error) {
 	if baseTree, err := gitx.TreeOf(repo, base); err != nil || tree == baseTree {
 		return false, err
 	}
-	return gitx.ChangesNothing(repo, branch, gitx.DefaultBranch)
+	// git before 2.38 has no merge-tree --write-tree: no evidence, so not
+	// merged, rather than no session list at all.
+	same, err := gitx.ChangesNothing(repo, branch, gitx.DefaultBranch)
+	return same && err == nil, nil
 }
 
 func ownWork(subject string) bool {

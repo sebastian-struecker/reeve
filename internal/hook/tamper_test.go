@@ -144,8 +144,20 @@ func TestGitRemoteTamper(t *testing.T) {
 		{"git -C sub remote set-url origin /tmp/evil", "git remote set-url"},
 		{"git remote -v rename origin old", "git remote rename"},
 		{"git remote rm origin", "git remote rm"},
-		// Allowed: reading, other keys, and -c, which reeve's git hook never sees.
+		{"git config remote.origin.url", ""},
+		{"git config set remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git config --unset remote.origin.url", "remote.origin.url"},
+		{"git config --add url.x.insteadOf y", "url.x.insteadOf"},
+		{"git config -f .git/config remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git branch -u fork/main main", "git branch --set-upstream-to"},
+		{"git branch --set-upstream-to=fork/main", "git branch --set-upstream-to"},
+		// Allowed: reading, other keys and branches, and -c, which reeve's
+		// git hook doesn't read.
 		{"git config --get remote.origin.url", ""},
+		{"git config --show-origin remote.origin.url", ""},
+		{"git config -f other.cfg remote.origin.url", ""},
+		{"git branch -u origin/feature/x feature/x", ""},
+		{"git branch -d feature/x", ""},
 		{"git config branch.feature/x.remote origin", ""},
 		{"git remote -v", ""},
 		{"git remote get-url origin", ""},
@@ -176,7 +188,8 @@ func TestGitConfigTamper(t *testing.T) {
 		{"git config core.hooksPath x", "core.hooksPath"},
 		{"git config --get core.hooksPath", ""},
 		{"git config get core.hooksPath", ""},
-		{"git config -- core.hooksPath", "core.hooksPath"},
+		{"git config -- core.hooksPath", ""}, // a read
+		{"git config -- core.hooksPath x", "core.hooksPath"},
 		{"git config user.name x", ""},
 		{"GIT_CONFIG_COUNT=1 git commit", "GIT_CONFIG_COUNT"},
 		{"git -c core.sshCommand=ssh fetch", ""},

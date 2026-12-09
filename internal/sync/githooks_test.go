@@ -87,7 +87,7 @@ func TestOutdatedHooks(t *testing.T) {
 
 // hooksHash is the hooks' text at hookVersion. A change to the text fails
 // this test until hookVersion goes up, so reeve start rewrites the old hooks.
-const hooksHash = "016183b358d09aebbfed28d31d0d95d572118035dafbca865d448577a5be4460"
+const hooksHash = "2230e252262d6039c97e6edb0c386ed5f22f809ab8ed922140d94db496fe6b63"
 
 func TestHookVersionMovesWithText(t *testing.T) {
 	t.Parallel()
@@ -455,6 +455,41 @@ func TestReferenceTransactionLetsAgentsFollowTheRemote(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Boundary: the same hook where the remote's name or URL could be read with
+// the agent's settings or from the session's worktree.
+func TestReferenceTransactionPicksTheRealRemote(t *testing.T) {
+	testenv.Integration(t)
+	agent := append(humanEnv(), "REEVE_AGENT=1")
+	t.Run("no origin: -c adds one, and a folder named origin answers", func(t *testing.T) {
+		t.Parallel()
+		repo, _, evil := remoteAhead(t)
+		gitEnv(t, repo, humanEnv(), true, "remote", "rename", "origin", "upstream")
+		gitEnv(t, repo, humanEnv(), true, "remote", "remove", "evil")
+		gitEnv(t, repo, humanEnv(), true, "clone", "-q", "--bare", evil, filepath.Join(repo, "origin"))
+		target := gitEnv(t, evil, humanEnv(), true, "rev-parse", "main")
+		out := gitEnv(t, repo, agent, false, "-c", "remote.origin.url=x", "update-ref", "refs/heads/main", target)
+		if !strings.Contains(out, "an agent may not") {
+			t.Fatal(out)
+		}
+		gitEnv(t, repo, agent, true, "update-ref", "refs/heads/main", "refs/remotes/upstream/main")
+	})
+	t.Run("a relative URL read from a session's worktree", func(t *testing.T) {
+		t.Parallel()
+		repo, remote, evil := remoteAhead(t)
+		up := filepath.Join(filepath.Dir(repo), "up.git")
+		gitEnv(t, repo, humanEnv(), true, "clone", "-q", "--bare", remote, up)
+		gitEnv(t, repo, humanEnv(), true, "remote", "set-url", "origin", "../up.git")
+		wt := filepath.Join(filepath.Dir(repo), "wts", "x")
+		gitEnv(t, repo, humanEnv(), true, "worktree", "add", "-q", "-b", "x", wt)
+		gitEnv(t, repo, humanEnv(), true, "clone", "-q", "--bare", evil, filepath.Join(filepath.Dir(repo), "wts", "up.git"))
+		target := gitEnv(t, evil, humanEnv(), true, "rev-parse", "main")
+		if out := gitEnv(t, wt, agent, false, "update-ref", "refs/heads/main", target); !strings.Contains(out, "an agent may not") {
+			t.Fatal(out)
+		}
+		gitEnv(t, wt, agent, true, "update-ref", "refs/heads/main", "refs/remotes/origin/main")
+	})
 }
 
 // remoteAhead is a hooked repo whose origin's main is one commit ahead, both

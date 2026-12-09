@@ -14,7 +14,7 @@ versions, and each such change is listed here.
   settings that say how git reaches them. Run `reeve init --git-hooks`, or
   `reeve start`, to get the new hook.
 - A session that was squash- or rebase-merged counts as merged: `reeve
-  status` says so and `reeve clean` removes it.
+  status` says so and `reeve clean` removes it (with git 2.38 or later).
 - `reeve clean` keeps the worktree it runs in, and says to run it from the
   clone.
 

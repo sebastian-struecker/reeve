@@ -118,7 +118,7 @@ func TestInitSummary(t *testing.T) {
 			[]string{"  plugin   enabled for this repo only (fake: " + providertest.SettingsFile + ")"},
 			[]string{"No plugin, so nothing tells an agent"}},
 		{"no plugin: how to add one, and the hint for AGENTS.md", initReport{level: config.Standard},
-			[]string{"  plugin   none; to add one later:\n", "faketool plugin add reeve", noPluginHint},
+			[]string{"  plugin   none; to add one later, name its provider under providers: in .reeve/config.yaml (on a branch, then reeve done), then run reeve init --plugins\n", noPluginHint},
 			nil},
 		{"no reviewer: on the list", initReport{level: config.Standard},
 			[]string{"  - set reviewers: in .reeve/config.yaml, or reviewers: [] to go without review; without either, reeve done fails\n"},

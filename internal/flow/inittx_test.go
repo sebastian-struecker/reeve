@@ -29,7 +29,7 @@ func TestNewInitTx(t *testing.T) {
 	testenv.Integration(t)
 	repo := testenv.Repo(t, nil)
 	testenv.Write(t, filepath.Join(repo, ".faketool/other"), "x")
-	tx := newInitTx(repo, fakeProviders(t), true)
+	tx := newInitTx(repo, "", fakeProviders(t), true)
 	if !slices.Equal(tx.locals, []string{providertest.SettingsFile, ".faketool"}) {
 		t.Errorf("locals %q", tx.locals)
 	}
@@ -42,7 +42,7 @@ func TestNewInitTx(t *testing.T) {
 func TestInitTxWriteFiles(t *testing.T) {
 	testenv.Integration(t)
 	repo := testenv.Repo(t, nil)
-	tx := newInitTx(repo, nil, false)
+	tx := newInitTx(repo, "", nil, false)
 	if err := tx.writeFiles(map[string]string{".reeve/a.yaml": "a", config.ConfigPath: "c"}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestInitTxWriteFiles(t *testing.T) {
 		t.Errorf("config.yaml: %q", b)
 	}
 	// A file that can't be written stops it; what was written is listed.
-	bad := newInitTx(repo, nil, false)
+	bad := newInitTx(repo, "", nil, false)
 	if err := bad.writeFiles(map[string]string{"no/such/dir/x": "x"}); err == nil {
 		t.Error("no error for a missing folder")
 	}
@@ -66,7 +66,7 @@ func TestInitTxWriteFiles(t *testing.T) {
 func TestInitTxInstall(t *testing.T) {
 	testenv.Integration(t)
 	repo := testenv.Repo(t, nil)
-	tx := newInitTx(repo, fakeProviders(t), false)
+	tx := newInitTx(repo, "", fakeProviders(t), false)
 	if err := tx.install(fakeProviders(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestInitTxInstall(t *testing.T) {
 		t.Errorf("installed %v", tx.installed)
 	}
 	t.Setenv("FAKETOOL_FAIL", "install")
-	failed := newInitTx(repo, fakeProviders(t), false)
+	failed := newInitTx(repo, "", fakeProviders(t), false)
 	if err := failed.install(fakeProviders(t)); err == nil || len(failed.installed) != 0 {
 		t.Errorf("a failed install: %v, installed %v", err, failed.installed)
 	}
@@ -84,7 +84,7 @@ func TestInitTxInstall(t *testing.T) {
 func TestInitTxRecord(t *testing.T) {
 	testenv.Integration(t)
 	repo := testenv.Repo(t, nil)
-	tx := newInitTx(repo, fakeProviders(t), false)
+	tx := newInitTx(repo, "", fakeProviders(t), false)
 	tx.created = []string{config.ConfigPath}
 	tx.gitignoreCreated = true
 	testenv.Write(t, filepath.Join(repo, providertest.SettingsFile), "{}")
@@ -93,7 +93,7 @@ func TestInitTxRecord(t *testing.T) {
 		t.Errorf("record %q, want %q", got, want)
 	}
 	// A local file that was there before isn't reeve init's.
-	before := newInitTx(repo, fakeProviders(t), false)
+	before := newInitTx(repo, "", fakeProviders(t), false)
 	if got := before.record().Created; len(got) != 0 {
 		t.Errorf("existing locals: %q", got)
 	}
@@ -103,7 +103,7 @@ func TestInitTxRecord(t *testing.T) {
 func TestInitTxRollback(t *testing.T) {
 	testenv.Integration(t)
 	repo := testenv.Repo(t, nil)
-	tx := newInitTx(repo, fakeProviders(t), false)
+	tx := newInitTx(repo, "", fakeProviders(t), false)
 	if err := tx.writeFiles(map[string]string{config.ConfigPath: "c"}); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestInitTxRollback(t *testing.T) {
 	if !strings.Contains(b.String(), "undid its changes to this repo and the plugin install") {
 		t.Errorf("message %q", b.String())
 	}
-	quiet := newInitTx(repo, nil, false)
+	quiet := newInitTx(repo, "", nil, false)
 	b.Reset()
 	quiet.rollback(&b)
 	if b.Len() != 0 {
@@ -136,7 +136,7 @@ type orderDriver struct {
 	fail bool
 }
 
-func (d orderDriver) Install(string) (string, error) {
+func (d orderDriver) Install(string, string) (string, error) {
 	*d.log = append(*d.log, "install "+d.name)
 	if d.fail {
 		return "", errors.New("failed")

@@ -87,6 +87,18 @@ func TestReleaseAndInstall(t *testing.T) {
 	if v, err := exec.Command(filepath.Join(prefix, "bin", "reeve"), "--version").Output(); err != nil || strings.TrimSpace(string(v)) != "reeve "+version {
 		t.Fatalf("reeve --version: %v %q", err, v)
 	}
+	// The plugin folder came with it, and nothing is left of the swap.
+	for _, f := range []string{"share/reeve/.claude-plugin/marketplace.json", "share/reeve/providers/claude/plugin/.claude-plugin/plugin.json"} {
+		if _, err := os.Stat(filepath.Join(prefix, f)); err != nil {
+			t.Fatalf("install.sh: %v", err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(prefix, "share", ".reeve-*")); len(left) > 0 {
+		t.Fatalf("install.sh left %v", left)
+	}
+	if !strings.Contains(string(rb), `share.install "share/reeve"`) {
+		t.Fatalf("formula installs no plugin folder:\n%s", rb)
+	}
 
 	// A tampered archive is refused.
 	if err := os.WriteFile(filepath.Join(dist, "checksums.txt"), []byte(strings.Repeat("0", 64)+"  "+asset+"\n"), 0o644); err != nil {

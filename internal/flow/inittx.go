@@ -16,6 +16,7 @@ import (
 // initTx is what a reeve init changed so far, so a failure can undo it.
 type initTx struct {
 	root             string
+	plugins          string // reeve's plugin folder, or ""
 	gitHooks         bool
 	locals           []string        // the providers' local paths
 	existed          map[string]bool // which of locals were there before
@@ -25,8 +26,8 @@ type initTx struct {
 	kept             []string // what an install leaves behind on undo
 }
 
-func newInitTx(root string, ps []*provider.Provider, gitHooks bool) *initTx {
-	tx := &initTx{root: root, gitHooks: gitHooks, locals: localPaths(ps), existed: map[string]bool{}}
+func newInitTx(root, plugins string, ps []*provider.Provider, gitHooks bool) *initTx {
+	tx := &initTx{root: root, plugins: plugins, gitHooks: gitHooks, locals: localPaths(ps), existed: map[string]bool{}}
 	for _, l := range tx.locals {
 		tx.existed[l] = fsx.Present(filepath.Join(root, l))
 	}
@@ -49,7 +50,7 @@ func (tx *initTx) writeFiles(files map[string]string) error {
 
 func (tx *initTx) install(ps []*provider.Provider) error {
 	for _, p := range ps {
-		k, err := p.Driver.Install(tx.root)
+		k, err := p.Driver.Install(tx.root, tx.plugins)
 		if k != "" {
 			tx.kept = append(tx.kept, k)
 		}

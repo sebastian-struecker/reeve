@@ -88,19 +88,6 @@ func TestChooseProvidersAsksOnATerminal(t *testing.T) {
 	}
 }
 
-func TestAddPluginHint(t *testing.T) {
-	t.Parallel()
-	got := addPluginHint("  ")
-	want := "  Claude Code:\n" +
-		"    claude plugin marketplace add sebastian-struecker/reeve\n" +
-		"    claude plugin install reeve@reeve --scope local\n" +
-		"  Fake Tool:\n" +
-		"    faketool plugin add reeve"
-	if got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
-}
-
 func TestAsksAboutReview(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

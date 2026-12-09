@@ -52,6 +52,20 @@ cp "$tmp/x/bin/reeve" "$prefix/bin/.reeve-new"
 chmod 755 "$prefix/bin/.reeve-new"
 mv -f "$prefix/bin/.reeve-new" "$prefix/bin/reeve"
 
+# The plugin folder: Claude Code reads the plugin from here, so it follows
+# this install. Swapped by renames, so a session starting meanwhile finds
+# one. A release from before 0.16 has none.
+if [ -d "$tmp/x/share/reeve" ]; then
+	mkdir -p "$prefix/share"
+	rm -rf "$prefix/share/.reeve-new" "$prefix/share/.reeve-old"
+	cp -R "$tmp/x/share/reeve" "$prefix/share/.reeve-new"
+	if [ -e "$prefix/share/reeve" ]; then mv "$prefix/share/reeve" "$prefix/share/.reeve-old"; fi
+	mv "$prefix/share/.reeve-new" "$prefix/share/reeve"
+	rm -rf "$prefix/share/.reeve-old"
+else
+	echo "note: this release carries no plugin folder; the plugin stays as claude has it" >&2
+fi
+
 echo "installed $("$prefix/bin/reeve" version) in $prefix/bin/reeve"
 case ":$PATH:" in
 *":$prefix/bin:"*) ;;

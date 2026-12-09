@@ -32,7 +32,6 @@ order: 5
 launch: tool
 events: [PreToolUse]
 blocks_before: true
-install_hint: [tool plugin add reeve]
 `
 
 func TestParseRejects(t *testing.T) {
@@ -47,7 +46,6 @@ func TestParseRejects(t *testing.T) {
 		{"blocks without PreToolUse", "t", strings.Replace(good, "[PreToolUse]", "[SessionStart]", 1), "blocks_before needs PreToolUse"},
 		{"agent process with a folder", "t", good + "agent_process: [bin/tool]\n", "must be a program's name"},
 		{"local file outside the repo", "t", good + "local_files: [../x]\n", "clean path inside the repo"},
-		{"no install hint", "t", strings.Replace(good, "install_hint: [tool plugin add reeve]\n", "", 1), "install_hint is missing"},
 		{"reviewer without run", "t", good + "reviewers: [{id: r}]\n", "needs an id and a run line"},
 		{"breaker without id", "t", good + "breaker: {run: x}\n", "needs an id and a run line"},
 		{"id none", "none", good, "can't be a provider ID"},
@@ -75,8 +73,8 @@ func TestParseAccepts(t *testing.T) {
 
 func TestParseListsEveryProblem(t *testing.T) {
 	t.Parallel()
-	_, err := parse("t", []byte("order: 1\nlaunch: x\n"))
-	if err == nil || !strings.Contains(err.Error(), "providers/t/provider.yaml: name is missing; install_hint is missing") {
+	_, err := parse("t", []byte("launch: x\n"))
+	if err == nil || !strings.Contains(err.Error(), "providers/t/provider.yaml: name is missing; order must be a positive number") {
 		t.Errorf("err = %v", err)
 	}
 }

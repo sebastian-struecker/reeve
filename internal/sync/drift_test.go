@@ -53,8 +53,8 @@ func checkOne(t *testing.T, repo string, l *config.Loaded, want Drift) {
 // Each provider's plugin off is drift with that tool's own fix.
 func TestPluginDrift(t *testing.T) {
 	t.Parallel()
-	claudeOff := Drift{"the reeve plugin for Claude Code isn't enabled for this repo", "claude plugin marketplace add sebastian-struecker/reeve && claude plugin install reeve@reeve --scope local"}
-	fakeOff := Drift{"the reeve plugin for Fake Tool isn't enabled for this repo", "faketool plugin add reeve"}
+	claudeOff := Drift{"the reeve plugin for Claude Code isn't enabled for this repo", "reeve init --plugins"}
+	fakeOff := Drift{"the reeve plugin for Fake Tool isn't enabled for this repo", "reeve init --plugins"}
 	for _, tc := range []struct {
 		name      string
 		providers []string

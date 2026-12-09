@@ -48,6 +48,9 @@ func TestMakeInstall(t *testing.T) {
 	if v, err := exec.Command(filepath.Join(bin, "reeve"), "version").Output(); err != nil || !strings.HasPrefix(string(v), "reeve ") {
 		t.Fatalf("reeve version: %v %q", err, v)
 	}
+	if _, err := os.Stat(filepath.Join(prefix, "share", "reeve", ".claude-plugin", "marketplace.json")); err != nil {
+		t.Fatalf("no plugin folder: %v", err)
+	}
 
 	// Another reeve first on PATH: say so, change nothing of it.
 	other := filepath.Join(t.TempDir(), "brew", "bin")

@@ -115,7 +115,7 @@ describes both.
 1. `providers/<id>/provider.yaml`: the tool's name, order, launch
    command, agent environment variables and process names, context
    limit, hook events, whether a `PreToolUse` answer can block, local
-   files, install hint and default reviewers. `make check` loads and
+   files and default reviewers. `make check` loads and
    validates it.
 2. `providers/<id>/plugin/`: the tool's plugin, whose hooks run
    `reeve hook --provider <id> <Event>` behind the PATH guard.

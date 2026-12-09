@@ -40,7 +40,6 @@ type Provider struct {
 	LongCommand   string     `yaml:"long_command"`
 	EnterWorktree string     `yaml:"enter_worktree"`
 	LocalFiles    []string   `yaml:"local_files"`
-	InstallHint   []string   `yaml:"install_hint"`
 	Reviewers     []Reviewer `yaml:"reviewers"`
 	Breaker       *Reviewer  `yaml:"breaker"`
 	BareHook      bool       `yaml:"bare_hook"`
@@ -56,8 +55,9 @@ type Driver interface {
 	// CheckInstall refuses an install that would harm the repo at root.
 	CheckInstall(root string) error
 	// Install enables the plugin for root only; kept is what it changed
-	// outside the repo that an uninstall leaves.
-	Install(root string) (kept string, err error)
+	// outside the repo that an uninstall leaves. plugins is the folder
+	// reeve's install keeps its plugins in, or "" when it has none.
+	Install(root, plugins string) (kept string, err error)
 	Uninstall(root string) error
 	Enabled(root string) bool
 }
@@ -193,9 +193,6 @@ func (p *Provider) problems() []string {
 	errs = append(errs, p.basicProblems()...)
 	errs = append(errs, p.eventProblems()...)
 	errs = append(errs, p.pathProblems()...)
-	if len(p.InstallHint) == 0 {
-		errs = append(errs, "install_hint is missing")
-	}
 	return append(errs, p.reviewerProblems()...)
 }
 

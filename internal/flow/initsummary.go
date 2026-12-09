@@ -38,7 +38,7 @@ func setupText(r initReport) string {
 		fmt.Fprintf(&b, "  plugin   enabled for this repo only (%s: %s)\n", p.ID, strings.Join(p.LocalFiles, ", "))
 	}
 	if len(r.providers) == 0 {
-		fmt.Fprintf(&b, "  plugin   none; to add one later:\n%s\n", addPluginHint("             "))
+		fmt.Fprintf(&b, "  plugin   none; to add one later, name its provider under providers: in %s (on a branch, then reeve done), then run reeve init --plugins\n", config.ConfigPath)
 	}
 	if len(r.tests) == 0 {
 		fmt.Fprintf(&b, "  tests    no test files recognised; list their globs under tests: in %s\n", config.ConfigPath)

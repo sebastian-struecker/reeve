@@ -157,7 +157,7 @@ func TestRemovalApply(t *testing.T) {
 	if _, err := reevesync.UpdateGitignore(repo, []string{providertest.ID}, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (providertest.Driver{}).Install(repo); err != nil {
+	if _, err := (providertest.Driver{}).Install(repo, ""); err != nil {
 		t.Fatal(err)
 	}
 	w, err := state.Open(repo)

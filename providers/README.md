@@ -35,7 +35,6 @@ commas, or `none`).
 | `long_command` | How the agent runs a command that may take ten minutes, as reeve's rules say it: "Run it `<long_command>`". |
 | `enter_worktree` | How the agent moves its running session into a worktree, as a sentence naming `{path}` (optional). `reeve start` run by the agent prints its own tool's sentence (all of them when its environment names none) instead of the launch line; without it, the agent is told to run every command in the worktree. |
 | `local_files` | Untracked files the plugin keeps in the repo (relative paths). `reeve start` copies them into a new worktree, `reeve clean` ignores an unchanged copy, `reeve remove` deletes them when they are left empty, and reeve's `.gitignore` block lists them. |
-| `install_hint` | The commands that install the plugin by hand, one per line: `reeve init` and the drift check show them. |
 | `reviewers` | Default reviewers, as in `.reeve/config.yaml` (`id`, `run`, `lens`). Their IDs must be unique across all providers. |
 | `breaker` | The default breaker reviewer, used at level `strict`. |
 | `bare_hook` | `true` for the provider a plain `reeve hook <event>`, with no `--provider`, is for. At most one provider sets it; Claude Code does, because its plugin called reeve that way before 0.3. |
@@ -69,10 +68,13 @@ in the tool's format and exits 0. Unknown events and payloads it can't
 read are let through. `reeve hook <Event>` without `--provider` means
 `claude`, for plugins older than 0.3.
 
-The plugin's manifest version is the release version: Claude Code updates
-an installed plugin only when it changes. The marketplace that serves the
-Claude Code plugin is `.claude-plugin/marketplace.json` at the root of
-this repo.
+The plugin's manifest version is the release version. The marketplace
+that serves the Claude Code plugin is `.claude-plugin/marketplace.json` at
+the root of this repo. Every install of reeve carries it and the plugins
+in `share/reeve` (`scripts/share.sh` lays it out), and `reeve init` adds
+that folder as Claude Code's `reeve` marketplace: Claude Code reads a
+folder's plugin in place, so the plugin changes with the binary. Without
+the folder (`go run`), `reeve init` adds the marketplace from GitHub.
 
 ## Add a provider
 

@@ -13,9 +13,6 @@ enter_worktree: "Switch this session into the worktree with the EnterWorktree to
 local_files: [.claude/settings.local.json]
 # A bare `reeve hook <event>`, with no --provider, is Claude Code's.
 bare_hook: true
-install_hint:
-  - claude plugin marketplace add sebastian-struecker/reeve
-  - claude plugin install reeve@reeve --scope local
 
 # The reviewer may read the repo but not change it: --tools leaves no Bash,
 # Edit or Write; --strict-mcp-config, because --tools doesn't cover MCP

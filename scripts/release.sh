@@ -44,6 +44,7 @@ for p in "$@"; do
 	mkdir -p "$dir/bin"
 	GOOS=$os GOARCH=$arch "$go" build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$version" -o "$dir/bin/reeve" ./cmd/reeve
 	cp LICENSE README.md "$dir/"
+	sh scripts/share.sh "$dir/share/reeve"
 	asset=reeve_${os}_${arch}.tar.gz
 	"$stage/archive" "$dist/$asset" "$dir"
 	assets="$assets $asset"
@@ -72,7 +73,7 @@ mkdir -p "$(dirname "$formula")"
 	printf '  license "MIT"\n\n'
 	[ -z "$mac" ] || printf '  on_macos do\n%s\n  end\n\n' "$mac"
 	[ -z "$linux" ] || printf '  on_linux do\n%s\n  end\n\n' "$linux"
-	printf '  def install\n    bin.install "bin/reeve"\n  end\n\n'
+	printf '  def install\n    bin.install "bin/reeve"\n    share.install "share/reeve"\n  end\n\n'
 	printf '  test do\n    assert_match version.to_s, shell_output("#{bin}/reeve version")\n  end\nend\n'
 } >"$formula"
 echo "release $version:$assets checksums.txt in $dist; formula $formula"

@@ -294,11 +294,12 @@ func GitHooksWanted(root string) bool {
 		return false
 	}
 	v, _, err := gitx.ConfigGet(root, optOutKey)
-	switch strings.ToLower(v) {
-	case "false", "no", "off", "0":
-		return false
-	}
-	return err == nil
+	return err == nil && !isFalse(v)
+}
+
+// isFalse: git reads v as false.
+func isFalse(v string) bool {
+	return slices.Contains([]string{"false", "no", "off", "0"}, strings.ToLower(v))
 }
 
 // HooksRedirected: reeve's hooks are in git's own folder but core.hooksPath
@@ -309,7 +310,7 @@ func HooksRedirected(root string) (path string, redirected bool) {
 	if p == "" {
 		return "", false
 	}
-	if v, _, _ := gitx.ConfigGet(root, optOutKey); slices.Contains([]string{"false", "no", "off", "0"}, strings.ToLower(v)) {
+	if v, _, _ := gitx.ConfigGet(root, optOutKey); isFalse(v) {
 		return "", false
 	}
 	d, err := gitx.FindDirs(root)

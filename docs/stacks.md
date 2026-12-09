@@ -144,8 +144,8 @@ renaming it to a path that isn't a test, needs your yes. Without
 
 ## Approval
 
-`reeve done` asks for your approval, as it does for a deleted test file,
-when a branch weakens one of main's checks:
+`reeve done` waits for your approval, as it does for a deleted test file
+or a possible secret, when a branch weakens one of main's checks:
 
 - drops or changes a line main's `commands:` sets, its `dir:` included
   (a new line asks nothing);
@@ -157,6 +157,20 @@ when a branch weakens one of main's checks:
   `package.json` asks nothing. Only `dir:` sets the folder: in
   `run: cd web && npm test` reeve looks at the root's files, so write
   `{dir: web, run: npm test}` instead.
+
+It doesn't ask on the terminal. It exits 3 with `Needs you: …` and the
+command to run, `reeve approve <branch>`, which you run in your terminal
+from any clone of the repo. That command runs no check: it shows what the
+last `reeve done` left waiting, asks one y/N, and keeps the yes in
+`.git/reeve/`, out of the agent's reach. The next `reeve done` pushes.
+
+Each approval holds for exactly what you saw: the content of the edited
+file a check runs, the dropped line or glob, the reviewer's new `run`
+line, the deleted test file, the line a possible secret is on. The rest of
+the branch can still change; a change to what you approved asks again.
+
+A run that fails for another reason, a finding say, names what the push
+will also need, so you can approve it while the agent works.
 
 ## Adding a stack
 

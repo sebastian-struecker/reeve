@@ -9,6 +9,16 @@ versions, and each such change is listed here.
 - `reeve clean` counts a merged session whose worktree folder is already
   gone as removed, also when git had the worktree locked: it drops git's
   record and deletes the branch instead of failing.
+- **Breaking:** `reeve done` no longer asks for approval on the terminal.
+  When something needs you (a change to what main's checks run, a deleted
+  test file, a possible secret that is a false positive), it exits 3 and
+  names `reeve approve <branch>`. You run that in your terminal, from any
+  clone; it runs no check, shows what waits and asks y/N. The next
+  `reeve done` pushes. An approval holds for exactly what you saw, so the
+  agent can keep fixing other things, and a change to what you approved
+  asks again. A failed run names what the push will also need, so you can
+  approve early. An approved false positive no longer asks on every run.
+
 - `level` in `.reeve/config.yaml` no longer does anything, and
   `reeve init --level` is gone. A config that sets it still loads; the
   drift check says to delete the line. Each part of `strict` now has its

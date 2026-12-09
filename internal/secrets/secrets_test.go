@@ -50,11 +50,24 @@ func TestScanDiffNamesFileAndLine(t *testing.T) {
 		"@@ -3,0 +4,2 @@\n+{\"ok\": 1}\n+{\"key\": \"AKIA" + rep("ABCD2345", 2) + "\"}\n" +
 		"@@ -10 +12 @@\n-old\n+++ not a header, but -----BEGIN " + "EC PRIVATE KEY-----\n"
 	want := []Hit{
-		{"src/cases/a.json", 5, "aws-access-key"},
-		{"src/cases/a.json", 12, "private-key"},
+		{"src/cases/a.json", 5, "aws-access-key", lineSum("{\"key\": \"AKIA" + rep("ABCD2345", 2) + "\"}")},
+		{"src/cases/a.json", 12, "private-key", lineSum("++ not a header, but -----BEGIN " + "EC PRIVATE KEY-----")},
 	}
 	if got, err := ScanDiff([]byte(diff)); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// The sum is the line's own: the same line has it anywhere, another line
+// doesn't.
+func TestHitSumFollowsTheLine(t *testing.T) {
+	t.Parallel()
+	key := "k = AKIA" + rep("ABCD2345", 2)
+	a, _ := ScanText("a.go", []byte(key+"\n"))
+	b, _ := ScanText("b.go", []byte("x\n\n"+key+"\n"))
+	c, _ := ScanText("a.go", []byte(key+" // other\n"))
+	if len(a) != 1 || len(b) != 1 || len(c) != 1 || a[0].Sum != b[0].Sum || a[0].Sum == c[0].Sum {
+		t.Fatalf("a %v, b %v, c %v", a, b, c)
 	}
 }
 
@@ -64,7 +77,7 @@ func TestScanDiffDashDashLines(t *testing.T) {
 	t.Parallel()
 	diff := "diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n" +
 		"@@ -1 +1 @@\n--- old note\n+++ key AKIA" + rep("ABCD2345", 2) + "\n"
-	want := []Hit{{"q.sql", 1, "aws-access-key"}}
+	want := []Hit{{"q.sql", 1, "aws-access-key", lineSum("++ key AKIA" + rep("ABCD2345", 2))}}
 	if got, err := ScanDiff([]byte(diff)); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, %v", got, err)
 	}

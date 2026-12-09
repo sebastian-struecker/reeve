@@ -96,7 +96,7 @@ func branchReviewers(b *config.Config) []config.Reviewer {
 // line or lens it changes, stops reviewing as it did once merged. Adding
 // one asks nothing.
 func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
-	var dropped, changed []string
+	var dropped, changed, key []string
 	for _, m := range main {
 		i := slices.IndexFunc(branch, func(b config.Reviewer) bool { return b.ID == m.ID })
 		switch {
@@ -104,6 +104,7 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 			dropped = append(dropped, "`"+m.ID+"`")
 		case branch[i].Run != m.Run || branch[i].Lens != m.Lens:
 			changed = append(changed, "`"+m.ID+"`")
+			key = append(key, branch[i].ID, branch[i].Run, branch[i].Lens)
 		}
 	}
 	if len(dropped)+len(changed) == 0 {
@@ -116,10 +117,9 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 	if len(changed) > 0 {
 		what = append(what, strings.Join(changed, ", ")+" changed")
 	}
-	return ask{
-		Part:   "the change to reviewers",
-		Detail: fmt.Sprintf("reviewers: %s on this branch (it applies once merged)", strings.Join(what, "; ")),
-	}, true
+	detail := fmt.Sprintf("reviewers: %s on this branch (it applies once merged)", strings.Join(what, "; "))
+	// An approval holds for what the changed reviewers run.
+	return ask{Part: "the change to reviewers", Detail: detail, Key: strings.Join(append([]string{detail}, key...), "\x00")}, true
 }
 
 // approvalsAsk: approvals: off once merged turns these questions, this one

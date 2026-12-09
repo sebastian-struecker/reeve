@@ -96,8 +96,7 @@ func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
 	case !onMain:
 		how = "added"
 	}
-	return ask{
-		Part:   "the change to " + file,
-		Detail: fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", ")),
-	}, true
+	detail := fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", "))
+	// An approval holds for this content of the file; another edit asks again.
+	return ask{Part: "the change to " + file, Detail: detail, Key: detail + "\x00" + runPart(file, h)}, true
 }

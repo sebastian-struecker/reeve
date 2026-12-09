@@ -12,4 +12,4 @@ commits: conventional
 guards:
   human_only:
     flags: [--skip-review, --skip-checks, --skip-tests, --force, --no-git-hooks]
-    commands: [reeve remove]
+    commands: [reeve remove, reeve approve]

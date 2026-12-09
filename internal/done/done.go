@@ -3,7 +3,6 @@
 package done
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -28,9 +27,7 @@ const (
 
 type Options struct {
 	Dir            string
-	Stdin          io.Reader // answers the approval prompts on a terminal
 	Stdout, Stderr io.Writer
-	TTY            bool   // stdin and stdout are a terminal
 	Draft          bool   // --draft: run everything, never push
 	Skips          Skips  // the human-only skip flags
 	Version        string // reeve's version, part of a passed step's key
@@ -48,8 +45,9 @@ type opened struct {
 	typ        string // the branch's reeve-type
 	settings   *config.Loaded
 	work       *state.WorkDir
-	loadedMain string // main when the settings were read
-	synced     *Step  // bringing main up to date, when it ran
+	loadedMain string     // main when the settings were read
+	synced     *Step      // bringing main up to date, when it ran
+	approved   []approval // what the human approved with reeve approve
 }
 
 // changes is the branch against main, read once the rebase is done.
@@ -67,11 +65,11 @@ type changes struct {
 type results struct {
 	steps      []Step
 	notes      []string          // things the report should mention
-	approvals  []string          // approvals given on the terminal
+	approvals  []string          // the report's lines for what the approvals covered
 	findings   []review.Finding  // the branch's findings after this run
 	answers    map[string]string // and their answers
 	held       []string          // the pass line, printed by the approval step
-	secretHits []secrets.Hit     // the secrets scan's hits, for the human to pass
+	secretHits []secrets.Hit     // the secrets scan's hits, approved or not
 }
 
 type run struct {
@@ -80,7 +78,6 @@ type run struct {
 	opened
 	changes
 	results
-	in        *bufio.Reader  // o.Stdin, shared by the prompts
 	passes    *passCache     // the lint and test steps that passed on HEAD's tree
 	main      slots.MainDirs // main's files, read once by gone
 	branchCfg                // the branch's config, read once
@@ -98,6 +95,7 @@ func Run(o Options) int {
 	}
 	started := r.d.now()
 	code := r.pipeline()
+	r.savePending()
 	r.writeReport(started, code)
 	return code
 }
@@ -124,7 +122,11 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced}
+	approved, err := loadApprovals(work, f.branch)
+	if err != nil {
+		return nil, err
+	}
+	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, approved: approved}
 	return &run{o: o, d: d, opened: s}, nil
 }
 
@@ -196,15 +198,6 @@ func refuse(f sessionFacts) error {
 		return errors.New(b.String())
 	}
 	return nil
-}
-
-// stdin is the one reader of o.Stdin the prompts share, so an answer typed
-// ahead isn't lost in an earlier prompt's buffer. It is nil without a stdin.
-func (r *run) stdin() *bufio.Reader {
-	if r.in == nil && r.o.Stdin != nil {
-		r.in = bufio.NewReader(r.o.Stdin)
-	}
-	return r.in
 }
 
 func (r *run) step(name string, f func(*Step)) Step {

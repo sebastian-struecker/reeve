@@ -1,81 +1,147 @@
 package done
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"strings"
 
-	"github.com/sebastian-struecker/reeve/internal/runx"
+	"github.com/sebastian-struecker/reeve/internal/secrets"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// pending is what the approval covers: the branch's changes that weaken
-// main's checks and the test files main has that it deletes (none of these
-// with approvals: off).
-type pending struct {
-	asks        []ask
-	testDeletes []string // main's test files the branch deletes or renames away
+// item is one thing only the human may approve: a change that weakens
+// main's checks, a test file main has that the branch deletes, or a
+// possible secret the branch adds. Key is a hash of exactly what is
+// approved, so an approval holds while that stays the same, however the
+// rest of the branch changes, and a new or changed item asks again.
+type item struct {
+	Kind  string `json:"kind"`  // kindAsk, kindTest or kindSecret
+	Part  string `json:"part"`  // in "Needs you": "the change to Makefile"
+	Shown string `json:"shown"` // what reeve approve shows
+	Key   string `json:"key"`
 }
 
-func (r *run) pending() pending {
-	var p pending
-	if r.settings.Approvals.Asks() {
-		p.asks, p.testDeletes = r.asks, r.testDeletes
+const (
+	kindAsk    = "ask"
+	kindTest   = "test"
+	kindSecret = "secret"
+)
+
+// approval is an item the human approved, and when.
+type approval struct {
+	Key   string `json:"key"`
+	Shown string `json:"shown"`
+	When  string `json:"when"`
+}
+
+func itemKey(parts ...string) string {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(h[:])
+}
+
+// pendingItems: the asks and test deletions only with approvals: ask; a
+// possible secret always.
+func pendingItems(asks []ask, testDeletes []string, hits []secrets.Hit, asksOn bool) []item {
+	var out []item
+	if asksOn {
+		for _, a := range asks {
+			out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: itemKey(kindAsk, a.key())})
+		}
+		for _, f := range testDeletes {
+			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: itemKey(kindTest, f)})
+		}
 	}
-	return p
+	for _, h := range hits {
+		out = append(out, item{Kind: kindSecret, Part: h.File, Shown: h.String(), Key: secretKey(h)})
+	}
+	return out
 }
 
-func (r *run) needsApproval() bool { return r.pending().any() }
+// secretKey leaves the line number out: the same line, moved, is the same
+// false positive.
+func secretKey(h secrets.Hit) string { return itemKey(kindSecret, h.File, h.Pattern, h.Sum) }
 
-func (p pending) any() bool {
-	return len(p.asks)+len(p.testDeletes) > 0
+func approvedKeys(approved []approval) map[string]bool {
+	keys := map[string]bool{}
+	for _, a := range approved {
+		keys[a.Key] = true
+	}
+	return keys
 }
+
+// unapproved keeps the items no approval holds for.
+func unapproved(items []item, approved []approval) []item {
+	keys := approvedKeys(approved)
+	var out []item
+	for _, it := range items {
+		if !keys[it.Key] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (r *run) pendingItems() []item {
+	return pendingItems(r.asks, r.testDeletes, r.secretHits, r.settings.Approvals.Asks())
+}
+
+// waiting is what still needs the human before the push.
+func (r *run) waiting() []item { return unapproved(r.pendingItems(), r.approved) }
+
+func (r *run) needsApproval() bool { return len(r.waiting()) > 0 }
 
 const approvalStep = "approval"
 
-// parts names what is approved: "the change to Makefile", "deleting 2 test files".
-func (p pending) parts() string {
-	var parts []string
-	if len(p.asks) > 0 {
-		parts = append(parts, askList(p.asks))
+// parts names what is approved: "the change to Makefile and deleting 2 test files".
+func parts(items []item) string {
+	var asks []string
+	var tests, secrets int
+	for _, it := range items {
+		switch it.Kind {
+		case kindAsk:
+			asks = append(asks, it.Part)
+		case kindTest:
+			tests++
+		case kindSecret:
+			secrets++
+		}
 	}
-	if n := len(p.testDeletes); n > 0 {
-		parts = append(parts, "deleting "+testFileCount(n))
+	var out []string
+	if len(asks) > 0 {
+		out = append(out, strings.Join(asks, ", "))
 	}
-	return strings.Join(parts, " and ")
+	if tests > 0 {
+		out = append(out, "deleting "+testFileCount(tests))
+	}
+	if secrets > 0 {
+		out = append(out, fmt.Sprintf("%d possible %s", secrets, textx.Plural(secrets, "secret", "secrets")))
+	}
+	return strings.Join(out, " and ")
 }
 
-// approve asks one y/N for everything pending once all else passed. Without
-// a terminal it keeps the run for a rerun from one and returns exit 3. ok
-// means the run may go on to the push.
-func (r *run) approve() (code int, ok bool) {
-	p := r.pending()
-	if !r.o.TTY {
-		s := Step{Name: approvalStep, Status: Wait, Note: "needs a terminal"}
-		r.steps = append(r.steps, s)
-		fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, p.parts()))
-		return ExitNeedsYou, false
-	}
-	printLines(r.o.Stdout, r.held)
-	fmt.Fprint(r.o.Stdout, p.view())
-	prompt := fmt.Sprintf("Approve %s? [y/N] ", p.parts())
-	s, refused := approvalDecision(runx.Ask(r.stdin(), r.o.Stdout, prompt))
-	r.record(s)
-	if refused != "" {
-		fmt.Fprintln(r.o.Stderr, refused)
-		return ExitFail, false
-	}
-	r.approvals = append(r.approvals, p.records(r.d.now().Format("2006-01-02 15:04"))...)
-	return ExitOK, true
+// waitForYou ends a run that passed but for what only the human may
+// approve: exit 3, and the command that approves it.
+func (r *run) waitForYou() int {
+	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
+	r.steps = append(r.steps, s)
+	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), r.branch))
+	return ExitNeedsYou
 }
 
-// needsYouText is the approval step without a terminal: its line, then the
-// verdict held for it, then what the human has to approve.
-func needsYouText(s Step, held []string, what string) string {
+// needsYouText is the approval step's line, then the verdict held for it,
+// then what the human has to approve and how.
+func needsYouText(s Step, held []string, what, branch string) string {
 	var b strings.Builder
 	printStep(&b, s)
 	printLines(&b, held)
-	fmt.Fprintf(&b, "Needs you: %s to approve. Run `reeve done` in your terminal.\n", what)
+	fmt.Fprintf(&b, "Needs you: %s to approve. %s\n", what, approveHint(branch))
 	return b.String()
+}
+
+func approveHint(branch string) string {
+	return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; then run reeve done again.", branch)
 }
 
 func printLines(w io.Writer, lines []string) {
@@ -84,41 +150,40 @@ func printLines(w io.Writer, lines []string) {
 	}
 }
 
-// view is what is shown before the prompt.
-func (p pending) view() string {
+// view is what reeve approve shows before its question.
+func view(items []item) string {
 	var b strings.Builder
-	if len(p.asks) > 0 {
-		b.WriteString("\nChanges to what the checks run:\n")
-		for _, a := range p.asks {
-			fmt.Fprintf(&b, "  %s\n", printable(a.Detail))
-		}
-	}
-	if len(p.testDeletes) > 0 {
-		b.WriteString("\nTest files main has that this branch deletes or renames away:\n")
-		for _, f := range p.testDeletes {
-			fmt.Fprintf(&b, "  %s\n", printable(f))
+	for _, sec := range []struct{ kind, title string }{
+		{kindAsk, "Changes to what the checks run:"},
+		{kindTest, "Test files main has that this branch deletes or renames away:"},
+		{kindSecret, "Possible secrets this branch adds (approve only false positives):"},
+	} {
+		first := true
+		for _, it := range items {
+			if it.Kind != sec.kind {
+				continue
+			}
+			if first {
+				fmt.Fprintf(&b, "\n%s\n", sec.title)
+				first = false
+			}
+			fmt.Fprintf(&b, "  %s\n", printable(it.Shown))
 		}
 	}
 	return b.String()
 }
 
-// approvalDecision is the step for the answer, and for a no the message
-// saying nothing was pushed.
-func approvalDecision(answer string) (s Step, refused string) {
-	if runx.Yes(answer) {
-		return Step{Name: approvalStep, Status: OK, Note: "approved"}, ""
+// approvedRecords are the report's lines for the items an approval holds for.
+func approvedRecords(items []item, approved []approval) []string {
+	when := map[string]string{}
+	for _, a := range approved {
+		when[a.Key] = a.When
 	}
-	return Step{Name: approvalStep, Status: Failed, Note: "not approved"}, "reeve done: the changes weren't approved, so nothing was pushed"
-}
-
-// records are the report's lines for an approval given at when.
-func (p pending) records(when string) []string {
 	var out []string
-	if len(p.asks) > 0 {
-		out = append(out, fmt.Sprintf("%s on the terminal at %s: %s", asksApproved, when, printable(askDetails(p.asks))))
-	}
-	if n := len(p.testDeletes); n > 0 {
-		out = append(out, fmt.Sprintf("deleting %s approved on the terminal at %s: %s", testFileCount(n), when, printable(strings.Join(p.testDeletes, ", "))))
+	for _, it := range items {
+		if w, ok := when[it.Key]; ok {
+			out = append(out, fmt.Sprintf("%s: approved with reeve approve at %s", printable(it.Shown), w))
+		}
 	}
 	return out
 }

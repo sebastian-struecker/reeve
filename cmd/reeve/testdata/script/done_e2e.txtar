@@ -1,7 +1,7 @@
 # reeve done end to end with a local bare remote and a fake reviewer: the
 # agent's runs stop at a finding, then at a deleted test file that needs
-# the human; the human's reruns on a terminal reuse the results, and push
-# once the human approves.
+# the human; the human approves with reeve approve from the main clone, and
+# the agent's rerun reuses the results and pushes.
 
 initrepo repos/app
 exec git init -q --bare $WORK/remote.git
@@ -44,24 +44,29 @@ stdout 'answered [0-9a-f]{8}: not fixing: bye is meant to be short'
 # Everything passes; the deleted test file needs the human: exit 3.
 cp $WORK/none $WORK/findings
 exits 3 reeve done
-stdout '^Needs you: deleting 1 test file to approve. Run `reeve done` in your terminal.$'
+stdout '^Needs you: deleting 1 test file to approve. The human runs `reeve approve fix/greet` in their terminal; then run reeve done again.$'
 ! exec git -C $WORK/remote.git rev-parse --verify -q refs/heads/fix/greet
 
-# The human on a terminal: the test passed on this tree, so it doesn't run
-# again; a "no" pushes nothing.
-rm $WORK/test-ran
+# The human, from the main clone: reeve approve runs no check. Without a
+# terminal it refuses; a "no" keeps nothing.
+cd $WORK/repos/app
+! reeve approve fix/greet
+stderr 'asks the human on a terminal'
 env REEVETEST_TTY=1
 stdin $WORK/no
-exits 1 reeve done
-stdout 'passed on this tree before'
-! exists $WORK/test-ran
+exits 1 reeve approve fix/greet
 stdout '^  old_test.go$'
-stdout 'Approve deleting 1 test file\? \[y/N\]'
-stderr 'the changes weren''t approved, so nothing was pushed'
-! exec git -C $WORK/remote.git rev-parse --verify -q refs/heads/fix/greet
-
-# "y" approves and pushes.
+stdout 'Approve deleting 1 test file on fix/greet\? \[y/N\]'
+stdout 'Not approved'
 stdin $WORK/yes
+reeve approve fix/greet
+stdout 'Approved 1 item.'
+env REEVETEST_TTY=
+cd $WORK/repos/app-worktrees/greet
+
+# The agent's rerun: the test passed on this tree, so it doesn't run again,
+# and the approval holds, so it pushes.
+rm $WORK/test-ran
 reeve done
 stdout 'passed on this tree before'
 ! exists $WORK/test-ran
@@ -79,7 +84,7 @@ stdout '^origin/fix/greet$'
 reeve report
 stdout '## Disagreements \(not fixing\)'
 stdout 'Not fixing: bye is meant to be short'
-stdout 'approved on the terminal'
+stdout 'old_test.go: approved with reeve approve at '
 
 exec git status --porcelain --untracked-files=all
 ! stdout .

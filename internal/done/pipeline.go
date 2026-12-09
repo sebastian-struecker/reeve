@@ -81,7 +81,7 @@ func (r *run) checkAndReview() (code int, ok bool) {
 			fmt.Fprintln(r.o.Stderr, l)
 		}
 		if !r.o.Draft {
-			printLines(r.o.Stdout, approvalAhead(r.pending()))
+			printLines(r.o.Stdout, approvalAhead(r.waiting(), r.branch))
 		}
 		return ExitFail, false
 	}
@@ -103,10 +103,9 @@ func (r *run) finish() int {
 		return ExitOK
 	}
 	if r.needsApproval() {
-		if code, ok := r.approve(); !ok {
-			return code
-		}
+		return r.waitForYou()
 	}
+	r.approvals = approvedRecords(r.pendingItems(), r.approved)
 	return r.push()
 }
 
@@ -133,7 +132,7 @@ func (r *run) reviewAndAnswers() (int, error) {
 	r.notes = append(r.notes, notes...)
 	lines, r.held = awaitApproval(lines, code == ExitOK && !r.o.Draft && r.needsApproval())
 	if code != ExitOK && !r.o.Draft {
-		lines = append(lines, approvalAhead(r.pending())...)
+		lines = append(lines, approvalAhead(r.waiting(), r.branch)...)
 	}
 	for _, l := range lines {
 		fmt.Fprintln(r.o.Stdout, l)
@@ -142,12 +141,16 @@ func (r *run) reviewAndAnswers() (int, error) {
 }
 
 // approvalAhead names what a failed run will still need approved, so the
-// human hears of it now rather than after the agent's next run.
-func approvalAhead(p pending) []string {
-	if !p.any() {
+// human can approve it now, while the agent fixes the rest.
+func approvalAhead(waiting []item, branch string) []string {
+	if len(waiting) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("The push will also need you: %s to approve.", p.parts())}
+	return []string{fmt.Sprintf("The push will also need you: %s to approve. %s", parts(waiting), approveAheadHint(branch))}
+}
+
+func approveAheadHint(branch string) string {
+	return fmt.Sprintf("The human can run `reeve approve %s` now, while you fix the rest.", branch)
 }
 
 // reviewAndStore runs the reviewers and the tests, and stores the findings.

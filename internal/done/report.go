@@ -206,12 +206,9 @@ func (d reportData) outcome(code int) string {
 	open := len(unanswered(d.Findings, d.Answers))
 	findings := fmt.Sprintf("%d %s", open, textx.Plural(open, "finding", "findings"))
 	push, pushed := stepNamed(d.Steps, "push")
-	approval, _ := stepNamed(d.Steps, approvalStep)
 	switch {
 	case code == ExitNeedsYou:
 		return "waiting for your approval"
-	case approval.Status == Failed:
-		return "not approved"
 	case len(failed) > 0:
 		return "failed: " + strings.Join(failed, ", ")
 	case pushed && push.Status == OK && open > 0: // --force

@@ -41,7 +41,7 @@ func TestSessionStartGivesTheRules(t *testing.T) {
 func TestRulesSayHowToFinish(t *testing.T) {
 	t.Parallel()
 	rules := claudeRules()
-	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, and stop", "`git push`", "`--no-verify`", "a test file that exists on main"} {
+	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, including the `reeve approve` command, and stop", "`git push`", "`--no-verify`", "a test file that exists on main"} {
 		if !strings.Contains(rules, want) {
 			t.Errorf("rules lack %q", want)
 		}
@@ -67,7 +67,7 @@ func TestRulesNameOnlyExistingCommands(t *testing.T) {
 	t.Parallel()
 	known := map[string]bool{"start": true, "status": true, "done": true, "remove": true,
 		"test": true, "lint": true, "audit": true,
-		"answer": true, "report": true, "stacks": true, "clean": true}
+		"answer": true, "approve": true, "report": true, "stacks": true, "clean": true}
 	for _, m := range regexp.MustCompile("`reeve ([a-z]+)").FindAllStringSubmatch(rulesText, -1) {
 		if !known[m[1]] {
 			t.Errorf("rules name `reeve %s`, which doesn't exist yet", m[1])

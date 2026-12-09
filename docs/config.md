@@ -126,6 +126,9 @@ An added line can't skip or soften one of main's, but it runs with the same
 reach as the branch's tests: like them, it could change the tree main's
 lines check. The reviewers see it in the diff.
 
+`reeve done` doesn't ask on the terminal: it exits 3 with what waits, and
+you approve it with `reeve approve <branch>` (see [Approval](stacks.md#approval)).
+
 With `approvals: off` on `main`, `reeve done` asks none of these: each
 becomes a note in the report, and the hook no longer blocks deleting a
 test file. A branch that turns approvals off is itself asked about.
@@ -142,7 +145,7 @@ the scan first, so a hit stops the run before any reviewer sees the code.
 A binary file, a Git LFS pointer, a file over 8 MiB or anything that isn't
 a regular file isn't scanned; the step names it and still passes.
 
-A hit fails the step until it is redacted. If it is a false positive, run
-`reeve done` on a terminal: it lists the hits and asks whether to pass them
-for that run. Nothing is stored, so the next run scans and asks again. An
-agent can't answer that question.
+A hit fails the step until it is redacted. If it is a false positive,
+approve it with `reeve approve <branch>`: the approval holds for that line
+in that file, wherever it moves, and not for another. An agent can't
+approve.

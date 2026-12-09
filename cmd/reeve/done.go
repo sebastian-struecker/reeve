@@ -15,6 +15,24 @@ func init() {
 	commands["done"] = command{"finish the session: rebase, checks, review, tests, push", runDone}
 	commands["answer"] = command{`answer a review finding: reeve answer <id> fixed|"reason"`, runAnswer}
 	commands["report"] = command{"print the last reeve done report: reeve report [branch]", runReport}
+	commands["approve"] = command{"approve what a session's reeve done waits for (human-only): reeve approve [branch]", runApprove}
+}
+
+func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int {
+	const use = "usage: reeve approve [branch]"
+	fs := newFlags("approve", stderr)
+	if err := fs.Parse(args); err != nil {
+		return parseExit(fs, err, stdout)
+	}
+	if fs.NArg() > 1 {
+		return usageErr(stderr, "approve", use)
+	}
+	code, err := done.Approve(done.ApproveOptions{Dir: dir, Branch: fs.Arg(0), Stdin: os.Stdin, Stdout: stdout,
+		TTY: h.canApprove(), Now: h.now})
+	if err != nil {
+		return fail(stderr, "approve", err)
+	}
+	return code
 }
 
 func runReport(_ host, dir string, args []string, stdout, stderr io.Writer) int {
@@ -46,8 +64,7 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() > 0 {
 		return usageErr(stderr, "done", "takes no arguments; "+use)
 	}
-	return done.Run(done.Options{Dir: dir, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr,
-		TTY: h.canApprove(), Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain})
+	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {

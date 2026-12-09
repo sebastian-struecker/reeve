@@ -20,9 +20,9 @@ flowchart LR
     W <-->|every tool call| G["Guards"]
     W --> D["reeve done<br/>rebase, scan, lint, test, review"]
     D -->|findings to answer| W
-    D -->|needs approval| H["You approve"]
-    H --> P["Push"]
-    D -->|all clear| P
+    D -->|needs approval| H["You: reeve approve"]
+    H --> W
+    D -->|all clear| P["Push"]
 ```
 
 ## Why
@@ -106,8 +106,12 @@ reeve done: pushed feature/greet-name to origin
 A review finding blocks the push until the agent answers it
 (`reeve answer <id> fixed`, or a reason). Deleting a test file `main`
 has needs you: the agent's run ends with exit code 3 and `Needs you: deleting
-1 test file to approve.`, and you approve in your terminal with
-`reeve done`, which then pushes. The task type, `feature`, `fix` or
+1 test file to approve.`. You run `reeve approve <branch>` in your
+terminal, from any clone of the repo; it runs no check, only shows what
+waits and asks y/N. The agent's next `reeve done` then pushes. A run that
+fails for other reasons names what will need you too, so you can approve
+while the agent fixes the rest. An approval holds for exactly what you saw:
+a later change to it asks again. The task type, `feature`, `fix` or
 `chore`, tells the reviewers what to check: tests for a feature's new
 behaviour, a test that reproduces the bug a fix fixes, unchanged
 behaviour for a chore.
@@ -120,6 +124,7 @@ behaviour for a chore.
 | `reeve start <slug> --type <type>`        | Start a session on its own branch and worktree.                   |
 | `reeve done [--draft]`                    | Rebase, check, review, test and push.                             |
 | `reeve answer <id> fixed\|"reason"`       | Answer a review finding.                                          |
+| `reeve approve [branch]`                  | Approve what a session's `reeve done` waits for (human-only).    |
 | `reeve status`, `reeve report [branch]`   | List sessions and how `reeve done` last ended; print its report.  |
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |

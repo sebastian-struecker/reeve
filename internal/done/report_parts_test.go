@@ -175,7 +175,6 @@ func TestReportOutcome(t *testing.T) {
 		{"pushed", ExitOK, []Step{ok, {Name: "push", Status: OK}}, nil, "pushed"},
 		{"no remote", ExitOK, []Step{ok, {Name: "push", Status: Skipped, Note: "no remote"}}, nil, "passed, not pushed (no remote)"},
 		{"waits", ExitNeedsYou, []Step{ok, {Name: approvalStep, Status: Wait}}, nil, "waiting for your approval"},
-		{"refused", ExitFail, []Step{ok, {Name: approvalStep, Status: Failed}}, nil, "not approved"},
 		{"forced", ExitOK, []Step{ok, {Name: "push", Status: OK}}, []review.Finding{{ID: "a"}}, "pushed with 1 finding unanswered (--force)"},
 		{"failed", ExitFail, []Step{{Name: "test (go)", Status: Failed}}, nil, "failed: test (go)"},
 		{"findings", ExitFail, []Step{ok}, []review.Finding{{ID: "a"}, {ID: "b"}}, "2 findings to answer"},

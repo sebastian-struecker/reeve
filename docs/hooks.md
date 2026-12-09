@@ -44,7 +44,7 @@ blocks a tool call.
 - **Test files:** deleting a test file `main` has, or renaming it to a
   path that isn't a test ([stacks.md](stacks.md#test-files)), is blocked
   unless main's config sets `approvals: off`; the agent says why and
-  stops, and `reeve done` asks you. The guard reads `rm`, `unlink`,
+  stops, and you approve with `reeve approve`. The guard reads `rm`, `unlink`,
   `rmdir`, `shred`, `git rm`, `mv`, `git mv` and `find` with `-delete` or
   `-exec rm`; paths the shell must work out (`$VAR`, `cd "$D" && rm …`)
   and programs it doesn't know (`xargs rm`, a script) aren't seen.
@@ -89,8 +89,8 @@ later, over reeve's hooks, `reeve done` refuses until it is unset.
 reeve treats a call as an agent's when a provider's agent variables are set
 (`CLAUDECODE` for Claude Code), `REEVE_AGENT=1` is set, or it runs below one
 of the tool's processes. An agent can't use the human-only flags or
-`reeve remove`, and `reeve done` never asks it to approve anything: it exits 3
-and leaves the approval to you.
+`reeve remove` or `reeve approve`. When something needs your approval,
+`reeve done` exits 3 and names the `reeve approve` command for you.
 
 What a sandbox around the agent adds to these guards, and which paths it
 should keep read-only, is in

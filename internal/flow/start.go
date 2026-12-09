@@ -191,7 +191,7 @@ func clearEarlierSession(repo, branch string) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range []string{w.Review(branch), w.Answers(branch), w.Passed(branch), w.Declined(branch), w.Outcome(branch)} {
+	for _, f := range []string{w.Review(branch), w.Answers(branch), w.Passed(branch), w.Declined(branch), w.Outcome(branch), w.Pending(branch), w.Approvals(branch)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

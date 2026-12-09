@@ -28,7 +28,7 @@ flowchart TD
 | 3 | `internal/flow` | `reeve init`, `start`, `status`, `clean`, `remove` |
 | 3 | `internal/hook` | `reeve hook <event>` on an `event.Call`: guards, the PostToolUse format check, the rules at SessionStart; per provider (its session keys, a block reported after the call where the tool can't block); what `reeve rules` prints |
 | 3 | `internal/slots` | the steps of `reeve test`, `reeve lint` and `reeve audit`, one per `commands:` line, run in its `dir:` or the repo root; an audit is not blocking unless the branch changed a dependency file |
-| 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines, test globs and reviewers, changes to what the checks run, deleted test files), report; `reeve answer`, `reeve report` |
+| 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines, test globs and reviewers, changes to what the checks run, deleted test files, possible secrets) kept by what they approve, report; `reeve answer`, `reeve approve`, `reeve report` |
 | 3 | `internal/review` | the reviewer brief, running reviewer `run:` lines (through `runx`), parsing and merging findings |
 | 3 | `internal/sync` | keeping repo files in step: reeve's `.gitignore` block, the git hooks of `reeve init --git-hooks`, `reeve init --upgrade` (which rewrites that block), the drift check (shown by `reeve check` and done's report) |
 | 4 | `cmd/reeve` | thin CLI: parses arguments, tells an agent's call from a human's (`REEVE_AGENT=1`, a provider's `agent_env` set, or its `agent_process` among reeve's parent processes) and refuses an agent the human-only flags and commands, calls layer 3; for `reeve hook` it reads and writes the provider's format through its driver (`--provider`, `claude` when not given) |
@@ -54,9 +54,8 @@ flowchart TD
     Q -->|yes| Dr{"--draft?"}
     Dr -->|yes| N(["No push"])
     Dr -->|no| Ap{"Needs approval?"}
-    Ap -->|run by an agent| E3(["Exit 3: needs you"])
-    Ap -->|run by you| Y["You approve"] --> Pu["Push"]
-    Ap -->|no| Pu
+    Ap -->|yes, not approved yet| E3(["Exit 3: you run reeve approve,<br/>then reeve done again"])
+    Ap -->|no, or approved| Pu["Push"]
 ```
 
 Every run ends by writing its report, which `reeve report` prints.

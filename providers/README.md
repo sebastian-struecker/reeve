@@ -28,8 +28,8 @@ commas, or `none`).
 | `name` | The tool's name, as messages and the README's Providers table show it. |
 | `order` | A positive number, unique among the providers. Lower comes first in `reeve init`'s list. |
 | `launch` | The command that starts the tool; `reeve start` run by a human prints `cd <worktree> && <launch>`. |
-| `agent_env` | Environment variables the tool sets for the commands its agent runs. Any of them set means "an agent ran this": human-only flags are refused and `reeve done` asks nobody to approve. |
-| `agent_process` | The tool's program names (optional). reeve run below one of them counts as run by an agent, even with the `agent_env` variables unset: human-only flags are refused and `reeve done` asks nobody to approve. |
+| `agent_env` | Environment variables the tool sets for the commands its agent runs. Any of them set means "an agent ran this": human-only flags and commands (`reeve approve`) are refused. |
+| `agent_process` | The tool's program names (optional). reeve run below one of them counts as run by an agent, even with the `agent_env` variables unset: human-only flags and commands (`reeve approve`) are refused. |
 | `events` | The hook events the plugin sends: `PreToolUse`, `PostToolUse`, `SessionStart`. |
 | `blocks_before` | `true` when a `PreToolUse` answer can stop the tool call. Without it, the guards report after the call instead of blocking it. |
 | `long_command` | How the agent runs a command that may take ten minutes, as reeve's rules say it: "Run it `<long_command>`". |

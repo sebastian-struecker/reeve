@@ -23,7 +23,7 @@ func TestDefaults(t *testing.T) {
 	if !reflect.DeepEqual(d.Guards.HumanOnly.Flags, wantFlags) {
 		t.Errorf("human-only flags %v", d.Guards.HumanOnly.Flags)
 	}
-	if !reflect.DeepEqual(d.Guards.HumanOnly.Commands, []string{"reeve remove"}) {
+	if !reflect.DeepEqual(d.Guards.HumanOnly.Commands, []string{"reeve remove", "reeve approve"}) {
 		t.Errorf("human-only commands %v", d.Guards.HumanOnly.Commands)
 	}
 }

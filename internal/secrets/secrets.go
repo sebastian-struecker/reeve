@@ -5,6 +5,8 @@ package secrets
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -15,6 +17,14 @@ type Hit struct {
 	File    string
 	Line    int
 	Pattern string
+	// Sum is the line's SHA-256, so an approval of a false positive holds
+	// for that line wherever it moves, and for no other.
+	Sum string
+}
+
+func lineSum(line string) string {
+	h := sha256.Sum256([]byte(line))
+	return hex.EncodeToString(h[:])
 }
 
 func (h Hit) String() string { return fmt.Sprintf("%s:%d: %s", h.File, h.Line, h.Pattern) }
@@ -103,7 +113,7 @@ func ScanText(file string, data []byte) ([]Hit, error) {
 	sc := lines(data)
 	for line := 1; sc.Scan(); line++ {
 		for _, p := range ScanLine(sc.Text()) {
-			hits = append(hits, Hit{File: file, Line: line, Pattern: p})
+			hits = append(hits, Hit{File: file, Line: line, Pattern: p, Sum: lineSum(sc.Text())})
 		}
 	}
 	return hits, sc.Err()
@@ -132,7 +142,7 @@ func ScanDiff(diff []byte) ([]Hit, error) {
 			}
 		case strings.HasPrefix(t, "+"):
 			for _, p := range ScanLine(t[1:]) {
-				hits = append(hits, Hit{File: file, Line: line, Pattern: p})
+				hits = append(hits, Hit{File: file, Line: line, Pattern: p, Sum: lineSum(t[1:])})
 			}
 			line++
 		}

@@ -153,11 +153,11 @@ func TestAwaitApproval(t *testing.T) {
 
 func TestApprovalAhead(t *testing.T) {
 	t.Parallel()
-	if got := approvalAhead(pending{}); got != nil {
+	if got := approvalAhead(nil, "fix/y"); got != nil {
 		t.Errorf("nothing pending: %q", got)
 	}
-	want := []string{"The push will also need you: deleting 1 test file to approve."}
-	if got := approvalAhead(pending{testDeletes: []string{"a_test.go"}}); !reflect.DeepEqual(got, want) {
+	want := []string{"The push will also need you: deleting 1 test file to approve. The human can run `reeve approve fix/y` now, while you fix the rest."}
+	if got := approvalAhead(pendingItems(nil, []string{"a_test.go"}, nil, true), "fix/y"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
 	}
 }

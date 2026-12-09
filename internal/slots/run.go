@@ -21,6 +21,8 @@ type Env struct {
 	Root     string
 	Settings *config.Loaded
 	Branch   *config.Config // the branch's config, nil for none
+	// BranchErr: the branch's config doesn't load, so it adds no lines.
+	BranchErr error
 }
 
 func Open(dir string) (*Env, error) {
@@ -32,7 +34,6 @@ func Open(dir string) (*Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A branch config that doesn't load adds no lines; reeve done says why.
-	b, _ := config.ReadBranch(root)
-	return &Env{Root: root, Settings: l, Branch: b}, nil
+	b, bErr := config.ReadBranch(root)
+	return &Env{Root: root, Settings: l, Branch: b, BranchErr: bErr}, nil
 }

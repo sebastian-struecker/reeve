@@ -87,12 +87,24 @@ func (c Commands) Of(slot string) []Line {
 	return out
 }
 
-// AddedIn gives slot's lines in branch that c doesn't have. Lines compare as
-// String does, so a reflowed run is not new.
+// Same: the same folder and a run that differs only in spacing.
+func (l Line) Same(other Line) bool {
+	return l.Dir == other.Dir && strings.Join(strings.Fields(l.Run), " ") == strings.Join(strings.Fields(other.Run), " ")
+}
+
+// AddedIn gives slot's lines that branch adds to c's, each once. When branch
+// drops or changes one of c's lines it gives none: that slot's change waits
+// for the merge whole, so a changed line doesn't run beside the old one.
 func (c Commands) AddedIn(branch Commands, slot string) []Line {
+	mine, theirs := c.Of(slot), branch.Of(slot)
+	for _, m := range mine {
+		if !slices.ContainsFunc(theirs, m.Same) {
+			return nil
+		}
+	}
 	var out []Line
-	for _, b := range branch.Of(slot) {
-		if !slices.ContainsFunc(c.Of(slot), func(m Line) bool { return m.String() == b.String() }) {
+	for _, b := range theirs {
+		if !slices.ContainsFunc(mine, b.Same) && !slices.ContainsFunc(out, b.Same) {
 			out = append(out, b)
 		}
 	}

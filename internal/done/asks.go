@@ -24,7 +24,7 @@ func (r *run) recordAsks() {
 	r.asks = r.runFileAsks()
 	// Without a branch config (on main, or one that doesn't load: its step
 	// fails) only the edits to what main's checks run can ask.
-	if b, err := r.d.readBranch(r.root); err == nil && b != nil {
+	if b, err := r.branchConfig(); err == nil && b != nil {
 		r.asks = append(r.asks, r.branchConfigAsks(b)...)
 	}
 }

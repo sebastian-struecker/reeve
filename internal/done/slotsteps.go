@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/slots"
 )
@@ -40,8 +41,8 @@ func (r *run) noStep(slot string, skip bool, flag string) func() Step {
 }
 
 func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {
-	// A branch config that doesn't load adds no lines; the branch config step fails.
-	b, _ := r.d.readBranch(r.root)
+	// A branch config that doesn't load adds no lines; the branch config step says so.
+	b, _ := r.branchConfig()
 	in := slots.PlanInput{Settings: r.settings.Settings, Branch: b, Changed: slots.ChangedPaths(r.files)}
 	var fs []func() Step
 	for _, st := range slots.Plan(in, slot) {
@@ -49,11 +50,11 @@ func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {
 		switch dir := st.Line.Dir; {
 		case skip:
 			fs = append(fs, func() Step { return skipped(name, flag) })
+		case st.Added: // the branch's own line: a folder it lacks is a mistake, so it runs and fails
+			fs = append(fs, withAddedNote(r.cachedStep(name, st)))
 		case r.gone(dir):
 			gone := Step{Name: name, Status: Skipped, Note: dir + "/ is gone on this branch"}
 			fs = append(fs, func() Step { return gone })
-		case st.Added:
-			fs = append(fs, withAddedNote(r.cachedStep(name, st)))
 		default:
 			fs = append(fs, r.cachedStep(name, st))
 		}
@@ -71,6 +72,21 @@ func withAddedNote(f func() Step) func() Step {
 }
 
 const addedNote = "added on this branch"
+
+// branchCfg is the branch's own config.yaml, read once: the steps, asks
+// and report all compare it with main's.
+type branchCfg struct {
+	once sync.Once
+	cfg  *config.Config
+	err  error
+}
+
+// branchConfig is nil without a branch config, and with one that doesn't load
+// (err says why).
+func (r *run) branchConfig() (*config.Config, error) {
+	r.branchCfg.once.Do(func() { r.branchCfg.cfg, r.branchCfg.err = r.d.readBranch(r.root) })
+	return r.branchCfg.cfg, r.branchCfg.err
+}
 
 // gone: the branch removed the folder a line of main's runs in. That line
 // can't run, and the branch's change to commands: waits for the merge. A

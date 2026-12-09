@@ -43,14 +43,15 @@ func TestPlanAudit(t *testing.T) {
 }
 
 // The lines a branch adds come after main's, marked; an added audit line
-// blocks as main's do.
+// blocks as main's do. A branch that changes main's line adds none.
 func TestPlanBranchLines(t *testing.T) {
 	t.Parallel()
 	l := settings(t, config.VersionLine()+"commands: {test: t, audit: a}\n")
 	branch := &config.Config{Commands: config.Commands{
 		Test:  config.Lines{{Run: "t"}, {Run: "t2"}},
-		Audit: config.Lines{{Run: "a2"}},
+		Audit: config.Lines{{Run: "a"}, {Run: "a2"}},
 	}}
+	changed := &config.Config{Commands: config.Commands{Test: config.Lines{{Run: "t -v"}, {Run: "t2"}}}}
 	cases := []struct {
 		name   string
 		branch *config.Config
@@ -61,6 +62,7 @@ func TestPlanBranchLines(t *testing.T) {
 		{"added test line", branch, "test", []string{"t main", "t2 added"}},
 		{"added audit line", branch, "audit", []string{"a main notblocking", "a2 added notblocking"}},
 		{"none in lint", branch, "lint", nil},
+		{"changed main's line: waits", changed, "test", []string{"t main"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

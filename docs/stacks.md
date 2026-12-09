@@ -114,14 +114,21 @@ slot; extra arguments go to the end of the line when the slot has
 exactly one (so to the last command of `a && b`).
 
 Like the rest of the config, `commands:` is read from `main`, but a line
-a branch adds runs too: `reeve done`, `reeve test`, `reeve lint` and
-`reeve audit` run it after main's, marked "added on this branch". Adding a
-line can only check more, so it needn't wait for the merge; changing or
-dropping one of main's still waits, and asks you. A line of main's whose folder the
-branch removed (`dir: web`, with `web/` deleted) is skipped, and neither
-dropping that line nor the files it ran ask anything. A `dir:` that main
-doesn't have either fails its step. `reeve done` fails its `branch config` step when
-the branch's own `.reeve/config.yaml` doesn't load.
+a branch adds runs too, so a repo's first branch is checked with the
+commands it sets up. `reeve done`, `reeve check` (the pre-commit hook),
+`reeve test`, `reeve lint` and `reeve audit` run it after main's, marked
+"added on this branch"; `reeve check` reads the uncommitted file. When the
+branch drops or changes one of main's lines in a slot, that slot's change
+waits for the merge whole, and `reeve done` asks you about it. Extra
+arguments go to main's lines; the branch's sit out, unless main has none.
+
+A line of main's whose folder the branch removed (`dir: web`, with `web/`
+deleted) is skipped, and neither dropping that line nor the files it ran
+ask anything. A `dir:` that main doesn't have either fails its step, as
+does an added line whose folder is missing. `reeve done` fails its
+`branch config` step when the branch's own `.reeve/config.yaml` doesn't
+load; `reeve check`, `reeve test`, `reeve lint` and `reeve audit` warn and
+run main's lines only.
 
 ## Test files
 

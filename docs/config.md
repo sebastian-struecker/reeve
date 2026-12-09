@@ -1,10 +1,10 @@
 # Configuration
 
 reeve reads `.reeve/config.yaml` from `main`, not from the branch it
-checks, so a branch's edits to it wait until the merge. One exception: a
-line a branch adds to `commands:` runs at once, after main's, since it can
-only check more. `reeve init`
-writes the file; an unknown key is an error.
+checks, so a branch's edits to it wait until the merge. The one exception
+is a line a branch adds to `commands:`, which runs at once, after main's
+([stacks](stacks.md#checks)). `reeve init` writes the file; an unknown
+key is an error.
 
 ```yaml
 version: 1
@@ -116,10 +116,15 @@ you before a branch:
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
-Adding a line, a glob or a path asks nothing; an added `commands:` line
-runs on the branch straight away, while an added glob counts once merged. Other edits under `.reeve/`
-(reviewers, providers) ask nothing; the reviewers see them in the
-diff like any other change.
+Adding a line, a glob or a path asks nothing. An added `commands:` line
+runs on the branch straight away, unless the branch also drops or changes
+one of main's lines in that slot; an added glob counts once merged. Other
+edits under `.reeve/` (reviewers, providers) ask nothing; the reviewers see
+them in the diff like any other change.
+
+An added line can't skip or soften one of main's, but it runs with the same
+reach as the branch's tests: like them, it could change the tree main's
+lines check. The reviewers see it in the diff.
 
 With `approvals: off` on `main`, `reeve done` asks none of these: each
 becomes a note in the report, and the hook no longer blocks deleting a

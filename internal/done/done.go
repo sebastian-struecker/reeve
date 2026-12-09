@@ -75,9 +75,10 @@ type run struct {
 	opened
 	changes
 	results
-	in     *bufio.Reader // o.Stdin, shared by the prompts
-	passes *passCache    // the lint and test steps that passed on HEAD's tree
-	main   mainTree      // main's files, read once by gone
+	in        *bufio.Reader // o.Stdin, shared by the prompts
+	passes    *passCache    // the lint and test steps that passed on HEAD's tree
+	main      mainTree      // main's files, read once by gone
+	branchCfg               // the branch's config, read once
 }
 
 // Run is reeve done: a line per step on stdout, messages on stderr.

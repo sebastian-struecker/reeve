@@ -45,7 +45,7 @@ func (r *run) changedFiles() ([]gitx.FileStatus, error) {
 // branchConfigStep fails on a branch config that doesn't load: merged, it
 // would stop reeve on every branch, and its changes can't be checked.
 func (r *run) branchConfigStep(s *Step) {
-	if _, err := r.d.readBranch(r.root); err != nil {
+	if _, err := r.branchConfig(); err != nil {
 		s.Status, s.Note = Failed, "fix it on this branch"
 		s.Output = err.Error()
 		return

@@ -3,6 +3,7 @@ package slots
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -24,6 +25,22 @@ func (s Step) Name() string {
 	return fmt.Sprintf("%s (%s)", s.Slot, s.Line)
 }
 
+// ForArgs: extra arguments target main's lines, so the lines a branch adds sit
+// out a run with arguments, unless main has none; held counts them.
+func ForArgs(steps []Step, args []string) (out []Step, held int) {
+	if len(args) == 0 || !slices.ContainsFunc(steps, func(s Step) bool { return !s.Added }) {
+		return steps, 0
+	}
+	for _, s := range steps {
+		if s.Added {
+			held++
+			continue
+		}
+		out = append(out, s)
+	}
+	return out, held
+}
+
 // Steps are slot's command lines, in the config's order.
 func Steps(s *config.Settings, slot string) []Step {
 	var out []Step
@@ -41,7 +58,13 @@ func (s Step) Run(root string, args []string, st Streams) (code int, signaled bo
 // need a single step. A lone blocking step's exit code passes through;
 // otherwise any blocking failure gives 1.
 func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
-	steps := e.Plan(slot)
+	if e.BranchErr != nil {
+		fmt.Fprintf(st.Stderr, "reeve %s: this branch's %s doesn't load, so the lines it adds don't run: %v\n", slot, config.ConfigPath, e.BranchErr)
+	}
+	steps, held := ForArgs(e.Plan(slot), args)
+	if held > 0 {
+		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)
+	}
 	switch {
 	case len(steps) == 0:
 		return 0, ErrNotSet{slot}

@@ -199,31 +199,32 @@ func TestCommandsOf(t *testing.T) {
 	}
 }
 
-// AddedIn gives the branch's new lines only: a reflowed or folder-matched
-// line of main's is not new, and the same run in another folder is.
+// AddedIn gives the lines a branch adds, each once; a branch that drops or
+// changes one of main's lines in a slot adds none there.
 func TestCommandsAddedIn(t *testing.T) {
 	t.Parallel()
 	main := Commands{Lint: Lines{{Run: "go vet ./..."}, {Dir: "web", Run: "npm run lint"}}}
+	vet, web := Line{Run: "go vet ./..."}, Line{Dir: "web", Run: "npm run lint"}
 	cases := []struct {
 		name   string
+		slot   string
 		branch Commands
 		want   []Line
 	}{
-		{"none on main", Commands{Test: Lines{{Run: "go test ./..."}}}, []Line{{Run: "go test ./..."}}},
-		{"same lines", main, nil},
-		{"reflowed", Commands{Lint: Lines{{Run: "go  vet\n./..."}}}, nil},
-		{"one more", Commands{Lint: Lines{{Run: "go vet ./..."}, {Run: "staticcheck ./..."}}}, []Line{{Run: "staticcheck ./..."}}},
-		{"other folder", Commands{Lint: Lines{{Dir: "app", Run: "npm run lint"}}}, []Line{{Dir: "app", Run: "npm run lint"}}},
-		{"dropped one", Commands{}, nil},
+		{"none on main", "test", Commands{Test: Lines{{Run: "go test ./..."}}}, []Line{{Run: "go test ./..."}}},
+		{"same lines", "lint", main, nil},
+		{"reflowed", "lint", Commands{Lint: Lines{{Run: "go  vet\n./..."}, web}}, nil},
+		{"one more", "lint", Commands{Lint: Lines{vet, web, {Run: "staticcheck ./..."}}}, []Line{{Run: "staticcheck ./..."}}},
+		{"twice in spacing", "lint", Commands{Lint: Lines{vet, web, {Run: "staticcheck ./..."}, {Run: "staticcheck  ./..."}}}, []Line{{Run: "staticcheck ./..."}}},
+		{"other folder", "lint", Commands{Lint: Lines{vet, web, {Dir: "app", Run: "npm run lint"}}}, []Line{{Dir: "app", Run: "npm run lint"}}},
+		{"folder in the run", "lint", Commands{Lint: Lines{vet, {Run: "web: npm run lint"}}}, nil},
+		{"changed one", "lint", Commands{Lint: Lines{{Run: "go vet -all ./..."}, web}}, nil},
+		{"dropped one, added one", "lint", Commands{Lint: Lines{vet, {Run: "staticcheck ./..."}}}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			slot := "lint"
-			if c.branch.Test != nil {
-				slot = "test"
-			}
-			if got := main.AddedIn(c.branch, slot); !reflect.DeepEqual(got, c.want) {
+			if got := main.AddedIn(c.branch, c.slot); !reflect.DeepEqual(got, c.want) {
 				t.Errorf("AddedIn = %q, want %q", got, c.want)
 			}
 		})

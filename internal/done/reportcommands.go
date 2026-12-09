@@ -9,7 +9,7 @@ import (
 )
 
 // commandLines is the report's Commands section: the branch's changes to
-// main's command lines, which run once merged, and the not-blocking audits.
+// main's command lines (an added one already ran) and the not-blocking audits.
 func (r *run) commandLines() []string {
 	var lines []string
 	if b, err := r.d.readBranch(r.root); err == nil && b != nil {
@@ -24,7 +24,7 @@ func commandsDiff(main, branch config.Commands) []string {
 		m, b := main.Of(sl), branch.Of(sl)
 		for _, line := range b {
 			if !slices.ContainsFunc(m, sameCommand(line)) {
-				out = append(out, fmt.Sprintf("commands.%s: `%s` added on this branch (runs once merged)", sl, line))
+				out = append(out, fmt.Sprintf("commands.%s: `%s` added on this branch", sl, line))
 			}
 		}
 		for _, line := range m {

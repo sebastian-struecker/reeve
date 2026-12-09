@@ -1,7 +1,9 @@
 # Configuration
 
 reeve reads `.reeve/config.yaml` from `main`, not from the branch it
-checks, so a branch's edits to it wait until the merge. `reeve init`
+checks, so a branch's edits to it wait until the merge. One exception: a
+line a branch adds to `commands:` runs at once, after main's, since it can
+only check more. `reeve init`
 writes the file; an unknown key is an error.
 
 ```yaml
@@ -114,7 +116,8 @@ you before a branch:
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
-Adding a line, a glob or a path asks nothing. Other edits under `.reeve/`
+Adding a line, a glob or a path asks nothing; an added `commands:` line
+runs on the branch straight away, while an added glob counts once merged. Other edits under `.reeve/`
 (reviewers, providers) ask nothing; the reviewers see them in the
 diff like any other change.
 

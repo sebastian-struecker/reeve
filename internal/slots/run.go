@@ -14,12 +14,13 @@ type Streams = runx.Streams
 type ErrNotSet struct{ Key string }
 
 func (e ErrNotSet) Error() string {
-	return fmt.Sprintf("commands.%s is not set in %s on main", e.Key, config.ConfigPath)
+	return fmt.Sprintf("commands.%s is not set in %s", e.Key, config.ConfigPath)
 }
 
 type Env struct {
 	Root     string
 	Settings *config.Loaded
+	Branch   *config.Config // the branch's config, nil for none
 }
 
 func Open(dir string) (*Env, error) {
@@ -31,5 +32,7 @@ func Open(dir string) (*Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Env{Root: root, Settings: l}, nil
+	// A branch config that doesn't load adds no lines; reeve done says why.
+	b, _ := config.ReadBranch(root)
+	return &Env{Root: root, Settings: l, Branch: b}, nil
 }

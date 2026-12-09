@@ -113,8 +113,11 @@ The slot decides when a check runs and whether it blocks:
 slot; extra arguments go to the end of the line when the slot has
 exactly one (so to the last command of `a && b`).
 
-Like the rest of the config, `commands:` is read from `main`: a line a
-branch adds runs once it is merged. A line of main's whose folder the
+Like the rest of the config, `commands:` is read from `main`, but a line
+a branch adds runs too: `reeve done`, `reeve test`, `reeve lint` and
+`reeve audit` run it after main's, marked "added on this branch". Adding a
+line can only check more, so it needn't wait for the merge; changing or
+dropping one of main's still waits, and asks you. A line of main's whose folder the
 branch removed (`dir: web`, with `web/` deleted) is skipped, and neither
 dropping that line nor the files it ran ask anything. A `dir:` that main
 doesn't have either fails its step. `reeve done` fails its `branch config` step when

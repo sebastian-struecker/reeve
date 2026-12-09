@@ -87,6 +87,18 @@ func (c Commands) Of(slot string) []Line {
 	return out
 }
 
+// AddedIn gives slot's lines in branch that c doesn't have. Lines compare as
+// String does, so a reflowed run is not new.
+func (c Commands) AddedIn(branch Commands, slot string) []Line {
+	var out []Line
+	for _, b := range branch.Of(slot) {
+		if !slices.ContainsFunc(c.Of(slot), func(m Line) bool { return m.String() == b.String() }) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
 func (c Commands) lines(slot string) Lines {
 	switch slot {
 	case "test":

@@ -199,6 +199,37 @@ func TestCommandsOf(t *testing.T) {
 	}
 }
 
+// AddedIn gives the branch's new lines only: a reflowed or folder-matched
+// line of main's is not new, and the same run in another folder is.
+func TestCommandsAddedIn(t *testing.T) {
+	t.Parallel()
+	main := Commands{Lint: Lines{{Run: "go vet ./..."}, {Dir: "web", Run: "npm run lint"}}}
+	cases := []struct {
+		name   string
+		branch Commands
+		want   []Line
+	}{
+		{"none on main", Commands{Test: Lines{{Run: "go test ./..."}}}, []Line{{Run: "go test ./..."}}},
+		{"same lines", main, nil},
+		{"reflowed", Commands{Lint: Lines{{Run: "go  vet\n./..."}}}, nil},
+		{"one more", Commands{Lint: Lines{{Run: "go vet ./..."}, {Run: "staticcheck ./..."}}}, []Line{{Run: "staticcheck ./..."}}},
+		{"other folder", Commands{Lint: Lines{{Dir: "app", Run: "npm run lint"}}}, []Line{{Dir: "app", Run: "npm run lint"}}},
+		{"dropped one", Commands{}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			slot := "lint"
+			if c.branch.Test != nil {
+				slot = "test"
+			}
+			if got := main.AddedIn(c.branch, slot); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("AddedIn = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
 // A slot is one command line or a list of strings and {dir, run} maps;
 // anything else fails.
 func TestParseCommandLines(t *testing.T) {

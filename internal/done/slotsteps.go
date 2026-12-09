@@ -40,7 +40,9 @@ func (r *run) noStep(slot string, skip bool, flag string) func() Step {
 }
 
 func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {
-	in := slots.PlanInput{Settings: r.settings.Settings, Changed: slots.ChangedPaths(r.files)}
+	// A branch config that doesn't load adds no lines; the branch config step fails.
+	b, _ := r.d.readBranch(r.root)
+	in := slots.PlanInput{Settings: r.settings.Settings, Branch: b, Changed: slots.ChangedPaths(r.files)}
 	var fs []func() Step
 	for _, st := range slots.Plan(in, slot) {
 		name := st.Name()
@@ -50,12 +52,25 @@ func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {
 		case r.gone(dir):
 			gone := Step{Name: name, Status: Skipped, Note: dir + "/ is gone on this branch"}
 			fs = append(fs, func() Step { return gone })
+		case st.Added:
+			fs = append(fs, withAddedNote(r.cachedStep(name, st)))
 		default:
 			fs = append(fs, r.cachedStep(name, st))
 		}
 	}
 	return fs
 }
+
+// withAddedNote marks a line main doesn't have, so the output says where it came from.
+func withAddedNote(f func() Step) func() Step {
+	return func() Step {
+		s := f()
+		s.Note = strings.TrimSuffix(addedNote+"; "+s.Note, "; ")
+		return s
+	}
+}
+
+const addedNote = "added on this branch"
 
 // gone: the branch removed the folder a line of main's runs in. That line
 // can't run, and the branch's change to commands: waits for the merge. A

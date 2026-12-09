@@ -16,6 +16,7 @@ type Step struct {
 	Line config.Line
 
 	NotBlocking bool // set by Plan: its failure is shown but doesn't fail the run
+	Added       bool // set by Plan: the branch's config has the line and main's doesn't
 }
 
 // Name is like "test (go test ./...)" or "test (web: npm test)".
@@ -95,5 +96,5 @@ func stepsSummary(slot string, failed, notBlocking []string, single bool) []stri
 // Plan asks git what the worktree changed against main, for the audit.
 func (e *Env) Plan(slot string) []Step {
 	files, err := gitx.WorktreeChanges(e.Root, gitx.BranchRef(gitx.DefaultBranch))
-	return Plan(PlanInput{Settings: e.Settings.Settings, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
+	return Plan(PlanInput{Settings: e.Settings.Settings, Branch: e.Branch, Changed: ChangedPaths(files), ChangedUnknown: err != nil}, slot)
 }

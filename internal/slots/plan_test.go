@@ -1,6 +1,7 @@
 package slots
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -36,6 +37,47 @@ func TestPlanAudit(t *testing.T) {
 				if s.NotBlocking == c.blocks {
 					t.Errorf("%s: not blocking %v", s.Name(), s.NotBlocking)
 				}
+			}
+		})
+	}
+}
+
+// The lines a branch adds come after main's, marked; an added audit line
+// blocks as main's do.
+func TestPlanBranchLines(t *testing.T) {
+	t.Parallel()
+	l := settings(t, config.VersionLine()+"commands: {test: t, audit: a}\n")
+	branch := &config.Config{Commands: config.Commands{
+		Test:  config.Lines{{Run: "t"}, {Run: "t2"}},
+		Audit: config.Lines{{Run: "a2"}},
+	}}
+	cases := []struct {
+		name   string
+		branch *config.Config
+		slot   string
+		want   []string
+	}{
+		{"no branch config", nil, "test", []string{"t main"}},
+		{"added test line", branch, "test", []string{"t main", "t2 added"}},
+		{"added audit line", branch, "audit", []string{"a main notblocking", "a2 added notblocking"}},
+		{"none in lint", branch, "lint", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, s := range Plan(PlanInput{Settings: l.Settings, Branch: c.branch, Changed: []string{"main.go"}}, c.slot) {
+				g := s.Line.Run + " main"
+				if s.Added {
+					g = s.Line.Run + " added"
+				}
+				if s.NotBlocking {
+					g += " notblocking"
+				}
+				got = append(got, g)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
 	}

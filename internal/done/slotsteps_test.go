@@ -53,6 +53,24 @@ func TestSlotStepsNone(t *testing.T) {
 	}
 }
 
+// A line the branch's config adds runs after main's, marked, and its failure
+// keeps the mark.
+func TestSlotStepsBranchLines(t *testing.T) {
+	t.Parallel()
+	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\ncommands: {test: echo main}\n")
+	testenv.Write(t, filepath.Join(r.root, config.ConfigPath), config.VersionLine()+"commands: {test: [echo main, exit 3], lint: echo lint}\n")
+	var got []string
+	for _, slot := range []string{"test", "lint"} {
+		for _, s := range parallel(r.slotSteps(slot, false, "")...) {
+			got = append(got, string(s.Status)+" "+s.Name+" "+s.Note)
+		}
+	}
+	want := []string{"ok test (echo main) ", "failed test (exit 3) added on this branch; exit 3", "ok lint (echo lint) added on this branch"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("steps %q", got)
+	}
+}
+
 // In the cheap stage the audits run after the lint steps, one after
 // another; --skip-checks skips them too. No audit step adds nothing.
 func TestLintAndAuditSteps(t *testing.T) {

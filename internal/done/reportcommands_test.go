@@ -15,7 +15,7 @@ func TestCommandsSection(t *testing.T) {
 	if got := renderReport(reportData{Branch: "fix/y"}); strings.Contains(got, "## Commands") {
 		t.Errorf("an empty Commands section is shown:\n%s", got)
 	}
-	got := renderReport(reportData{Branch: "fix/y", Steps: []Step{{Name: "lint", Status: OK}}, Commands: []string{"commands.test: `x` added on this branch (runs once merged)"}})
+	got := renderReport(reportData{Branch: "fix/y", Steps: []Step{{Name: "lint", Status: OK}}, Commands: []string{"commands.test: `x` added on this branch"}})
 	checks, commands := strings.Index(got, "## Checks"), strings.Index(got, "## Commands")
 	if commands < 0 || commands < checks || !strings.Contains(got, "- commands.test: `x` added") {
 		t.Errorf("the Commands section isn't after Checks with its line:\n%s", got)
@@ -27,7 +27,7 @@ func TestCommandsDiff(t *testing.T) {
 	main := config.Commands{Test: config.Lines{{Run: "go test ./..."}, {Dir: "web", Run: "npm test"}}, Audit: config.Lines{{Run: "govulncheck ./..."}}}
 	branch := config.Commands{Test: config.Lines{{Run: "go  test ./..."}, {Run: "cargo test"}}, Audit: config.Lines{{Run: "govulncheck ./..."}}}
 	want := []string{
-		"commands.test: `cargo test` added on this branch (runs once merged)",
+		"commands.test: `cargo test` added on this branch",
 		"commands.test: `web: npm test` removed on this branch",
 	}
 	if got := commandsDiff(main, branch); !reflect.DeepEqual(got, want) {

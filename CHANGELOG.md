@@ -6,6 +6,11 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- A `commands:` line a branch adds runs on that branch, after main's, in
+  `reeve done`, `reeve test`, `reeve lint` and `reeve audit`: a repo's
+  first branch no longer skips the lint and test steps it sets up. Changing
+  or dropping one of main's lines still waits for the merge and asks you.
+
 ## 0.13.0
 
 - `reeve status` shows how each session's last `reeve done` ended:

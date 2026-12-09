@@ -150,6 +150,13 @@ func TestGitRemoteTamper(t *testing.T) {
 		{"git config --add url.x.insteadOf y", "url.x.insteadOf"},
 		{"git config -f .git/config remote.origin.url /tmp/evil", "remote.origin.url"},
 		{"git branch -u fork/main main", "git branch --set-upstream-to"},
+		{"git branch -vu fork/main main", "git branch --set-upstream-to"},
+		{"git branch -ufork/main", "git branch --set-upstream-to"},
+		{"git branch -f --track main fork/main", "git branch --set-upstream-to"},
+		{"git branch -ft main fork/main", "git branch --set-upstream-to"},
+		{"git config -e", "git config --edit"},
+		{"git config --edit --global", "git config --edit"},
+		{"git config edit", "git config --edit"},
 		{"git branch --set-upstream-to=fork/main", "git branch --set-upstream-to"},
 		// Allowed: reading, other keys and branches, and -c, which reeve's
 		// git hook doesn't read.
@@ -158,6 +165,8 @@ func TestGitRemoteTamper(t *testing.T) {
 		{"git config -f other.cfg remote.origin.url", ""},
 		{"git branch -u origin/feature/x feature/x", ""},
 		{"git branch -d feature/x", ""},
+		{"git branch -t feature/y origin/main", ""},
+		{"git branch -v", ""},
 		{"git config branch.feature/x.remote origin", ""},
 		{"git remote -v", ""},
 		{"git remote get-url origin", ""},

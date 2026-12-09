@@ -128,7 +128,7 @@ if git symbolic-ref -q refs/heads/main >/dev/null; then
 	echo 'reeve: main is a symbolic ref, so an agent may not update refs until a human makes it a branch again.' >&2
 	exit 1
 fi
-common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
+common=$(CDPATH= cd -P -- "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
 packed="$common/packed-refs"
 # clean_git runs git on this clone with none of the settings or programs the
 # agent's command carries in (-c, GIT_SSH_COMMAND, another HOME, ...), from
@@ -144,7 +144,7 @@ clean_git() {
 	set -- "$@" PATH="$PATH" HOME="$home" GIT_DIR="$common" git
 	# Move git's own arguments, the first n, behind the environment.
 	while [ "$n" -gt 0 ]; do set -- "$@" "$1"; shift; n=$((n - 1)); done
-	(cd "$common/.." && env -i "$@" </dev/null)
+	(CDPATH= cd -P -- "$common/.." && env -i "$@" </dev/null)
 }
 # The remote is picked as reeve done picks main's: branch.main.remote, origin,
 # or the only one, and asked live.

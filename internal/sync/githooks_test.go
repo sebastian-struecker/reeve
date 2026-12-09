@@ -87,7 +87,7 @@ func TestOutdatedHooks(t *testing.T) {
 
 // hooksHash is the hooks' text at hookVersion. A change to the text fails
 // this test until hookVersion goes up, so reeve start rewrites the old hooks.
-const hooksHash = "2230e252262d6039c97e6edb0c386ed5f22f809ab8ed922140d94db496fe6b63"
+const hooksHash = "fc25acb1b3dd7ef1b47b864915e36f143d2fa8c387b46d2c32bdddae669eb25f"
 
 func TestHookVersionMovesWithText(t *testing.T) {
 	t.Parallel()
@@ -413,6 +413,9 @@ func TestReferenceTransactionLetsAgentsFollowTheRemote(t *testing.T) {
 	}{
 		{"update-ref to the remote's main", func(_, _ string) ([]string, []string) {
 			return nil, []string{"update-ref", "refs/heads/main", "refs/remotes/origin/main"}
+		}, true},
+		{"with CDPATH exported", func(_, home string) ([]string, []string) {
+			return []string{"CDPATH=" + home}, []string{"update-ref", "refs/heads/main", "refs/remotes/origin/main"}
 		}, true},
 		{"merge --ff-only in the checkout", func(_, _ string) ([]string, []string) {
 			return nil, []string{"merge", "-q", "--ff-only", "refs/remotes/origin/main"}

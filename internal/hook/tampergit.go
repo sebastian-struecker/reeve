@@ -104,14 +104,18 @@ func gitConfigOption(args []string) (string, bool) {
 }
 
 // gitConfigWrite: `git config` setting a key guarded says so. Reading one
-// is fine: get, list, --get*, or a key without a value.
+// is fine: get, list, --get*, or a key without a value. Editing the file
+// (an editor the agent picks can write anything) is never fine.
 func gitConfigWrite(rest []string, guarded func(string) bool) (string, bool) {
 	words, mode := configWords(rest)
+	if mode == "edit" || len(words) > 0 && words[0] == "edit" {
+		return "git config --edit", true
+	}
 	if len(words) > 0 && mode == "" {
 		switch words[0] {
 		case "get", "list":
 			mode, words = "read", words[1:]
-		case "set", "unset", "rename-section", "remove-section", "edit":
+		case "set", "unset", "rename-section", "remove-section":
 			mode, words = "write", words[1:]
 		}
 	}
@@ -137,7 +141,9 @@ func configWords(rest []string) (words []string, mode string) {
 			return append(words, rest[i+1:]...), mode
 		case a == "-l" || a == "--list" || strings.HasPrefix(a, "--get"):
 			mode = "read"
-		case a == "-e" || a == "--edit" || a == "--add" || a == "--replace-all" ||
+		case a == "-e" || a == "--edit":
+			mode = "edit"
+		case a == "--add" || a == "--replace-all" ||
 			strings.HasPrefix(a, "--unset") || a == "--rename-section" || a == "--remove-section":
 			mode = "write"
 		case configValueFlags[a]:
@@ -149,27 +155,50 @@ func configWords(rest []string) (words []string, mode string) {
 	return words, mode
 }
 
-// gitBranchUpstream: `git branch -u <upstream> main` (or --set-upstream-to)
-// writes branch.main.remote. Without a branch named it sets the current
-// one's, which may be main.
+// gitBranchUpstream: `git branch -u <upstream> main`, --set-upstream-to or
+// --track on main writes branch.main.remote. -u without a branch named sets
+// the current one's, which may be main.
 func gitBranchUpstream(rest []string) (string, bool) {
-	setting, named := false, []string{}
+	upstream, track, named := false, false, []string{}
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		switch {
-		case a == "-u" || a == "--set-upstream-to" || a == "--unset-upstream":
-			setting = true
-			if a != "--unset-upstream" {
+		case a == "--set-upstream-to" || a == "--unset-upstream":
+			upstream = true
+			if a == "--set-upstream-to" {
 				i++
 			}
-		case strings.HasPrefix(a, "--set-upstream-to=") || strings.HasPrefix(a, "-u") && len(a) > 2:
-			setting = true
+		case strings.HasPrefix(a, "--set-upstream-to="):
+			upstream = true
+		case a == "--track" || strings.HasPrefix(a, "--track="):
+			track = true
+		case len(a) > 1 && a[0] == '-' && a[1] != '-':
+			u, t, takesNext := shortBranchFlags(a[1:])
+			upstream, track = upstream || u, track || t
+			if takesNext {
+				i++
+			}
 		case !strings.HasPrefix(a, "-"):
 			named = append(named, a)
 		}
 	}
-	if setting && (len(named) == 0 || slices.Contains(named, "main")) {
+	onMain := slices.Contains(named, "main")
+	if upstream && (len(named) == 0 || onMain) || track && onMain {
 		return "git branch --set-upstream-to", true
 	}
 	return "", false
+}
+
+// shortBranchFlags reads a bundle such as -vu: -u's upstream is the rest of
+// the bundle, or the next word when -u ends it.
+func shortBranchFlags(bundle string) (upstream, track, takesNext bool) {
+	for i, c := range bundle {
+		switch c {
+		case 't':
+			track = true
+		case 'u':
+			return true, track, i == len(bundle)-1
+		}
+	}
+	return false, track, false
 }

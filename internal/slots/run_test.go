@@ -1,8 +1,11 @@
 package slots
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -20,5 +23,35 @@ func TestOpenFindsTheRoot(t *testing.T) {
 	env, err := Open(sub)
 	if err != nil || env.Root != root {
 		t.Fatalf("Open = %+v, %v; want root %s", env, err, root)
+	}
+}
+
+// A branch that deletes the folder of one of main's lines and adds a line of
+// its own: as in reeve done, main's line is skipped and the added one runs.
+func TestPlanAddedLineBesideGoneFolder(t *testing.T) {
+	testenv.Integration(t) // which folders the branch deleted comes from git's main and the worktree
+	t.Parallel()
+	root := testenv.Repo(t, map[string]string{
+		".reeve/config.yaml": config.VersionLine() + "commands:\n  test: [{dir: web, run: npm test}]\n",
+		"web/package.json":   "{}\n",
+	})
+	testenv.Git(t, root, "switch", "-q", "-c", "feat/x")
+	testenv.Git(t, root, "rm", "-q", "-r", "web")
+	testenv.Write(t, filepath.Join(root, ".reeve", "config.yaml"), config.VersionLine()+"commands:\n  test: [\"true\"]\n")
+	env, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range env.Plan("test") {
+		got = append(got, s.Name())
+	}
+	if want := []string{"test (web: npm test)", "test (true)"}; !slices.Equal(got, want) {
+		t.Fatalf("plan %q, want %q", got, want)
+	}
+	var out, errb bytes.Buffer
+	code, err := env.RunSteps("test", nil, Streams{Stdout: &out, Stderr: &errb})
+	if code != 0 || err != nil || !strings.Contains(errb.String(), "skipped test (web: npm test): web/ is gone on this branch") {
+		t.Fatalf("RunSteps = %d, %v; stderr %q", code, err, errb.String())
 	}
 }

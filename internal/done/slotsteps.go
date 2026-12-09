@@ -2,9 +2,6 @@ package done
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 
@@ -88,31 +85,9 @@ func (r *run) branchConfig() (*config.Config, error) {
 	return r.branchCfg.cfg, r.branchCfg.err
 }
 
-// gone: the branch removed the folder a line of main's runs in. That line
-// can't run, and dropping it doesn't hold back the lines the branch adds. A
-// folder main doesn't have either (a typo in dir:) isn't gone: its step
-// runs and fails.
+// gone: the branch removed the folder a line of main's runs in.
 func (r *run) gone(dir string) bool {
-	if dir == "" {
-		return false
-	}
-	if fi, err := os.Stat(filepath.Join(r.root, filepath.FromSlash(dir))); err == nil && fi.IsDir() {
-		return false
-	}
-	return r.main.hasDir(r.root, r.d.mainFiles, dir)
-}
-
-// mainTree lists main's files once, for the steps that run in parallel.
-type mainTree struct {
-	once  sync.Once
-	files []string
-}
-
-// hasDir: main has a file under dir. A failed listing says no, so the
-// line runs.
-func (m *mainTree) hasDir(root string, list func(string) ([]string, error), dir string) bool {
-	m.once.Do(func() { m.files, _ = list(root) })
-	return slices.ContainsFunc(m.files, func(f string) bool { return strings.HasPrefix(f, dir+"/") })
+	return r.main.Gone(r.root, r.d.mainFiles, dir)
 }
 
 func (r *run) slotStep(st slots.Step) func(*Step) {

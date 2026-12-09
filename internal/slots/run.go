@@ -23,7 +23,11 @@ type Env struct {
 	Branch   *config.Config // the branch's config, nil for none
 	// BranchErr: the branch's config doesn't load, so it adds no lines.
 	BranchErr error
+	main      MainDirs
 }
+
+// gone: the branch removed dir, the folder a line of main's runs in.
+func (e *Env) gone(dir string) bool { return e.main.Gone(e.Root, ListMain, dir) }
 
 func Open(dir string) (*Env, error) {
 	root, err := gitx.RepoRoot(dir)

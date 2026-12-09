@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
-	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/runx"
+	"github.com/sebastian-struecker/reeve/internal/slots"
 )
 
 // deps are what done reaches for besides git and its state files: the clock,
@@ -31,9 +31,7 @@ func (d deps) withDefaults() deps {
 		d.readBranch = config.ReadBranch
 	}
 	if d.mainFiles == nil {
-		d.mainFiles = func(root string) ([]string, error) {
-			return gitx.ListFiles(root, gitx.BranchRef(gitx.DefaultBranch))
-		}
+		d.mainFiles = slots.ListMain
 	}
 	return d
 }

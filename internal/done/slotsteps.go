@@ -43,7 +43,7 @@ func (r *run) noStep(slot string, skip bool, flag string) func() Step {
 func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {
 	// A branch config that doesn't load adds no lines; the branch config step says so.
 	b, _ := r.branchConfig()
-	in := slots.PlanInput{Settings: r.settings.Settings, Branch: b, Changed: slots.ChangedPaths(r.files)}
+	in := slots.PlanInput{Settings: r.settings.Settings, Branch: b, Gone: r.gone, Changed: slots.ChangedPaths(r.files)}
 	var fs []func() Step
 	for _, st := range slots.Plan(in, slot) {
 		name := st.Name()
@@ -89,7 +89,7 @@ func (r *run) branchConfig() (*config.Config, error) {
 }
 
 // gone: the branch removed the folder a line of main's runs in. That line
-// can't run, and the branch's change to commands: waits for the merge. A
+// can't run, and dropping it doesn't hold back the lines the branch adds. A
 // folder main doesn't have either (a typo in dir:) isn't gone: its step
 // runs and fails.
 func (r *run) gone(dir string) bool {

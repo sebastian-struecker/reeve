@@ -118,7 +118,8 @@ you before a branch:
 
 Adding a line, a glob or a path asks nothing. An added `commands:` line
 runs on the branch straight away, unless the branch also drops or changes
-one of main's lines in that slot; an added glob counts once merged. Other
+one of main's lines in that slot (other than one whose folder it deleted);
+an added glob counts once merged. Other
 edits under `.reeve/` (reviewers, providers) ask nothing; the reviewers see
 them in the diff like any other change.
 

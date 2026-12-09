@@ -118,9 +118,11 @@ a branch adds runs too, so a repo's first branch is checked with the
 commands it sets up. `reeve done`, `reeve check` (the pre-commit hook),
 `reeve test`, `reeve lint` and `reeve audit` run it after main's, marked
 "added on this branch"; `reeve check` reads the uncommitted file. When the
-branch drops or changes one of main's lines in a slot, that slot's change
-waits for the merge whole, and `reeve done` asks you about it. Extra
-arguments go to main's lines; the branch's sit out, unless main has none.
+branch drops or changes one of main's lines in a slot, that slot's added
+lines wait for the merge too, `reeve done` asks you about the change, and
+the report says which lines wait. A line dropped because the branch
+deleted its folder holds nothing back. Extra arguments go to main's
+lines; the branch's sit out, unless main has none.
 
 A line of main's whose folder the branch removed (`dir: web`, with `web/`
 deleted) is skipped, and neither dropping that line nor the files it ran

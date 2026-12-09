@@ -13,6 +13,8 @@ type PlanInput struct {
 	// Branch is the branch's config, nil for none: the lines it adds run too.
 	// Adding a line can't loosen main's checks, so it needn't wait for the merge.
 	Branch *config.Config
+	// Gone says a folder of main's lines is deleted on the branch; nil for none.
+	Gone func(dir string) bool
 	// With ChangedUnknown (the diff failed) a dependency file counts as changed.
 	Changed        []string
 	ChangedUnknown bool
@@ -24,8 +26,10 @@ type PlanInput struct {
 func Plan(in PlanInput, slot string) []Step {
 	steps := Steps(in.Settings, slot)
 	if in.Branch != nil {
-		for _, line := range in.Settings.Commands.AddedIn(in.Branch.Commands, slot) {
-			steps = append(steps, Step{Slot: slot, Line: line, Added: true})
+		if added, waits := in.Settings.Commands.AddedIn(in.Branch.Commands, slot, in.Gone); !waits {
+			for _, line := range added {
+				steps = append(steps, Step{Slot: slot, Line: line, Added: true})
+			}
 		}
 	}
 	if slot != "audit" {

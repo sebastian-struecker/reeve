@@ -26,12 +26,18 @@ func TestCommandsDiff(t *testing.T) {
 	t.Parallel()
 	main := config.Commands{Test: config.Lines{{Run: "go test ./..."}, {Dir: "web", Run: "npm test"}}, Audit: config.Lines{{Run: "govulncheck ./..."}}}
 	branch := config.Commands{Test: config.Lines{{Run: "go  test ./..."}, {Run: "cargo test"}}, Audit: config.Lines{{Run: "govulncheck ./..."}}}
+	// web/ still there: dropping its line holds back the added one.
 	want := []string{
-		"commands.test: `cargo test` added on this branch",
+		"commands.test: `cargo test` added on this branch (runs once merged: the branch changes main's commands.test)",
 		"commands.test: `web: npm test` removed on this branch",
 	}
-	if got := commandsDiff(main, branch); !reflect.DeepEqual(got, want) {
+	if got := commandsDiff(main, branch, func(string) bool { return false }); !reflect.DeepEqual(got, want) {
 		t.Errorf("commandsDiff:\n got %q\nwant %q", got, want)
+	}
+	// web/ deleted: the added line ran.
+	want[0] = "commands.test: `cargo test` added on this branch"
+	if got := commandsDiff(main, branch, func(d string) bool { return d == "web" }); !reflect.DeepEqual(got, want) {
+		t.Errorf("commandsDiff, web gone:\n got %q\nwant %q", got, want)
 	}
 }
 

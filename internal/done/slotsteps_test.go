@@ -77,10 +77,10 @@ func TestCheckStepsBrokenBranchConfig(t *testing.T) {
 	r, _ := fakeRun(t, config.VersionLine()+"reviewers: []\ncommands: {lint: \"true\"}\n")
 	testenv.Write(t, filepath.Join(r.root, config.ConfigPath), "commands: [\n")
 	var got []string
-	for _, s := range r.checkSteps(nil)[:2] {
+	for _, s := range r.checkSteps(nil) {
 		got = append(got, string(s.Status)+" "+s.Name)
 	}
-	if want := []string{"ok lint (true)", "warning branch config"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"ok lint (true)", "warning branch config"}; len(got) < 2 || !reflect.DeepEqual(got[:2], want) {
 		t.Errorf("steps %q", got)
 	}
 }

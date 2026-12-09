@@ -52,23 +52,26 @@ func TestPlanBranchLines(t *testing.T) {
 		Audit: config.Lines{{Run: "a"}, {Run: "a2"}},
 	}}
 	changed := &config.Config{Commands: config.Commands{Test: config.Lines{{Run: "t -v"}, {Run: "t2"}}}}
+	moved := &config.Config{Commands: config.Commands{Test: config.Lines{{Dir: "app", Run: "t"}}}}
 	cases := []struct {
 		name   string
 		branch *config.Config
+		gone   func(string) bool
 		slot   string
 		want   []string
 	}{
-		{"no branch config", nil, "test", []string{"t main"}},
-		{"added test line", branch, "test", []string{"t main", "t2 added"}},
-		{"added audit line", branch, "audit", []string{"a main notblocking", "a2 added notblocking"}},
-		{"none in lint", branch, "lint", nil},
-		{"changed main's line: waits", changed, "test", []string{"t main"}},
+		{"no branch config", nil, nil, "test", []string{"t main"}},
+		{"added test line", branch, nil, "test", []string{"t main", "t2 added"}},
+		{"added audit line", branch, nil, "audit", []string{"a main notblocking", "a2 added notblocking"}},
+		{"none in lint", branch, nil, "lint", nil},
+		{"changed main's line: waits", changed, nil, "test", []string{"t main"}},
+		{"main's folder gone: runs", moved, func(string) bool { return true }, "test", []string{"t main", "t added"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			var got []string
-			for _, s := range Plan(PlanInput{Settings: l.Settings, Branch: c.branch, Changed: []string{"main.go"}}, c.slot) {
+			for _, s := range Plan(PlanInput{Settings: l.Settings, Branch: c.branch, Gone: c.gone, Changed: []string{"main.go"}}, c.slot) {
 				g := s.Line.Run + " main"
 				if s.Added {
 					g = s.Line.Run + " added"

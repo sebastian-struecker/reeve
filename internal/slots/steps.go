@@ -61,6 +61,11 @@ func (e *Env) RunSteps(slot string, args []string, st Streams) (int, error) {
 	if e.BranchErr != nil {
 		fmt.Fprintf(st.Stderr, "reeve %s: this branch's %s doesn't load, so the lines it adds don't run: %v\n", slot, config.ConfigPath, e.BranchErr)
 	}
+	if e.Branch != nil {
+		if added, waits := e.Settings.Commands.AddedIn(e.Branch.Commands, slot, nil); waits && len(added) > 0 {
+			fmt.Fprintf(st.Stderr, "reeve %s: the %d line(s) this branch adds run once merged: it also changes main's commands.%s\n", slot, len(added), slot)
+		}
+	}
 	steps, held := ForArgs(e.Plan(slot), args)
 	if held > 0 {
 		fmt.Fprintf(st.Stderr, "reeve %s: extra arguments go to main's lines; the %d this branch adds don't run\n", slot, held)

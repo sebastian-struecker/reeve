@@ -128,6 +128,27 @@ func TestCleanContinuesPastAFailure(t *testing.T) {
 	}
 }
 
+// Boundary: git's records of worktrees whose folders are gone, one of them
+// locked (git worktree prune skips a locked one).
+func TestCleanSessionWorktreeGone(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	mergedSession(t, repo, "plain")
+	mergedSession(t, repo, "locked")
+	testenv.Git(t, repo, "worktree", "lock", WorktreePath(repo, "locked"))
+	if err := os.RemoveAll(filepath.Dir(WorktreePath(repo, "plain"))); err != nil {
+		t.Fatal(err)
+	}
+	out, err := cleanIn(repo)
+	if err != nil || !strings.Contains(out, "removed chore/plain") || !strings.Contains(out, "removed chore/locked") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if left := testenv.Git(t, repo, "branch", "--list", "chore/*"); left != "" {
+		t.Errorf("branches left: %q", left)
+	}
+}
+
 // Boundary: a session's worktree moved out of reeve's folder by hand.
 func TestCleanSessionMovedWorktree(t *testing.T) {
 	testenv.Integration(t)

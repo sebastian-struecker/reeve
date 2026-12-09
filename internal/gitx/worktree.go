@@ -131,6 +131,14 @@ func RemoveWorktree(dir, path string, force bool) error {
 	return err
 }
 
+// ForgetWorktree drops git's record of a worktree whose folder is gone,
+// locked or not; prune skips a locked one. Never call it on a folder that
+// exists: -f -f deletes it whatever it holds.
+func ForgetWorktree(dir, path string) error {
+	_, err := run(dir, "worktree", "remove", "--force", "--force", path)
+	return err
+}
+
 // PruneWorktrees drops git's records of worktrees whose folder is gone.
 func PruneWorktrees(dir string) error {
 	_, err := run(dir, "worktree", "prune")

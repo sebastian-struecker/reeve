@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve clean` counts a merged session whose worktree folder is already
+  gone as removed, also when git had the worktree locked: it drops git's
+  record and deletes the branch instead of failing.
+
 ## 0.16.1
 
 - `reeve test`, `reeve lint` and `reeve audit` treat a folder the branch

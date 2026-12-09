@@ -115,9 +115,8 @@ func ShowFile(dir, ref, path string) ([]byte, error) {
 	}
 	// Find out why, without turning other failures into "absent".
 	_, refErr := run(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
-	var exit *exec.ExitError
 	switch {
-	case errors.As(refErr, &exit) && exit.ExitCode() == 1: // --quiet: ref absent
+	case exitCode(refErr) == 1: // --quiet: ref absent
 		return nil, fmt.Errorf("%s: %w", ref, ErrNoRef)
 	case refErr != nil:
 		return nil, refErr

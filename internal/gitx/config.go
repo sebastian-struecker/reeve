@@ -15,15 +15,27 @@ func exitCode(err error) int {
 	return -1
 }
 
-func ConfigGet(dir, key string) (string, bool, error) {
-	out, err := run(dir, "config", "--local", "--get", key)
+// yes reads the answer of a git command that exits 1 for no.
+func yes(err error) (bool, error) {
 	switch {
 	case err == nil:
-		return strings.TrimSpace(string(out)), true, nil
+		return true, nil
 	case exitCode(err) == 1:
-		return "", false, nil
+		return false, nil
 	}
-	return "", false, err
+	return false, err
+}
+
+func ConfigGet(dir, key string) (string, bool, error) {
+	return configGet(dir, "--local", "--get", key)
+}
+
+func configGet(dir string, args ...string) (string, bool, error) {
+	out, err := run(dir, append([]string{"config"}, args...)...)
+	if found, err := yes(err); !found {
+		return "", false, err
+	}
+	return strings.TrimSpace(string(out)), true, nil
 }
 
 func ConfigSet(dir, key, value string) error {
@@ -95,27 +107,17 @@ func sectionHasKeys(names []byte, section string) bool {
 // ConfigLookup reads key at any level (system, global, local), as git
 // itself would.
 func ConfigLookup(dir, key string) (string, bool, error) {
-	out, err := run(dir, "config", "--get", key)
-	switch {
-	case err == nil:
-		return strings.TrimSpace(string(out)), true, nil
-	case exitCode(err) == 1:
-		return "", false, nil
-	}
-	return "", false, err
+	return configGet(dir, "--get", key)
 }
 
 // ConfigScope says which config set key, as git names it: system, global,
 // local, worktree or command; "" when nothing does.
 func ConfigScope(dir, key string) (string, error) {
 	out, err := run(dir, "config", "--show-scope", "--get", key)
-	switch {
-	case err == nil:
-		return parseScope(out), nil
-	case exitCode(err) == 1:
-		return "", nil
+	if found, err := yes(err); !found {
+		return "", err
 	}
-	return "", err
+	return parseScope(out), nil
 }
 
 // parseScope reads --show-scope's "scope\tvalue".

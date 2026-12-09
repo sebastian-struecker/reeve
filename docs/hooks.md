@@ -73,7 +73,7 @@ this reeve wrote it (`reeve init --git-hooks` overwrites that).
   remote for on the spot. It needs git 2.28 or later.
 
 `reeve clean` and `reeve start` make that fast-forward themselves, so once
-you merge on GitHub, an agent's `reeve clean` brings `main` up to date and
+you merge on the remote, whichever host it is, an agent's `reeve clean` brings `main` up to date and
 removes the session. They leave `main` alone when it has commits the remote
 lacks, or when its checkout has uncommitted changes. You push and update
 `main` and other branches as usual. A clone without

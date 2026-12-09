@@ -38,7 +38,7 @@ none, and the one that keeps an agent from moving `main` needs git 2.28 or
 later. That hook lets an agent fast-forward `main` to the remote's `main`,
 asked live (`reeve clean` and `reeve start` do), so reeve trusts whatever
 the remote's `main` holds: if an agent can merge there, by its token or
-the forge's API, it can change the rules reeve reads. Protect `main` on
+the hosting service's API, it can change the rules reeve reads. Protect `main` on
 the remote if that matters to you. The hook asks the remote without the
 settings an agent's command carries in, and the guards keep an agent from
 changing which remote it asks, but a remote that is a folder on this

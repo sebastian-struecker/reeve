@@ -8,7 +8,7 @@ versions, and each such change is listed here.
 
 - `reeve clean` and `reeve start` first bring `main` up to the remote's
   `main` (a fast-forward, never over uncommitted changes), so a merge on
-  GitHub is all it takes: tell the agent the work is merged and its
+  the remote (GitHub, GitLab or any other) is all it takes: tell the agent the work is merged and its
   `reeve clean` removes the session. reeve's git hook lets an agent move
   `main` only this way, and an agent may no longer change remotes or the
   settings that say how git reaches them. Run `reeve init --git-hooks`, or

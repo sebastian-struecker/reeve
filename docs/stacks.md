@@ -174,6 +174,12 @@ so what it shows is what the branch holds.
 A run that fails for another reason, a finding say, names what the push
 will also need, so you can approve it while the agent works.
 
+A test file the agent wants to delete can be approved before it does:
+the guard stops the agent and names
+`reeve approve --test-delete <path> <branch>`. Once you approve it, the
+guard lets the deletion through and `reeve done` doesn't ask about it
+again, unless main changes the file meanwhile.
+
 ## Adding a stack
 
 reeve's stacks are data in [stacks/](../stacks/); a repo can't add its

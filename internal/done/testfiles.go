@@ -29,27 +29,31 @@ func (r *run) recordTestDeletes() error {
 	}
 	r.testDeletes = testDeletes(dels, r.settings.IsTestFile)
 	main := r.refReader(r.mainSHA)
-	r.testSums = map[string]string{}
+	r.testsOnMain = map[string][]byte{}
 	for _, f := range r.testDeletes {
-		data, _ := main(f)
-		r.testSums[f] = itemKey(string(data))
+		r.testsOnMain[f], _ = main(f)
 	}
 	return nil
 }
 
 // testFilesStep reports what recordTestDeletes found; it never fails, and
-// waits when the deletes need approval.
+// waits when a delete still needs approval.
 func (r *run) testFilesStep(s *Step) {
-	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, r.settings.Approvals.Asks())
+	open := unapproved(pendingItems(nil, r.testDeletes, r.testsOnMain, nil, true), r.approved)
+	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, len(open), r.settings.Approvals.Asks())
 }
 
-func testFilesNote(deletes []string, asks bool) (status Status, note, output string) {
+// testFilesNote: open is how many of the deletes no approval holds for.
+func testFilesNote(deletes []string, open int, asks bool) (status Status, note, output string) {
 	if len(deletes) == 0 {
 		return OK, "none deleted", ""
 	}
 	note = fmt.Sprintf("%d deleted", len(deletes))
-	if !asks {
+	switch {
+	case !asks:
 		return OK, note, "" // the unasked note names them
+	case open == 0:
+		return OK, note + ", approved by you", strings.Join(deletes, "\n")
 	}
 	return Wait, note + ": needs your approval", strings.Join(deletes, "\n")
 }

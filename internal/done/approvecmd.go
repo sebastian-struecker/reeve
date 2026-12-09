@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
+	"path/filepath"
 	"time"
 
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
@@ -16,61 +19,117 @@ import (
 type ApproveOptions struct {
 	Dir    string
 	Branch string // "" is the current branch
-	Stdin  io.Reader
-	Stdout io.Writer
-	TTY    bool // a human at a terminal; reeve approve asks nothing else
-	Now    func() time.Time
+	// TestDeletes are test files main has to approve deleting beforehand.
+	TestDeletes []string
+	Stdin       io.Reader
+	Stdout      io.Writer
+	TTY         bool // a human at a terminal; reeve approve asks nothing else
+	Now         func() time.Time
 }
 
 // ErrNoTerminal: only a human at a terminal approves.
 var ErrNoTerminal = errors.New("reeve approve asks the human on a terminal; an agent can't approve")
 
 // Approve is reeve approve: it shows what the last reeve done left waiting
-// for the branch, asks one y/N, and keeps the yes for reeve done. It runs
-// no check, so it works at any time, from the main checkout or any of its
-// worktrees (they share .git/reeve/).
+// for the branch, or with TestDeletes the test files to approve deleting
+// beforehand, asks one y/N, and keeps the yes for reeve done and the hooks.
+// It runs no check, so it works at any time, from the main checkout or any
+// of its worktrees (they share .git/reeve/).
 func Approve(o ApproveOptions) (int, error) {
 	t, err := approveTarget(o)
 	if err != nil {
 		return ExitFail, err
 	}
-	w, branch := t.work, t.branch
-	p, err := loadPending(w, branch)
+	approved, err := loadApprovals(t.work, t.branch)
 	if err != nil {
 		return ExitFail, err
 	}
-	if err := stalePending(p, t.tip, branch); err != nil {
-		return ExitFail, err
+	var a asking
+	if len(o.TestDeletes) > 0 {
+		a, err = testDeletesAsking(t, o.TestDeletes)
+	} else {
+		a, err = pendingAsking(t)
 	}
-	approved, err := loadApprovals(w, branch)
 	if err != nil {
 		return ExitFail, err
 	}
-	waiting := unapproved(p.Items, approved)
+	return confirm(o, t, approved, a)
+}
+
+// asking is what reeve approve puts to the human.
+type asking struct {
+	items  []item
+	header string // above the items
+	after  string // after a yes
+}
+
+func pendingAsking(t target) (asking, error) {
+	p, err := loadPending(t.work, t.branch)
+	if err != nil {
+		return asking{}, err
+	}
+	if err := stalePending(p, t.tip, t.branch); err != nil {
+		return asking{}, err
+	}
+	return asking{
+		items:  p.Items,
+		header: fmt.Sprintf("What reeve done left waiting on %s at %s:", t.branch, short(p.Head)),
+		after:  fmt.Sprintf("The next reeve done on %s pushes if all else passes.", t.branch),
+	}, nil
+}
+
+// testDeletesAsking: each path must be a test file main has; the approval
+// holds for it as main has it now.
+func testDeletesAsking(t target, paths []string) (asking, error) {
+	settings, err := config.Load(t.root)
+	if err != nil {
+		return asking{}, err
+	}
+	a := asking{
+		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
+		after:  "The agent may delete them now; reeve done won't ask about them again.",
+	}
+	for _, p := range paths {
+		p = path.Clean(filepath.ToSlash(p))
+		objs, err := gitx.Objects(t.root, gitx.BranchRef(gitx.DefaultBranch)+":"+p)
+		if err != nil || len(objs) != 1 || objs[0].Type != "blob" {
+			return asking{}, fmt.Errorf("%s isn't a file on %s", p, gitx.DefaultBranch)
+		}
+		if !settings.IsTestFile(p) {
+			return asking{}, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", p)
+		}
+		a.items = append(a.items, item{Kind: kindTest, Part: p, Shown: p, Key: state.TestDeleteKey(p, objs[0].Data)})
+	}
+	return a, nil
+}
+
+// confirm asks one y/N for what no approval holds for yet, and keeps a yes.
+func confirm(o ApproveOptions, t target, approved []approval, a asking) (int, error) {
+	waiting := unapproved(a.items, approved)
 	if len(waiting) == 0 {
-		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", branch)
+		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", t.branch)
 		return ExitOK, nil
 	}
 	if !o.TTY {
 		return ExitFail, ErrNoTerminal
 	}
-	fmt.Fprintf(o.Stdout, "What reeve done left waiting on %s at %s:\n", branch, short(p.Head))
+	fmt.Fprintln(o.Stdout, a.header)
 	fmt.Fprint(o.Stdout, view(waiting))
-	prompt := fmt.Sprintf("\nApprove %s on %s? [y/N] ", parts(waiting), branch)
+	prompt := fmt.Sprintf("\nApprove %s on %s? [y/N] ", parts(waiting), t.branch)
 	if !runx.Yes(runx.Ask(bufio.NewReader(o.Stdin), o.Stdout, prompt)) {
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")
 		return ExitFail, nil
 	}
-	if err := saveApprovals(w, branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
+	if err := saveApprovals(t.work, t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
 		return ExitFail, err
 	}
-	fmt.Fprintf(o.Stdout, "Approved %d %s. The next reeve done on %s pushes if all else passes.\n",
-		len(waiting), textx.Plural(len(waiting), "item", "items"), branch)
+	fmt.Fprintf(o.Stdout, "Approved %d %s. %s\n", len(waiting), textx.Plural(len(waiting), "item", "items"), a.after)
 	return ExitOK, nil
 }
 
 // target is the branch to approve for, its tip and the repo's working dir.
 type target struct {
+	root   string
 	work   *state.WorkDir
 	branch string
 	tip    string
@@ -81,7 +140,7 @@ func approveTarget(o ApproveOptions) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	t := target{branch: o.Branch}
+	t := target{root: root, branch: o.Branch}
 	if t.branch == "" {
 		if t.branch, err = gitx.CurrentBranch(root); err != nil {
 			return target{}, err

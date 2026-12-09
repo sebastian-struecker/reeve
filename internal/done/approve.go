@@ -1,13 +1,12 @@
 package done
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/secrets"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
@@ -30,28 +29,20 @@ const (
 )
 
 // approval is an item the human approved, and when.
-type approval struct {
-	Key   string `json:"key"`
-	Shown string `json:"shown"`
-	When  string `json:"when"`
-}
+type approval = state.Approval
 
-func itemKey(parts ...string) string {
-	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	return hex.EncodeToString(h[:])
-}
+func itemKey(parts ...string) string { return state.ApprovalKey(parts...) }
 
 // pendingItems: the asks and test deletions only with approvals: ask; a
 // possible secret always.
-func pendingItems(asks []ask, testDeletes []string, testSums map[string]string, hits []secrets.Hit, asksOn bool) []item {
+func pendingItems(asks []ask, testDeletes []string, onMain map[string][]byte, hits []secrets.Hit, asksOn bool) []item {
 	var out []item
 	if asksOn {
 		for _, a := range asks {
 			out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: itemKey(kindAsk, a.key())})
 		}
 		for _, f := range testDeletes {
-			// The file as main has it: if main changes it, deleting it asks again.
-			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: itemKey(kindTest, f, testSums[f])})
+			out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
 		}
 	}
 	for _, h := range hits {
@@ -64,20 +55,11 @@ func pendingItems(asks []ask, testDeletes []string, testSums map[string]string, 
 // false positive.
 func secretKey(h secrets.Hit) string { return itemKey(kindSecret, h.File, h.Pattern, h.Sum) }
 
-func approvedKeys(approved []approval) map[string]bool {
-	keys := map[string]bool{}
-	for _, a := range approved {
-		keys[a.Key] = true
-	}
-	return keys
-}
-
 // unapproved keeps the items no approval holds for.
 func unapproved(items []item, approved []approval) []item {
-	keys := approvedKeys(approved)
 	var out []item
 	for _, it := range items {
-		if !keys[it.Key] {
+		if !state.Approved(approved, it.Key) {
 			out = append(out, it)
 		}
 	}
@@ -85,7 +67,7 @@ func unapproved(items []item, approved []approval) []item {
 }
 
 func (r *run) pendingItems() []item {
-	return pendingItems(r.asks, r.testDeletes, r.testSums, r.secretHits, r.settings.Approvals.Asks())
+	return pendingItems(r.asks, r.testDeletes, r.testsOnMain, r.secretHits, r.settings.Approvals.Asks())
 }
 
 // waiting is what still needs the human before the push.

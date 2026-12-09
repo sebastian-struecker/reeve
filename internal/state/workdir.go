@@ -63,9 +63,6 @@ func (w *WorkDir) Passed(branch string) string { return w.branchFile("passed", b
 // Pending is what the last reeve done left for the human to approve.
 func (w *WorkDir) Pending(branch string) string { return w.branchFile("pending", branch, ".json") }
 
-// Approvals holds what the human approved with reeve approve.
-func (w *WorkDir) Approvals(branch string) string { return w.branchFile("approvals", branch, ".json") }
-
 func (w *WorkDir) InitRecord() string { return filepath.Join(w.Dir, "init.json") }
 
 // sanitizeBranch maps a branch name to a flat, unambiguous file-name part:

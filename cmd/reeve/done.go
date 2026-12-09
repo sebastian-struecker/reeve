@@ -19,20 +19,32 @@ func init() {
 }
 
 func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int {
-	const use = "usage: reeve approve [branch]"
+	const use = "usage: reeve approve [--test-delete <path>]... [branch]"
 	fs := newFlags("approve", stderr)
+	var deletes paths
+	fs.Var(&deletes, "test-delete", "approve deleting this test file main has, before the agent does (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return parseExit(fs, err, stdout)
 	}
 	if fs.NArg() > 1 {
 		return usageErr(stderr, "approve", use)
 	}
-	code, err := done.Approve(done.ApproveOptions{Dir: dir, Branch: fs.Arg(0), Stdin: os.Stdin, Stdout: stdout,
+	code, err := done.Approve(done.ApproveOptions{Dir: dir, Branch: fs.Arg(0), TestDeletes: deletes, Stdin: os.Stdin, Stdout: stdout,
 		TTY: h.canApprove(), Now: h.now})
 	if err != nil {
 		return fail(stderr, "approve", err)
 	}
 	return code
+}
+
+// paths is a flag given once per path.
+type paths []string
+
+func (p *paths) String() string { return strings.Join(*p, ", ") }
+
+func (p *paths) Set(s string) error {
+	*p = append(*p, s)
+	return nil
 }
 
 func runReport(_ host, dir string, args []string, stdout, stderr io.Writer) int {

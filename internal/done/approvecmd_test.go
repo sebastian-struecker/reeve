@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
@@ -67,5 +68,44 @@ func TestApproveCommand(t *testing.T) {
 	}
 	if code, out, err = approve(ApproveOptions{Dir: dir, Branch: "feature/x"}); code != ExitOK || err != nil || out != "Nothing on feature/x waits for your approval.\n" {
 		t.Errorf("again: %d %v %q", code, err, out)
+	}
+}
+
+// Boundary: main's files read with git. A test file main has can be
+// approved before the agent deletes it; anything else is refused.
+func TestApproveTestDeletes(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	dir := testenv.Repo(t, map[string]string{
+		config.ConfigPath: config.VersionLine() + "providers: [claude]\nreviewers: []\ntests: ['**/*_test.go']\n",
+		"a_test.go":       "package a\n",
+		"a.go":            "package a\n",
+	})
+	testenv.Git(t, dir, "branch", "fix/y")
+	approve := func(paths ...string) (int, string, error) {
+		var out bytes.Buffer
+		code, err := Approve(ApproveOptions{Dir: dir, Branch: "fix/y", TestDeletes: paths, TTY: true,
+			Stdin: strings.NewReader("y\n"), Stdout: &out, Now: newFakeClock().now})
+		return code, out.String(), err
+	}
+	for _, tc := range []struct{ path, err string }{
+		{"a.go", "isn't a test file by main's tests: globs"},
+		{"gone_test.go", "isn't a file on main"},
+	} {
+		if _, _, err := approve(tc.path); err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("%s: %v", tc.path, err)
+		}
+	}
+	code, out, err := approve("./a_test.go")
+	if code != ExitOK || err != nil || !strings.Contains(out, "Test files main has that fix/y may delete") ||
+		!strings.Contains(out, "Approve deleting 1 test file on fix/y? [y/N]") {
+		t.Fatalf("%d %v\n%s", code, err, out)
+	}
+	approved, _ := loadApprovals(mustWork(t, dir), "fix/y")
+	if len(approved) != 1 || approved[0].Key != state.TestDeleteKey("a_test.go", []byte("package a\n")) {
+		t.Errorf("approvals %+v", approved)
+	}
+	if _, out, _ = approve("a_test.go"); !strings.Contains(out, "Nothing on fix/y waits") {
+		t.Errorf("again: %s", out)
 	}
 }

@@ -124,7 +124,7 @@ behaviour for a chore.
 | `reeve start <slug> --type <type>`        | Start a session on its own branch and worktree.                   |
 | `reeve done [--draft]`                    | Rebase, check, review, test and push.                             |
 | `reeve answer <id> fixed\|"reason"`       | Answer a review finding.                                          |
-| `reeve approve [branch]`                  | Approve what a session's `reeve done` waits for (human-only).    |
+| `reeve approve [--test-delete <path>] [branch]` | Approve what a session's `reeve done` waits for, or a test file's deletion beforehand (human-only). |
 | `reeve status`, `reeve report [branch]`   | List sessions and how `reeve done` last ended; print its report.  |
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |

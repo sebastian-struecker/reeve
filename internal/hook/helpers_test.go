@@ -97,6 +97,7 @@ type memFacts struct {
 	dirs      map[string]bool
 	mainFiles []string
 	testAsks  int
+	approved  map[string]bool // test files the human approved deleting
 	errs      []error
 }
 
@@ -145,6 +146,9 @@ func (f *memFacts) rel(p string) (string, bool) {
 	}
 	return "", false
 }
+
+func (f *memFacts) testDeleteApproved(file string) (bool, error) { return f.approved[file], nil }
+func (f *memFacts) branch() string                               { return "feature/x" }
 
 func (f *memFacts) mainTestFiles() ([]string, error) {
 	f.testAsks++

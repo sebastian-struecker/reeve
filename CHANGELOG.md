@@ -19,6 +19,10 @@ versions, and each such change is listed here.
   agent can keep fixing other things, and a change to what you approved
   asks again. A failed run names what the push will also need, so you can
   approve early. An approved false positive no longer asks on every run.
+- `reeve approve --test-delete <path> [branch]` approves deleting a test
+  file main has before the agent does it: the guard that blocked the
+  agent names the command, then lets the deletion through, and
+  `reeve done` doesn't ask about it again.
 
 - `level` in `.reeve/config.yaml` no longer does anything, and
   `reeve init --level` is gone. A config that sets it still loads; the

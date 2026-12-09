@@ -9,6 +9,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/event"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
@@ -75,6 +76,31 @@ func TestTestGuardNeedsTests(t *testing.T) {
 	f := testFacts(t, config.VersionLine()+"providers: [claude]\n")
 	if out := f.pre(bashPayload(t, root, "rm main_test.go")); out != nil || f.testAsks != 0 {
 		t.Fatalf("got %+v, %d lists", out, f.testAsks)
+	}
+}
+
+// A deletion the human approved beforehand goes through; one of several
+// files still blocks the rest, and the reason says how to approve.
+func TestTestGuardLetsApprovedDeletes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cmd  string
+		deny string // the file named, "" for none
+	}{
+		{"rm main_test.go", ""},
+		{"git rm -q main_test.go", ""},
+		{"rm x/x_test.go", "x/x_test.go"},
+		{"rm main_test.go x/x_test.go", "x/x_test.go"},
+	} {
+		f := testFacts(t, goodConfig)
+		f.approved = map[string]bool{"main_test.go": true}
+		out := f.pre(bashPayload(t, root, tc.cmd))
+		switch {
+		case tc.deny == "" && denied(out):
+			t.Errorf("%s: denied %q", tc.cmd, out.Deny)
+		case tc.deny != "" && (!denied(out) || !strings.Contains(out.Deny, "`reeve approve --test-delete "+tc.deny+" feature/x`")):
+			t.Errorf("%s: %+v", tc.cmd, out)
+		}
 	}
 }
 
@@ -180,6 +206,17 @@ func TestTestFileListCached(t *testing.T) {
 	if !denied(rm("a_test.go")) {
 		t.Fatal("first call not denied")
 	}
+	// Approved as main has it: allowed; main changing the file asks again.
+	w, err := state.Open(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.SaveApprovals("feature/x", []state.Approval{{Key: state.TestDeleteKey("a_test.go", []byte("package a\n"))}}); err != nil {
+		t.Fatal(err)
+	}
+	if out := rm("a_test.go"); denied(out) {
+		t.Fatalf("approved, still denied: %q", out.Deny)
+	}
 	if _, err := os.Stat(filepath.Join(repo, ".git", "reeve", "main-tests.json")); err != nil {
 		t.Fatalf("no cache: %v", err)
 	}
@@ -195,5 +232,12 @@ func TestTestFileListCached(t *testing.T) {
 	git(t, repo, "branch", "-f", "main", "feature/x")
 	if !denied(rm("new_test.go")) {
 		t.Error("cache didn't follow main")
+	}
+	git(t, repo, "checkout", "-q", "main")
+	write(t, filepath.Join(repo, "a_test.go"), "package a // changed\n")
+	git(t, repo, "commit", "-q", "-am", "main changes the test")
+	git(t, repo, "checkout", "-q", "feature/x")
+	if !denied(rm("a_test.go")) {
+		t.Error("an approval held after main changed the file")
 	}
 }

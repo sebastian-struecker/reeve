@@ -99,9 +99,9 @@ func TestItemKeys(t *testing.T) {
 		}
 	}
 	// A deleted test file is keyed by its content on main too.
-	before := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v1"}, nil, true)[0].Key
-	after := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v2"}, nil, true)[0].Key
-	again := pendingItems(nil, []string{"a_test.go"}, map[string]string{"a_test.go": "v1"}, nil, true)[0].Key
+	before := pendingItems(nil, []string{"a_test.go"}, map[string][]byte{"a_test.go": []byte("v1")}, nil, true)[0].Key
+	after := pendingItems(nil, []string{"a_test.go"}, map[string][]byte{"a_test.go": []byte("v2")}, nil, true)[0].Key
+	again := pendingItems(nil, []string{"a_test.go"}, map[string][]byte{"a_test.go": []byte("v1")}, nil, true)[0].Key
 	if before == after || before != again {
 		t.Errorf("test file keys: v1 %s, v2 %s, v1 again %s", before, after, again)
 	}

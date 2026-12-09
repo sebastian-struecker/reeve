@@ -8,13 +8,6 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
-// The approvals file: what the human approved with reeve approve. Like
-// reeve's other records it lives in .git/reeve/, which the hooks keep an
-// agent from writing.
-type approvalsFile struct {
-	Approved []approval `json:"approved"`
-}
-
 // The pending file: what the last reeve done left waiting, for reeve
 // approve to show. reeve done checks its own items against the approvals,
 // never this file.
@@ -23,19 +16,15 @@ type pendingFile struct {
 	Items []item `json:"items"`
 }
 
+// The approvals file is state's: the hooks read it too. Like reeve's other
+// records it lives in .git/reeve/, which the hooks keep an agent from
+// writing.
 func loadApprovals(w *state.WorkDir, branch string) ([]approval, error) {
-	var f approvalsFile
-	if _, err := state.ReadJSON(w.Approvals(branch), &f); err != nil {
-		return nil, err
-	}
-	return f.Approved, nil
+	return w.LoadApprovals(branch)
 }
 
 func saveApprovals(w *state.WorkDir, branch string, approved []approval) error {
-	if err := w.Ensure(); err != nil {
-		return err
-	}
-	return state.WriteJSON(w.Approvals(branch), approvalsFile{Approved: approved})
+	return w.SaveApprovals(branch, approved)
 }
 
 func loadPending(w *state.WorkDir, branch string) (pendingFile, error) {

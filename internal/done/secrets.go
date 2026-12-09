@@ -6,6 +6,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/secrets"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
@@ -141,10 +142,9 @@ func withApprovedHits(note string, passed bool, approved int) string {
 
 // openHits are the hits no approval holds for.
 func openHits(hits []secrets.Hit, approved []approval) []secrets.Hit {
-	keys := approvedKeys(approved)
 	var out []secrets.Hit
 	for _, h := range hits {
-		if !keys[secretKey(h)] {
+		if !state.Approved(approved, secretKey(h)) {
 			out = append(out, h)
 		}
 	}

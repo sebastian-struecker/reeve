@@ -17,8 +17,12 @@ import (
 // files are what main's tests: globs match; with approvals: off on main, or
 // no tests: (also when main's config doesn't load), the guard is off.
 
-func reasonTestDelete(rel string) string {
-	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop. Adding and editing tests is fine."
+func reasonTestDelete(rel, branch string) string {
+	approve := "reeve approve --test-delete " + rel
+	if branch != "" {
+		approve += " " + branch
+	}
+	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop; they can approve it with `" + approve + "`, and then you may. Adding and editing tests is fine."
 }
 
 func testGuard(c *call, cmds []Cmd) (string, error) {
@@ -38,12 +42,42 @@ func testGuard(c *call, cmds []Cmd) (string, error) {
 	}
 	for _, f := range files {
 		for _, g := range gones {
-			if hits(g.from, f) && !isTest(movedTo(g, f)) {
-				return reasonTestDelete(f), nil
+			if !hits(g.from, f) || isTest(movedTo(g, f)) {
+				continue
+			}
+			if ok, err := c.f.testDeleteApproved(f); err != nil || !ok {
+				return reasonTestDelete(f, c.f.branch()), err
 			}
 		}
 	}
 	return "", nil
+}
+
+// testDeleteApproved reads the branch's approvals and main's copy of file
+// only for a deletion the guard would block.
+func (r *Repo) branch() string {
+	b, _ := gitx.CurrentBranch(r.root())
+	return b
+}
+
+func (r *Repo) testDeleteApproved(file string) (bool, error) {
+	branch := r.branch()
+	if branch == "" {
+		return false, nil
+	}
+	w, err := state.Open(r.root())
+	if err != nil {
+		return false, err
+	}
+	approved, err := w.LoadApprovals(branch)
+	if err != nil || len(approved) == 0 {
+		return false, err
+	}
+	objs, err := gitx.Objects(r.root(), gitx.BranchRef(gitx.DefaultBranch)+":"+file)
+	if err != nil || len(objs) != 1 {
+		return false, err
+	}
+	return state.Approved(approved, state.TestDeleteKey(file, objs[0].Data)), nil
 }
 
 // mayHoldTest: a plain path that isn't a test file and isn't a folder holds

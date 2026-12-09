@@ -34,11 +34,11 @@ func (c *call) protectedGitPath(abs string) (string, bool) {
 		if dir == "" {
 			continue
 		}
-		rel, err := filepath.Rel(dir, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, ok := under(dir, abs)
+		if !ok {
 			continue
 		}
-		first := strings.Split(filepath.ToSlash(rel), "/")[0]
+		first, _, _ := strings.Cut(rel, "/")
 		switch first {
 		case "hooks", "reeve", "config", "config.worktree", "refs", "packed-refs", "reftable", ".":
 			return filepath.Join(filepath.Base(dir), rel), true
@@ -51,17 +51,10 @@ func (c *call) protectedGitPath(abs string) (string, bool) {
 // chmods or removes, against protectedGitPath.
 func (c *call) gitDirWrites(cmds []Cmd) (string, bool) {
 	if c.in.Kind == event.Write {
-		if abs, _, _ := c.toolFile(); abs != "" {
-			return c.protectedGitPath(abs)
+		if c.in.Path == "" {
+			return "", false
 		}
-		if c.in.Path != "" {
-			p := c.in.Path
-			if !filepath.IsAbs(p) {
-				p = filepath.Join(c.in.Cwd, p)
-			}
-			return c.protectedGitPath(p)
-		}
-		return "", false
+		return c.protectedGitPath(absIn(c.in.Cwd, c.in.Path))
 	}
 	var hit string
 	forEachCmd(c.f.resolve, c.in.Cwd, cmds, func(dir string, cmd Cmd) {
@@ -75,11 +68,7 @@ func (c *call) gitDirWrites(cmds []Cmd) (string, bool) {
 			}
 		}
 		for _, w := range ws {
-			p := w.word
-			if !filepath.IsAbs(p) {
-				p = filepath.Join(w.dir, p)
-			}
-			if rel, ok := c.protectedGitPath(p); ok {
+			if rel, ok := c.protectedGitPath(absIn(w.dir, w.word)); ok {
 				hit = rel
 				return
 			}

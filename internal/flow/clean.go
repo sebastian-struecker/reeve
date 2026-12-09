@@ -127,8 +127,8 @@ func cleanWorktree(repo, wt string) (string, error) {
 	if filepath.Clean(wt) == filepath.Clean(repo) {
 		return fmt.Sprintf("it is checked out in the main worktree %s", repo), nil
 	}
-	if !fsx.Present(wt) { // deleted by hand: drop git's record
-		return "", gitx.PruneWorktrees(repo)
+	if !fsx.Present(wt) { // already gone: only git's record is left
+		return "", gitx.ForgetWorktree(repo, wt)
 	}
 	if reason, err := keepReason(repo, wt); err != nil || reason != "" {
 		return reason, err

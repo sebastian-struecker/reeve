@@ -43,8 +43,10 @@ stderr 'reeve init --upgrade'
 # Once reeve's install has its plugin folder beside its bin folder, init
 # --plugins moves claude's marketplace there (claude reads a folder's plugin
 # in place, so it follows each upgrade) and enables the plugin; a second
-# run finds the folder already there and adds nothing.
-mkdir $WORK/dist/share/reeve
+# run finds the folder already there and adds nothing. (The fake claude
+# reads no file: any marketplace.json marks the folder.)
+mkdir $WORK/dist/share/reeve/.claude-plugin
+cp $WORK/go.mod $WORK/dist/share/reeve/.claude-plugin/marketplace.json
 reeve init --plugins
 stdout '^plugin   enabled for this repo \(Claude Code\)$'
 reeve init --plugins

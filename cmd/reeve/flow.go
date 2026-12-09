@@ -85,22 +85,26 @@ func initFlagsClash(fs *flag.FlagSet, upgrade, plugins, gitHooks, noGitHooks boo
 
 // shareDir is the folder reeve's install keeps its plugins in: share/reeve
 // beside the bin folder of the reeve on PATH, the one the plugins' hooks
-// run. Symlinks stay as they are, so the path outlives an upgrade (as
-// Homebrew's /opt/homebrew/share/reeve does). "" when there is none.
-func shareDir(lookPath func(string) (string, error)) string {
+// run, when it holds a marketplace. Symlinks stay as they are, so the path
+// outlives an upgrade (as Homebrew's /opt/homebrew/share/reeve does).
+func shareDir(lookPath func(string) (string, error), present func(string) bool) string {
 	bin, err := lookPath("reeve")
 	if err != nil {
 		return ""
 	}
-	bin, err = filepath.Abs(bin)
-	if err != nil {
-		return ""
-	}
-	dir := filepath.Join(filepath.Dir(filepath.Dir(bin)), "share", "reeve")
-	if !fsx.IsDir(dir) {
+	dir := shareOf(bin)
+	if dir == "" || !present(filepath.Join(dir, ".claude-plugin", "marketplace.json")) {
 		return ""
 	}
 	return dir
+}
+
+// shareOf is <prefix>/share/reeve for <prefix>/bin/reeve; "" for a relative path.
+func shareOf(bin string) string {
+	if !filepath.IsAbs(bin) {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(bin)), "share", "reeve")
 }
 
 // newFlags reports errors to stderr and never exits by itself.
@@ -172,7 +176,7 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 		return usageErr(stderr, "init", err.Error())
 	}
 	if err := flow.Init(flow.InitOptions{Dir: dir, Level: config.Level(*level), Provider: *provider, GitHooks: *gitHooks, NoGitHooks: *noGitHooks,
-		Plugins: *plugins, PluginDir: shareDir(runx.LookPath),
+		Plugins: *plugins, PluginDir: shareDir(runx.LookPath, fsx.Present),
 		TTY: h.tty, Self: self(), LookPath: runx.LookPath, Stdin: os.Stdin, Stdout: stdout, Stderr: stderr}); err != nil {
 		return fail(stderr, "init", err)
 	}

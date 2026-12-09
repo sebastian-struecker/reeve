@@ -49,22 +49,30 @@ func runError(args []string, stdout, stderr string, err error) error {
 	return fmt.Errorf("claude %s: %w", strings.Join(args, " "), err)
 }
 
-// EnsureMarketplace points claude's reeve marketplace at source, a folder or
-// a GitHub repo; added reports whether it changed what claude had. Adding
-// the name again moves it, for every repo that has the plugin installed.
-func EnsureMarketplace(dir, source string) (bool, error) {
+// EnsureMarketplace points claude's reeve marketplace at folder, reeve's
+// plugin folder, or without one ("") adds it from GitHub when claude has
+// none; added reports whether it changed what claude had. Adding the name
+// again moves it, for every repo that has the plugin installed.
+func EnsureMarketplace(dir, folder string) (bool, error) {
 	out, err := run(dir, "plugin", "marketplace", "list", "--json")
 	if err != nil {
 		return false, err
 	}
 	current, err := marketplaceSource(out)
-	if err != nil || sameSource(current, source) {
+	if err != nil || !addMarketplace(current, folder) {
 		return false, err
 	}
-	if _, err := run(dir, "plugin", "marketplace", "add", source); err != nil {
+	if _, err := run(dir, "plugin", "marketplace", "add", cmp.Or(folder, MarketplaceRepo)); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// addMarketplace: the marketplace moves only towards a plugin folder. A
+// reeve without one (go install, a copied binary) leaves what claude has,
+// so it never takes every repo's plugin away from another install's folder.
+func addMarketplace(current, folder string) bool {
+	return current == "" || folder != "" && !sameSource(current, folder)
 }
 
 // marketplaceSource reads the output of claude plugin marketplace list

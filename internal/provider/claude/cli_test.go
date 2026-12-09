@@ -77,11 +77,35 @@ func TestSameSource(t *testing.T) {
 
 func TestKeptText(t *testing.T) {
 	t.Parallel()
-	if got := keptText(true); got != "the reeve marketplace stays registered with claude (other repos use it)" {
+	if got := keptText(true, ""); got != "the reeve marketplace stays registered with claude (other repos use it)" {
 		t.Errorf("added: %q", got)
 	}
-	if got := keptText(false); got != "the reeve marketplace stays as it was" {
+	if got := keptText(true, "/opt/share/reeve"); got != "the reeve marketplace now reads the plugin from /opt/share/reeve, for every repo" {
+		t.Errorf("moved: %q", got)
+	}
+	if got := keptText(false, "/opt/share/reeve"); got != "the reeve marketplace stays as it was" {
 		t.Errorf("known: %q", got)
+	}
+}
+
+func TestAddMarketplace(t *testing.T) {
+	t.Parallel()
+	const folder, repo = "/opt/share/reeve", MarketplaceRepo
+	for _, tc := range []struct {
+		name, current, folder string
+		want                  bool
+	}{
+		{"none, with a folder", "", folder, true},
+		{"none, without one", "", "", true},
+		{"from github, to the folder", repo, folder, true},
+		{"from another folder", "/usr/local/share/reeve", folder, true},
+		{"already the folder", folder + "/", folder, false},
+		{"a folder, and no folder here", folder, "", false},
+		{"from github, and no folder here", repo, "", false},
+	} {
+		if got := addMarketplace(tc.current, tc.folder); got != tc.want {
+			t.Errorf("%s: addMarketplace = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -201,26 +225,27 @@ func TestCLIRunsInRepoDir(t *testing.T) {
 	}
 }
 
-// Boundary: the claude CLI's marketplace list and add. A marketplace from
-// elsewhere is pointed at the folder; one already there is left alone.
+// Boundary: the claude CLI's marketplace list and add. Without one, it is
+// added; a folder moves it there; a reeve without a folder leaves it.
 func TestEnsureMarketplaceAddsOnlyWhenElsewhere(t *testing.T) {
 	testenv.Integration(t)
 	log := stub(t)
 	dir := physDir(t)
 	const folder = "/opt/share/reeve"
 	for i, tc := range []struct {
-		source string
+		folder string
 		added  bool
-	}{{MarketplaceRepo, true}, {folder, true}, {folder, false}} {
-		added, err := EnsureMarketplace(dir, tc.source)
+	}{{"", true}, {folder, true}, {folder, false}, {"", false}} {
+		added, err := EnsureMarketplace(dir, tc.folder)
 		if err != nil || added != tc.added {
-			t.Fatalf("call %d (%s): added=%v err=%v", i, tc.source, added, err)
+			t.Fatalf("call %d (%q): added=%v err=%v", i, tc.folder, added, err)
 		}
 	}
 	want := "[" + dir + "] plugin marketplace list --json\n" +
 		"[" + dir + "] plugin marketplace add sebastian-struecker/reeve\n" +
 		"[" + dir + "] plugin marketplace list --json\n" +
 		"[" + dir + "] plugin marketplace add " + folder + "\n" +
+		"[" + dir + "] plugin marketplace list --json\n" +
 		"[" + dir + "] plugin marketplace list --json"
 	if got := calls(t, log); got != want {
 		t.Fatalf("calls:\n%s\nwant:\n%s", got, want)
@@ -237,7 +262,7 @@ func TestDriverInstallKeptText(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "stub claude: refusing: plugin install reeve@reeve --scope local") {
 		t.Fatalf("err = %v", err)
 	}
-	if kept != keptText(true) {
+	if kept != keptText(true, "") {
 		t.Errorf("kept = %q", kept)
 	}
 }

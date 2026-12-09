@@ -70,10 +70,11 @@ install: build
 	mkdir -p "$(PREFIX)/bin" "$(PREFIX)/share"
 	cp "$(DIST)/bin/reeve" "$(PREFIX)/bin/.reeve-new"
 	mv -f "$(PREFIX)/bin/.reeve-new" "$(PREFIX)/bin/reeve"
-	rm -rf "$(PREFIX)/share/.reeve-new"
+	rm -rf "$(PREFIX)/share/.reeve-new" "$(PREFIX)/share/.reeve-old"
 	cp -R "$(DIST)/share/reeve" "$(PREFIX)/share/.reeve-new"
-	rm -rf "$(PREFIX)/share/reeve"
+	if [ -e "$(PREFIX)/share/reeve" ]; then mv "$(PREFIX)/share/reeve" "$(PREFIX)/share/.reeve-old"; fi
 	mv "$(PREFIX)/share/.reeve-new" "$(PREFIX)/share/reeve"
+	rm -rf "$(PREFIX)/share/.reeve-old"
 	@echo "installed $(PREFIX)/bin/reeve"
 	@found=$$(command -v reeve 2>/dev/null); \
 	case "$$found" in \

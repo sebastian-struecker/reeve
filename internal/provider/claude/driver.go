@@ -2,7 +2,6 @@ package claude
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -32,20 +31,23 @@ func (Driver) CheckInstall(root string) error {
 // install has one: Claude Code loads a folder's plugin in place, so it
 // follows each upgrade of reeve. Without one, it comes from the repo.
 func (Driver) Install(root, plugins string) (string, error) {
-	added, err := EnsureMarketplace(root, cmp.Or(plugins, MarketplaceRepo))
+	added, err := EnsureMarketplace(root, plugins)
 	if err != nil {
-		return keptText(added), err
+		return keptText(added, plugins), err
 	}
-	return keptText(added), Install(root, LocalScope)
+	return keptText(added, plugins), Install(root, LocalScope)
 }
 
-// keptText is what an undone install leaves: a marketplace reeve added stays,
-// since other repos may use it.
-func keptText(added bool) string {
-	if added {
-		return fmt.Sprintf("the %s marketplace stays registered with claude (other repos use it)", MarketplaceName)
+// keptText is what an undone install leaves: a marketplace reeve added or
+// moved stays, since other repos use it.
+func keptText(added bool, folder string) string {
+	switch {
+	case !added:
+		return fmt.Sprintf("the %s marketplace stays as it was", MarketplaceName)
+	case folder != "":
+		return fmt.Sprintf("the %s marketplace now reads the plugin from %s, for every repo", MarketplaceName, folder)
 	}
-	return fmt.Sprintf("the %s marketplace stays as it was", MarketplaceName)
+	return fmt.Sprintf("the %s marketplace stays registered with claude (other repos use it)", MarketplaceName)
 }
 
 // Uninstall runs claude only when the local settings mention the plugin.

@@ -31,7 +31,10 @@ blocks a tool call.
   hooks, the human-only flags and commands, and any command the repo
   lists under `bare:`. They also block turning git's hooks off: git settings
   that skip hooks or redefine a command (`core.hooksPath`, `alias.*`,
-  `reeve.*`, also through `-c`), and writes to `.git/hooks`, `.git/config`,
+  `reeve.*`, also through `-c`), changing which remote git asks for `main`
+  or how it reaches it (`git remote add`, `set-url`, `rename`, `remove`;
+  `remote.*`, `url.*`, `http.*`, `core.sshCommand`, `core.gitProxy`,
+  `branch.main.remote`), and writes to `.git/hooks`, `.git/config`,
   `.git/reeve` and the refs by a redirect, `tee`, `cp`, `mv`, `rm` or
   `chmod`. The guards read the common ways; a sandbox
   ([SECURITY.md](../SECURITY.md#running-reeve-in-a-sandbox)) keeps the
@@ -64,10 +67,15 @@ this reeve wrote it (`reeve init --git-hooks` overwrites that).
 - **pre-push** stops a push of a session branch, or any push an agent
   runs, that doesn't come from `reeve done`.
 - **reference-transaction** stops an agent from moving `main` (a commit,
-  reset, merge or `update-ref`), since reeve reads its rules from there. It
-  needs git 2.28 or later.
+  reset, merge or `update-ref`), since reeve reads its rules from there,
+  except to fast-forward it to the remote's `main`, which it asks the
+  remote for on the spot. It needs git 2.28 or later.
 
-You push and update `main` and other branches as usual. A clone without
+`reeve clean` and `reeve start` make that fast-forward themselves, so once
+you merge on GitHub, an agent's `reeve clean` brings `main` up to date and
+removes the session. They leave `main` alone when it has commits the remote
+lacks, or when its checkout has uncommitted changes. You push and update
+`main` and other branches as usual. A clone without
 the hooks is drift until it runs `reeve init --git-hooks`, or
 `--no-git-hooks` to go without. With `core.hooksPath` set, reeve writes no
 hooks and prints what to call from yours. If `core.hooksPath` is set

@@ -87,7 +87,7 @@ func TestOutdatedHooks(t *testing.T) {
 
 // hooksHash is the hooks' text at hookVersion. A change to the text fails
 // this test until hookVersion goes up, so reeve start rewrites the old hooks.
-const hooksHash = "c372ffeeac731062a11be7823fd1dd47e104c31661ccf23fff3d6d4363543435"
+const hooksHash = "016183b358d09aebbfed28d31d0d95d572118035dafbca865d448577a5be4460"
 
 func TestHookVersionMovesWithText(t *testing.T) {
 	t.Parallel()
@@ -398,6 +398,90 @@ func TestReferenceTransactionKeepsMainFromAgents(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Boundary: the reference-transaction hook asks the remote for main over git's
+// transport. An agent may fast-forward main to exactly the remote's main;
+// settings, another HOME or another remote can't make up that answer.
+func TestReferenceTransactionLetsAgentsFollowTheRemote(t *testing.T) {
+	testenv.Integration(t)
+	agent := append(humanEnv(), "REEVE_AGENT=1")
+	for _, tc := range []struct {
+		name string
+		args func(evil, home string) ([]string, []string) // env additions, git args
+		ok   bool
+	}{
+		{"update-ref to the remote's main", func(_, _ string) ([]string, []string) {
+			return nil, []string{"update-ref", "refs/heads/main", "refs/remotes/origin/main"}
+		}, true},
+		{"merge --ff-only in the checkout", func(_, _ string) ([]string, []string) {
+			return nil, []string{"merge", "-q", "--ff-only", "refs/remotes/origin/main"}
+		}, true},
+		{"back from the remote's main", func(_, _ string) ([]string, []string) {
+			return nil, []string{"update-ref", "refs/heads/main", "main~1"}
+		}, false},
+		{"on past the remote's main", func(_, _ string) ([]string, []string) {
+			return nil, []string{"update-ref", "refs/heads/main", "refs/remotes/evil/main"}
+		}, false},
+		{"another remote's main through -c url.insteadOf", func(evil, _ string) ([]string, []string) {
+			return nil, []string{"-c", "url." + evil + ".insteadOf=REMOTE", "update-ref", "refs/heads/main", "refs/remotes/evil/main"}
+		}, false},
+		{"another remote's main through another HOME", func(_, home string) ([]string, []string) {
+			return []string{"HOME=" + home}, []string{"update-ref", "refs/heads/main", "refs/remotes/evil/main"}
+		}, false},
+		{"another remote's main through GIT_CONFIG_GLOBAL", func(_, home string) ([]string, []string) {
+			return []string{"GIT_CONFIG_GLOBAL=" + filepath.Join(home, ".gitconfig")}, []string{"update-ref", "refs/heads/main", "refs/remotes/evil/main"}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo, remote, evil := remoteAhead(t)
+			home := t.TempDir()
+			testenv.Write(t, filepath.Join(home, ".gitconfig"), "[url \""+evil+"\"]\n\tinsteadOf = "+remote+"\n")
+			extra, args := tc.args(evil, home)
+			for i, a := range args {
+				args[i] = strings.ReplaceAll(a, "REMOTE", remote)
+			}
+			before := gitEnv(t, repo, humanEnv(), true, "rev-parse", "main")
+			env := append([]string{}, agent...)
+			if slices.ContainsFunc(extra, func(kv string) bool { return strings.HasPrefix(kv, "HOME=") }) {
+				// testenv points git's global config away from HOME.
+				env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_GLOBAL=") })
+			}
+			out := gitEnv(t, repo, append(env, extra...), tc.ok, args...)
+			after := gitEnv(t, repo, humanEnv(), true, "rev-parse", "main")
+			if !tc.ok && (after != before || !strings.Contains(out, "an agent may not")) {
+				t.Fatalf("main %q -> %q:\n%s", before, after, out)
+			}
+		})
+	}
+}
+
+// remoteAhead is a hooked repo whose origin's main is one commit ahead, both
+// fetched; evil is another remote, fetched as evil, two commits ahead.
+func remoteAhead(t *testing.T) (repo, remote, evil string) {
+	t.Helper()
+	repo = hookedRepo(t)
+	gitEnv(t, repo, humanEnv(), true, "checkout", "-q", "--", ".")
+	for _, name := range []string{"remote.git", "evil.git"} {
+		bare := filepath.Join(t.TempDir(), name)
+		gitEnv(t, repo, humanEnv(), true, "clone", "-q", "--bare", repo, bare)
+		other := filepath.Join(t.TempDir(), "other")
+		gitEnv(t, repo, humanEnv(), true, "clone", "-q", bare, other)
+		gitEnv(t, other, humanEnv(), true, "commit", "-q", "--allow-empty", "-m", "merged on the remote")
+		if name == "evil.git" {
+			gitEnv(t, other, humanEnv(), true, "commit", "-q", "--allow-empty", "-m", "not on the remote")
+			evil = bare
+		} else {
+			remote = bare
+		}
+		gitEnv(t, other, humanEnv(), true, "push", "-q", "--no-verify", "origin", "main")
+	}
+	gitEnv(t, repo, humanEnv(), true, "remote", "add", "origin", remote)
+	gitEnv(t, repo, humanEnv(), true, "remote", "add", "evil", evil)
+	gitEnv(t, repo, humanEnv(), true, "fetch", "-q", "origin")
+	gitEnv(t, repo, humanEnv(), true, "fetch", "-q", "evil")
+	return repo, remote, evil
 }
 
 // Boundary: the reference-transaction hook before reeve is on main, and with a

@@ -1,0 +1,100 @@
+package flow
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sebastian-struecker/reeve/internal/testenv"
+)
+
+func TestDecideMain(t *testing.T) {
+	t.Parallel()
+	behind := mainFacts{remote: "origin", local: "aaaaaaaaaa", theirs: "bbbbbbbbbb", behind: true}
+	with := func(edit func(*mainFacts)) mainFacts {
+		f := behind
+		edit(&f)
+		return f
+	}
+	for _, tc := range []struct {
+		name string
+		f    mainFacts
+		step mainStep
+		line string
+	}{
+		{"no remote", mainFacts{}, mainStay, ""},
+		{"the fetch failed", with(func(f *mainFacts) { f.err = errors.New("can't fetch it from origin (offline)") }),
+			mainStay, "main stays as it is: can't fetch it from origin (offline)"},
+		{"up to date", with(func(f *mainFacts) { f.theirs, f.behind, f.ahead = f.local, true, true }), mainStay, ""},
+		{"ahead of the remote", with(func(f *mainFacts) { f.behind, f.ahead = false, true }), mainStay, ""},
+		{"diverged", with(func(f *mainFacts) { f.behind = false }),
+			mainStay, "main stays as it is: it and origin's main have each got commits the other hasn't"},
+		{"checked out with changes", with(func(f *mainFacts) { f.checkout, f.dirty = "/repo", true }),
+			mainStay, "main stays as it is: origin's main is ahead, but /repo has uncommitted changes"},
+		{"checked out and clean", with(func(f *mainFacts) { f.checkout = "/repo" }),
+			mainCheckout, "main updated to origin's main (bbbbbbb)"},
+		{"not checked out", behind, mainRef, "main updated to origin's main (bbbbbbb)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if step, line := decideMain(tc.f); step != tc.step || line != tc.line {
+				t.Errorf("decideMain = %v %q, want %v %q", step, line, tc.step, tc.line)
+			}
+		})
+	}
+}
+
+// Boundary: git's transport to a bare remote. A session squash-merged on the
+// remote: clean brings main up to the remote's and then removes the session.
+func TestCleanFollowsTheRemote(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	testenv.Git(t, repo, "clone", "-q", "--bare", repo, remote)
+	testenv.Git(t, repo, "remote", "add", "origin", remote)
+	if _, err := startIn(t, repo, "x", "feature"); err != nil {
+		t.Fatal(err)
+	}
+	wt := WorktreePath(repo, "x")
+	testenv.Write(t, filepath.Join(wt, "x.txt"), "x")
+	testenv.Git(t, wt, "add", "x.txt")
+	testenv.Git(t, wt, "commit", "-q", "-m", "x")
+	testenv.Git(t, wt, "push", "-q", "origin", "feature/x")
+
+	other := filepath.Join(t.TempDir(), "other")
+	testenv.Git(t, repo, "clone", "-q", remote, other)
+	testenv.Git(t, other, "merge", "-q", "--squash", "origin/feature/x")
+	testenv.Git(t, other, "commit", "-q", "-m", "x (#1)")
+	testenv.Git(t, other, "push", "-q", "origin", "main")
+
+	out, err := cleanIn(repo)
+	if err != nil || !strings.Contains(out, "main updated to origin's main (") || !strings.Contains(out, "removed feature/x (merged into main)\n") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "x.txt")); err != nil {
+		t.Errorf("main's checkout didn't follow: %v", err)
+	}
+	if out, err := cleanIn(repo); err != nil || out != "nothing to clean: no merged reeve branches\n" {
+		t.Errorf("again: %q, %v", out, err)
+	}
+}
+
+// Boundary: the worktrees on disk. Clean run inside a merged session's
+// worktree keeps it.
+func TestCleanKeepsTheWorktreeItRunsIn(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	mergedSession(t, repo, "here")
+	wt := WorktreePath(repo, "here")
+	out, err := cleanIn(filepath.Join(wt, ".reeve"))
+	if want := "kept chore/here: you are in its worktree " + wt + "; move to " + repo + " and run reeve clean again\n"; err != nil || out != want {
+		t.Fatalf("%q, %v\nwant %q", out, err, want)
+	}
+	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "removed chore/here") {
+		t.Fatalf("from the clone: %q, %v", out, err)
+	}
+}

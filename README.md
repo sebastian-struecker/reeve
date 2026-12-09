@@ -119,7 +119,7 @@ behaviour for a chore.
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |
 | `reeve rules`                             | Print the rules the hooks inject, for agents without a plugin.    |
-| `reeve clean`                             | Remove the worktrees and branches of merged sessions.             |
+| `reeve clean`                             | Update main from the remote; remove the merged sessions.          |
 | `reeve remove`                            | Take reeve out of this repo.                                      |
 
 Drift is setup behind what this reeve expects, such as old git hooks or

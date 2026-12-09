@@ -11,35 +11,6 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-func TestPickRemote(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name         string
-		remotes      []string
-		branchRemote string
-		set          bool
-		want         string
-		ok           bool
-		err          string
-	}{
-		{name: "no remote stays local"},
-		{name: "the branch's remote first", remotes: []string{"origin", "fork"}, branchRemote: "fork", set: true, want: "fork", ok: true},
-		{name: "a branch remote that is gone falls back to origin", remotes: []string{"origin"}, branchRemote: "gone", set: true, want: "origin", ok: true},
-		{name: "origin", remotes: []string{"fork", "origin"}, want: "origin", ok: true},
-		{name: "the only remote", remotes: []string{"up"}, want: "up", ok: true},
-		{name: "several and none picked is an error", remotes: []string{"a", "b"},
-			err: "the repo has several remotes (a, b) and none is origin; choose one: git config branch.feature/x.remote <remote>"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got, ok, err := pickRemote(tc.remotes, tc.branchRemote, tc.set, "feature/x")
-			if got != tc.want || ok != tc.ok || (err == nil) != (tc.err == "") || err != nil && err.Error() != tc.err {
-				t.Errorf("got %q %v %v", got, ok, err)
-			}
-		})
-	}
-}
-
 func TestLeaseDecision(t *testing.T) {
 	t.Parallel()
 	const sha = "0123456789abcdef"

@@ -14,6 +14,10 @@ func reasonGitConfig(key string) string {
 	return "reeve: setting git's `" + key + "` is blocked in a reeve session: it can skip git's hooks or turn a command into another." + reportAndStop
 }
 
+func reasonGitRemote(what string) string {
+	return "reeve: `" + what + "` is blocked in a reeve session: it changes which remote git asks for main, or how it reaches it, and reeve lets an agent move main only to that remote's main." + reportAndStop
+}
+
 func reasonGitDir(rel string) string {
 	return "reeve: `" + rel + "` holds git's hooks, settings or branches, or reeve's own records, so it can't be changed in a reeve session." + reportAndStop
 }

@@ -2,6 +2,7 @@ package hook
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,42 @@ func gitConfigTamper(c Cmd) (string, bool) {
 		return key, true
 	}
 	if sub, rest := gitSub(w[1:]); sub == "config" {
-		return gitConfigWrite(rest)
+		return gitConfigWrite(rest, hookKey)
+	}
+	return "", false
+}
+
+// remoteKey: the settings that say which remote holds main and how git reaches
+// it. reeve's git hook lets an agent move main to the remote's main, so they
+// are the human's. A -c of one never reaches that hook.
+func remoteKey(key string) bool {
+	k := strings.ToLower(key)
+	for _, p := range []string{"remote.", "url.", "http."} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return k == "core.sshcommand" || k == "core.gitproxy" || k == "branch.main.remote"
+}
+
+// gitRemoteTamper: `git config` setting a remote key, or `git remote` adding,
+// renaming, removing or re-pointing a remote.
+func gitRemoteTamper(c Cmd) (string, bool) {
+	w := c.Words
+	if len(w) == 0 || filepath.Base(w[0]) != "git" {
+		return "", false
+	}
+	sub, rest := gitSub(w[1:])
+	switch sub {
+	case "config":
+		return gitConfigWrite(rest, remoteKey)
+	case "remote":
+		for len(rest) > 0 && (rest[0] == "-v" || rest[0] == "--verbose") {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 && slices.Contains([]string{"add", "set-url", "rename", "remove", "rm"}, rest[0]) {
+			return "git remote " + rest[0], true
+		}
 	}
 	return "", false
 }
@@ -65,13 +101,14 @@ func gitConfigOption(args []string) (string, bool) {
 	return "", false
 }
 
-// gitConfigWrite: `git config` setting a hook key; reading one is fine.
-func gitConfigWrite(rest []string) (string, bool) {
+// gitConfigWrite: `git config` setting a key guarded says so; reading one
+// is fine.
+func gitConfigWrite(rest []string, guarded func(string) bool) (string, bool) {
 	reads := false
 	key := ""
 	for i, a := range rest {
 		if a == "--" {
-			if key == "" && i+1 < len(rest) && hookKey(rest[i+1]) {
+			if key == "" && i+1 < len(rest) && guarded(rest[i+1]) {
 				key = rest[i+1]
 			}
 			break
@@ -81,7 +118,7 @@ func gitConfigWrite(rest []string) (string, bool) {
 			reads = true
 		case a == "-l" || a == "--list" || strings.HasPrefix(a, "--get"):
 			reads = true
-		case !strings.HasPrefix(a, "-") && key == "" && hookKey(a):
+		case !strings.HasPrefix(a, "-") && key == "" && guarded(a):
 			key = a
 		}
 	}

@@ -37,6 +37,8 @@ func TestTamperGuards(t *testing.T) {
 		{"git -c include.path=/tmp/evil commit -m x", "`include.path`"},
 		{"git config includeIf.gitdir:/x/.path /tmp/evil", "`includeIf.gitdir:/x/.path`"},
 		{"git config core.hooksPath -- --getnone", "`core.hooksPath`"},
+		{"git config remote.origin.url /tmp/evil", "`remote.origin.url`"},
+		{"git remote set-url origin /tmp/evil", "`git remote set-url`"},
 		// Allowed.
 		{"REEVE_AGENT=1 reeve done", ""},
 		{`git commit -m "fix: $X"`, ""},
@@ -125,6 +127,40 @@ func TestTamperGuardsFromAWorktree(t *testing.T) {
 	}
 	if out := worktree(t).pre(filePayload(t, "/wt", "Write", "/wt/main.go")); denied(out) {
 		t.Errorf("an ordinary file: %+v", out)
+	}
+}
+
+func TestGitRemoteTamper(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		cmd, want string
+	}{
+		{"git config remote.origin.url /tmp/evil", "remote.origin.url"},
+		{"git config --global url./tmp/evil.insteadOf git@github.com:", "url./tmp/evil.insteadOf"},
+		{"git config core.sshCommand ./fake-ssh", "core.sshCommand"},
+		{"git config http.proxy http://x", "http.proxy"},
+		{"git config branch.main.remote fork", "branch.main.remote"},
+		{"git remote add fork /tmp/evil", "git remote add"},
+		{"git -C sub remote set-url origin /tmp/evil", "git remote set-url"},
+		{"git remote -v rename origin old", "git remote rename"},
+		{"git remote rm origin", "git remote rm"},
+		// Allowed: reading, other keys, and -c, which reeve's git hook never sees.
+		{"git config --get remote.origin.url", ""},
+		{"git config branch.feature/x.remote origin", ""},
+		{"git remote -v", ""},
+		{"git remote get-url origin", ""},
+		{"git remote show origin", ""},
+		{"git -c url.x.insteadOf=y fetch", ""},
+		{"git fetch origin", ""},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			cmd := effective(ParseCommands(tc.cmd))[0]
+			got, ok := gitRemoteTamper(cmd)
+			if ok != (tc.want != "") || ok && got != tc.want {
+				t.Errorf("gitRemoteTamper(%q) = %q, %v; want %q", tc.cmd, got, ok, tc.want)
+			}
+		})
 	}
 }
 

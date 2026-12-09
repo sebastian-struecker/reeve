@@ -105,7 +105,9 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 
 // IsMerged needs all of these, and missing evidence means "not merged",
 // because reeve clean deletes merged sessions:
-//   - the branch tip is reachable from main;
+//   - main holds the branch: its tip is reachable from main, or it changes
+//     files since reeve-base and merging it would change nothing (a squash
+//     or rebase merge);
 //   - the tip moved off reeve-base, the commit reeve start branched from;
 //   - the branch's reflog shows work made on it (a commit, a real merge
 //     or a cherry-pick), not only fast-forwards to main's commits.
@@ -116,13 +118,11 @@ func IsMerged(repo, branch string) (bool, error) {
 	if err != nil || base == "" {
 		return false, err
 	}
-	main := gitx.BranchRef(gitx.DefaultBranch)
-	ref := gitx.BranchRef(branch)
-	anc, err := gitx.IsAncestor(repo, ref, main)
-	if err != nil || !anc {
+	held, err := mainHolds(repo, branch, base)
+	if err != nil || !held {
 		return false, err
 	}
-	tip, err := gitx.RevParse(repo, ref)
+	tip, err := gitx.RevParse(repo, gitx.BranchRef(branch))
 	if err != nil || tip == base {
 		return false, err
 	}
@@ -136,6 +136,23 @@ func IsMerged(repo, branch string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func mainHolds(repo, branch, base string) (bool, error) {
+	ref := gitx.BranchRef(branch)
+	anc, err := gitx.IsAncestor(repo, ref, gitx.BranchRef(gitx.DefaultBranch))
+	if err != nil || anc {
+		return anc, err
+	}
+	// A branch that changes no file would always "change nothing".
+	tree, err := gitx.TreeOf(repo, ref)
+	if err != nil {
+		return false, err
+	}
+	if baseTree, err := gitx.TreeOf(repo, base); err != nil || tree == baseTree {
+		return false, err
+	}
+	return gitx.ChangesNothing(repo, branch, gitx.DefaultBranch)
 }
 
 func ownWork(subject string) bool {

@@ -7,6 +7,7 @@ How to work:
 - Run the repo's own commands through reeve: `reeve test`, `reeve lint` and `reeve audit`. They run what the repo set up; extra arguments are passed on.
 - A command the repo marks as bare (such as a bare build) is blocked; the block says what to use instead.
 - `reeve status` shows the sessions.
+- When the human says the work is merged, run `reeve clean` from the main checkout, not the session's worktree: it brings main up to the remote's main and removes the merged sessions. Report what it kept, and why.
 - Work ends with `reeve done`. Run it {long_command}: it runs the checks and the review, then pushes the branch.
 - `reeve done` lists the review findings: answer each one with `reeve answer <id> fixed` or `reeve answer <id> "reason for not fixing"`, then run `reeve done` again. `reeve report` prints the full report.
 - A finding that asks to change what the work covers (add a command, a test suite or a check, or move tests between them) is the human's decision: ask them before answering it.

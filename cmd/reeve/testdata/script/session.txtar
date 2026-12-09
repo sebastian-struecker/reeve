@@ -49,5 +49,32 @@ stdout 'removed feature/coverage'
 exec git status --porcelain --ignored --untracked-files=all
 cmp stdout $WORK/ignored.status
 
+# Squash-merged on the remote: an agent's reeve clean brings main up to the
+# remote's main, keeps the worktree it runs in, and removes it from the clone.
+exec git init -q --bare -b main $WORK/remote.git
+exec git remote add origin $WORK/remote.git
+exec git push -q --no-verify origin main
+reeve start ship --type feature
+cp $WORK/ignored.status ../app-worktrees/ship/shipped.txt
+exec git -C ../app-worktrees/ship add shipped.txt
+exec git -C ../app-worktrees/ship commit -q -m 'ship'
+exec git -C ../app-worktrees/ship push -q --no-verify origin feature/ship
+exec git clone -q $WORK/remote.git $WORK/other
+exec git -C $WORK/other merge -q --squash origin/feature/ship
+exec git -C $WORK/other commit -q -m 'ship (#1)'
+exec git -C $WORK/other push -q origin main
+env CLAUDECODE=1
+cd ../app-worktrees/ship
+reeve clean
+stdout '^main updated to origin''s main \([0-9a-f]{7}\)$'
+stdout '^kept feature/ship: you are in its worktree '$WORKREAL'/repos/app-worktrees/ship; move to '$WORKREAL'/repos/app and run reeve clean again$'
+cd ../../app
+exists shipped.txt
+reeve clean
+stdout '^removed feature/ship \(merged into main\)$'
+! stdout 'main updated'
+! exists ../app-worktrees
+env CLAUDECODE=
+
 -- ignored.status --
 !! .claude/settings.local.json

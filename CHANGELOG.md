@@ -6,6 +6,18 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve clean` and `reeve start` first bring `main` up to the remote's
+  `main` (a fast-forward, never over uncommitted changes), so a merge on
+  GitHub is all it takes: tell the agent the work is merged and its
+  `reeve clean` removes the session. reeve's git hook lets an agent move
+  `main` only this way, and an agent may no longer change remotes or the
+  settings that say how git reaches them. Run `reeve init --git-hooks`, or
+  `reeve start`, to get the new hook.
+- A session that was squash- or rebase-merged counts as merged: `reeve
+  status` says so and `reeve clean` removes it.
+- `reeve clean` keeps the worktree it runs in, and says to run it from the
+  clone.
+
 - The rules reeve gives agents say that a review finding asking to change
   what the work covers, such as a new command, test suite or check, is
   yours to decide: the agent asks you before answering it.

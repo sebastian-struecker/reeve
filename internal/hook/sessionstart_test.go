@@ -67,7 +67,7 @@ func TestRulesNameOnlyExistingCommands(t *testing.T) {
 	t.Parallel()
 	known := map[string]bool{"start": true, "status": true, "done": true, "remove": true,
 		"test": true, "lint": true, "audit": true,
-		"answer": true, "report": true, "stacks": true}
+		"answer": true, "report": true, "stacks": true, "clean": true}
 	for _, m := range regexp.MustCompile("`reeve ([a-z]+)").FindAllStringSubmatch(rulesText, -1) {
 		if !known[m[1]] {
 			t.Errorf("rules name `reeve %s`, which doesn't exist yet", m[1])

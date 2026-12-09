@@ -86,6 +86,27 @@ func TestIsMerged(t *testing.T) {
 	}
 }
 
+func TestIsMergedSquashed(t *testing.T) {
+	testenv.Integration(t) // git
+	t.Parallel()
+	repo := testenv.Repo(t, nil)
+	wt := startSession(t, repo, "feature/x")
+	testenv.Write(t, filepath.Join(wt, "a.txt"), "a")
+	testenv.Git(t, wt, "add", "a.txt")
+	testenv.Git(t, wt, "commit", "-q", "-m", "work")
+	testenv.Git(t, repo, "merge", "-q", "--squash", "feature/x")
+	testenv.Git(t, repo, "commit", "-q", "-m", "squashed")
+	if m, err := IsMerged(repo, "feature/x"); err != nil || !m {
+		t.Fatalf("squash-merged: merged=%v err=%v", m, err)
+	}
+	testenv.Write(t, filepath.Join(wt, "b.txt"), "b")
+	testenv.Git(t, wt, "add", "b.txt")
+	testenv.Git(t, wt, "commit", "-q", "-m", "more work")
+	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
+		t.Fatalf("work after the squash: merged=%v err=%v", m, err)
+	}
+}
+
 func TestListSessions(t *testing.T) {
 	testenv.Integration(t) // git and the file system
 	t.Parallel()

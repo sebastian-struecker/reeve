@@ -48,6 +48,15 @@ func TestParseConfigValid(t *testing.T) {
 	}
 }
 
+// level does nothing any more, but configs from before still load.
+func TestParseConfigIgnoresLevel(t *testing.T) {
+	t.Parallel()
+	c, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()+"level: strict\n"))
+	if err != nil || c.Level != "strict" {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+}
+
 func TestParseConfigMinimal(t *testing.T) {
 	t.Parallel()
 	c, err := ParseConfig(".reeve/config.yaml", []byte(VersionLine()))
@@ -75,7 +84,6 @@ func TestParseConfigErrors(t *testing.T) {
 		{"unknown top-level key", VersionLine() + "levle: strict\n", []string{".reeve/config.yaml", `"levle"`, "line 2"}},
 		{"unknown nested key", VersionLine() + "commands:\n  tset: x\n", []string{".reeve/config.yaml", `"commands.tset"`}},
 		{"unknown reviewer key", VersionLine() + "reviewers:\n  - id: a\n    model: x\n", []string{`"reviewers[0].model"`}},
-		{"the removed level", VersionLine() + "level: strict\n", []string{".reeve/config.yaml", "level was removed", "lens: breaker", "line 2"}},
 		{"bad commits", VersionLine() + "commits: angular\n", []string{".reeve/config.yaml", `"angular"`, "conventional", "plain"}},
 		{"bad approvals", VersionLine() + "approvals: sometimes\n", []string{".reeve/config.yaml", `approvals "sometimes"`, "ask", "off"}},
 		{"blank approvals", VersionLine() + "approvals: \"\"\n", []string{`approvals ""`}},

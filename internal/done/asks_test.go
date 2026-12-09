@@ -138,6 +138,54 @@ func TestTestsAsk(t *testing.T) {
 	}
 }
 
+func TestReviewersAsk(t *testing.T) {
+	t.Parallel()
+	opus := config.Reviewer{ID: "opus", Run: "claude -p", Lens: "general"}
+	breaker := config.Reviewer{ID: "breaker", Run: "claude -p", Lens: "breaker"}
+	for _, tc := range []struct {
+		name         string
+		main, branch []config.Reviewer
+		detail       string
+	}{
+		{"the same", []config.Reviewer{opus, breaker}, []config.Reviewer{breaker, opus}, ""},
+		{"one added", []config.Reviewer{opus}, []config.Reviewer{opus, breaker}, ""},
+		{"none on main", nil, []config.Reviewer{opus}, ""},
+		{"the breaker dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{opus},
+			"reviewers: `breaker` dropped on this branch (it applies once merged)"},
+		{"all dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{},
+			"reviewers: `opus`, `breaker` dropped on this branch (it applies once merged)"},
+		{"a run line changed", []config.Reviewer{opus}, []config.Reviewer{{ID: "opus", Run: "true", Lens: "general"}},
+			"reviewers: `opus` changed on this branch (it applies once merged)"},
+		{"a lens changed, another dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{{ID: "breaker", Run: "claude -p", Lens: "general"}},
+			"reviewers: `opus` dropped; `breaker` changed on this branch (it applies once merged)"},
+	} {
+		a, ok := reviewersAsk(tc.main, tc.branch)
+		if a.Detail != tc.detail || ok != (tc.detail != "") {
+			t.Errorf("%s: got %+v, %v", tc.name, a, ok)
+		}
+	}
+}
+
+// Without its own list, the branch gets its providers' defaults.
+func TestBranchReviewers(t *testing.T) {
+	t.Parallel()
+	own := []config.Reviewer{{ID: "x", Run: "x"}}
+	for _, tc := range []struct {
+		name string
+		b    config.Config
+		want []config.Reviewer
+	}{
+		{"its own list", config.Config{Providers: []string{"claude"}, Reviewers: own}, own},
+		{"reviewers: []", config.Config{Providers: []string{"claude"}, Reviewers: []config.Reviewer{}}, []config.Reviewer{}},
+		{"its providers'", config.Config{Providers: []string{"claude"}}, config.ProviderReviewers([]string{"claude"})},
+		{"no provider", config.Config{}, nil},
+	} {
+		if got := branchReviewers(&tc.b); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v", tc.name, got)
+		}
+	}
+}
+
 func TestApprovalsAsk(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

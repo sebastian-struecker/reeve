@@ -110,16 +110,17 @@ you before a branch:
 - drops a glob from `main`'s `tests:`;
 - changes a file one of those lines runs: the Makefile or justfile in
   its folder, its `package.json` scripts, or a script file it names;
+- drops or changes a reviewer `main` has (its `run` or `lens`), counting
+  the providers' defaults when the branch sets no `reviewers:`;
 - sets `approvals: off`;
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
-Adding a line, a glob or a path asks nothing. An added `commands:` line
+Adding a line, a glob, a path or a reviewer asks nothing. An added `commands:` line
 runs on the branch straight away, unless the branch also drops or changes
 one of main's lines in that slot (other than one whose folder it deleted);
-an added glob counts once merged. Other
-edits under `.reeve/` (reviewers, providers) ask nothing; the reviewers see
-them in the diff like any other change.
+an added glob counts once merged. Other edits under `.reeve/` ask
+nothing; the reviewers see them in the diff like any other change.
 
 An added line can't skip or soften one of main's, but it runs with the same
 reach as the branch's tests: like them, it could change the tree main's

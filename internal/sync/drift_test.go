@@ -145,6 +145,24 @@ func TestRequiredDrift(t *testing.T) {
 	}
 }
 
+// level does nothing any more; at strict the fix says where the breaker went.
+func TestLevelDrift(t *testing.T) {
+	t.Parallel()
+	del := "delete level: from .reeve/config.yaml (on a branch, then reeve done)"
+	for _, tc := range []struct {
+		level string
+		want  []Drift
+	}{
+		{"", nil},
+		{"standard", []Drift{{"level: standard no longer does anything", del}}},
+		{"strict", []Drift{{"level: strict no longer does anything", del + "; to keep the breaker, list it with the default reviewer in reviewers: (docs/config.md, Reviewers)"}}},
+	} {
+		if got := levelDrift(tc.level); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: got %q, want %q", tc.level, got, tc.want)
+		}
+	}
+}
+
 // No reviewer fails reeve done's reviewers step, so it is drift;
 // reviewers: [] turns review off.
 func TestReviewerDrift(t *testing.T) {

@@ -9,17 +9,21 @@ versions, and each such change is listed here.
 - `reeve clean` counts a merged session whose worktree folder is already
   gone as removed, also when git had the worktree locked: it drops git's
   record and deletes the branch instead of failing.
-- **Breaking:** `level` is gone from `.reeve/config.yaml`, and so is
-  `reeve init --level`. A config that still sets it fails to load and says
-  what to do: delete the line. Each part of `strict` now has its own home:
+- `level` in `.reeve/config.yaml` no longer does anything, and
+  `reeve init --level` is gone. A config that sets it still loads; the
+  drift check says to delete the line. Each part of `strict` now has its
+  own home:
   - The breaker is an ordinary reviewer: add one with `lens: breaker` to
     `reviewers:` ([docs/config.md](docs/config.md#reviewers) shows the
-    entry). Providers no longer ship a default breaker.
+    entry). Providers no longer ship a default breaker, so a `strict` repo
+    reviews without one until it lists it.
   - A failing dependency audit blocks the push only when the branch
     changed a dependency file, as it did at `standard`.
   - Declining a `high` finding no longer waits for your approval on the
     terminal. Like every declined finding, it goes into the pull request
     snippet, where the reviewer sees it with the diff.
+- `reeve done` asks you before a branch drops or changes one of main's
+  reviewers, as it does for main's `commands:` lines.
 
 ## 0.16.1
 

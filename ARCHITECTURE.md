@@ -20,7 +20,7 @@ flowchart TD
 | 1 | `internal/provider` | loading and validating the providers, and their drivers: everything outside it and the drivers asks it instead of naming a tool |
 | 1 | `internal/provider/claude` | Claude Code's driver: running `claude` (marketplace, plugin enable/disable, whether it is enabled) and the hook wire format (decoding payloads into `event.Call`, encoding `event.Result`, Claude's tool names) |
 | 1 | `internal/runx` | running repo-configured commands: `sh -c`, signals, exit codes, shell quoting |
-| 2 | `internal/config` | `.reeve/config.yaml` (one version, no migrations), defaults, levels; `commands:` lines, the branch's own config |
+| 2 | `internal/config` | `.reeve/config.yaml` (one version, no migrations), defaults; `commands:` lines, the branch's own config |
 | 2 | `internal/state` | paths under `.git/reeve/`, session state in git config, the sessions, temporary folders named by pid and removed when that pid is gone, size-capped append files (the hook's error log and config-warning marker) |
 | 2 | `stacks` | the shipped stacks as data, `stacks/<id>/stack.yaml` (see [stacks/README.md](stacks/README.md)), embedded into the binary |
 | 2 | `internal/stacks` | loading and validating the stacks; recognising them at each location, with their keys; the suggestions `reeve init` offers (the repo's Makefile, justfile and `scripts/` entry points, then the stack's own command); the dependency files |
@@ -28,7 +28,7 @@ flowchart TD
 | 3 | `internal/flow` | `reeve init`, `start`, `status`, `clean`, `remove` |
 | 3 | `internal/hook` | `reeve hook <event>` on an `event.Call`: guards, the PostToolUse format check, the rules at SessionStart; per provider (its session keys, a block reported after the call where the tool can't block); what `reeve rules` prints |
 | 3 | `internal/slots` | the steps of `reeve test`, `reeve lint` and `reeve audit`, one per `commands:` line, run in its `dir:` or the repo root; an audit is not blocking unless the branch changed a dependency file |
-| 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines and test globs, changes to what the checks run, deleted test files), report; `reeve answer`, `reeve report` |
+| 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines, test globs and reviewers, changes to what the checks run, deleted test files), report; `reeve answer`, `reeve report` |
 | 3 | `internal/review` | the reviewer brief, running reviewer `run:` lines (through `runx`), parsing and merging findings |
 | 3 | `internal/sync` | keeping repo files in step: reeve's `.gitignore` block, the git hooks of `reeve init --git-hooks`, `reeve init --upgrade` (which rewrites that block), the drift check (shown by `reeve check` and done's report) |
 | 4 | `cmd/reeve` | thin CLI: parses arguments, tells an agent's call from a human's (`REEVE_AGENT=1`, a provider's `agent_env` set, or its `agent_process` among reeve's parent processes) and refuses an agent the human-only flags and commands, calls layer 3; for `reeve hook` it reads and writes the provider's format through its driver (`--provider`, `claude` when not given) |

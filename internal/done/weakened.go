@@ -8,11 +8,15 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
-// branchConfigAsks gathers what weakenedAsks, testsAsk and approvalsAsk compare: main's settings and the branch's own config, which
+// branchConfigAsks gathers what weakenedAsks, testsAsk, reviewersAsk and
+// approvalsAsk compare: main's settings and the branch's own config, which
 // takes over once merged.
 func (r *run) branchConfigAsks(b *config.Config) []ask {
 	out := weakenedAsks(r.settings.Commands, b.Commands, r.gone)
 	if a, ok := testsAsk(r.settings.Tests, b.Tests); ok {
+		out = append(out, a)
+	}
+	if a, ok := reviewersAsk(r.settings.Reviewers, branchReviewers(b)); ok {
 		out = append(out, a)
 	}
 	if a, ok := approvalsAsk(r.settings.Approvals, b.Approvals); ok {
@@ -76,6 +80,45 @@ func testsAsk(main, branch []string) (ask, bool) {
 	return ask{
 		Part:   "the change to tests",
 		Detail: fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", ")),
+	}, true
+}
+
+// branchReviewers are the reviewers the branch's config gives once merged:
+// its own list, or without one its providers' defaults.
+func branchReviewers(b *config.Config) []config.Reviewer {
+	if b.Reviewers != nil {
+		return b.Reviewers
+	}
+	return config.ProviderReviewers(b.Providers)
+}
+
+// reviewersAsk: a reviewer of main's that the branch drops, or whose run
+// line or lens it changes, stops reviewing as it did once merged. Adding
+// one asks nothing.
+func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
+	var dropped, changed []string
+	for _, m := range main {
+		i := slices.IndexFunc(branch, func(b config.Reviewer) bool { return b.ID == m.ID })
+		switch {
+		case i < 0:
+			dropped = append(dropped, "`"+m.ID+"`")
+		case branch[i].Run != m.Run || branch[i].Lens != m.Lens:
+			changed = append(changed, "`"+m.ID+"`")
+		}
+	}
+	if len(dropped)+len(changed) == 0 {
+		return ask{}, false
+	}
+	var what []string
+	if len(dropped) > 0 {
+		what = append(what, strings.Join(dropped, ", ")+" dropped")
+	}
+	if len(changed) > 0 {
+		what = append(what, strings.Join(changed, ", ")+" changed")
+	}
+	return ask{
+		Part:   "the change to reviewers",
+		Detail: fmt.Sprintf("reviewers: %s on this branch (it applies once merged)", strings.Join(what, "; ")),
 	}, true
 }
 

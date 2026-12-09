@@ -43,7 +43,10 @@ func (a Approvals) Asks() bool { return a != ApprovalsOff }
 type Config struct {
 	Version int `yaml:"version"`
 	// Drift warns when a listed provider isn't enabled in a clone.
-	Providers []string    `yaml:"providers,omitempty"`
+	Providers []string `yaml:"providers,omitempty"`
+	// Level is read and ignored: every reeve init before its removal wrote
+	// it, and the drift check says to delete it.
+	Level     string      `yaml:"level,omitempty"`
 	Commits   CommitStyle `yaml:"commits,omitempty"`
 	Approvals Approvals   `yaml:"approvals,omitempty"`
 	Commands  Commands    `yaml:"commands,omitempty"`
@@ -229,23 +232,11 @@ func walkStruct(n *yaml.Node, t reflect.Type, path string, unknown *[]string) {
 		}
 		ft, ok := fields[k.Value]
 		if !ok {
-			*unknown = append(*unknown, unknownKey(joinKey(path, k.Value), k.Line))
+			*unknown = append(*unknown, fmt.Sprintf("unknown key %q (line %d)", joinKey(path, k.Value), k.Line))
 			continue
 		}
 		walkKeys(val, ft, joinKey(path, k.Value), unknown)
 	}
-}
-
-// removedKeys say what replaced a key an earlier reeve read.
-var removedKeys = map[string]string{
-	"level": "level was removed: delete the line; for strict's breaker, add a reviewer with lens: breaker (docs/config.md, Reviewers)",
-}
-
-func unknownKey(key string, line int) string {
-	if why, ok := removedKeys[key]; ok {
-		return fmt.Sprintf("%s (line %d)", why, line)
-	}
-	return fmt.Sprintf("unknown key %q (line %d)", key, line)
 }
 
 func joinKey(path, k string) string {

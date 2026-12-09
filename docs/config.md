@@ -47,7 +47,7 @@ reviewers:
 | Key            | Runs |
 | -------------- | ---- |
 | `test`, `lint`, `audit` | One line or a list. A line is a shell command run from the repo root, or `{dir: <folder>, run: <command>}` to run it in a folder. Without `test` or `lint`, drift says so. [stacks.md](stacks.md#checks) says when each runs. |
-| `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. |
+| `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. It is stopped after 5 seconds, and you are told once per session; keep it quick (the formatter's own binary, not `npx`). |
 
 ## Levels
 

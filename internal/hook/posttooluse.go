@@ -11,8 +11,11 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/runx"
 )
 
-// A format check that runs longer is killed and logged, not reported to the agent.
-const formatTimeout = time.Second
+// A format check that runs longer is stopped and logged, not reported to the
+// agent; the user hears of it once per session.
+const formatTimeout = 5 * time.Second
+
+var errStopped = errors.New("stopped")
 
 const maxFormatOutput = 2000
 
@@ -26,8 +29,17 @@ func postToolUse(c *call, r *Repo) outcome {
 	if !ok {
 		return outcome{}
 	}
-	msg, err := r.formatCheck(p)
-	return formatOutcome(rel, msg, err)
+	msg, err := r.formatCheck(p, c.formatTimeout)
+	o := formatOutcome(rel, msg, err)
+	if errors.Is(err, errStopped) && firstWarning(r, formatMarker, c.sessionKey()) {
+		o.res = &event.Result{Message: slowFormat(c.formatTimeout)}
+	}
+	return o
+}
+
+// slowFormat tells the user, since the agent can't change main's config.
+func slowFormat(limit time.Duration) string {
+	return fmt.Sprintf("reeve: commands.format_check ran past %v and was stopped, so an edit it can't check in time goes unchecked for format. Point it at a quicker command on main, such as the formatter's own binary (node_modules/.bin/prettier rather than npx prettier).", limit)
 }
 
 // formatOutcome answers the edit; problem is the failed format check, or "".
@@ -39,23 +51,23 @@ func formatOutcome(rel, problem string, err error) outcome {
 	return outcome{res: &event.Result{Block: reason}, err: err}
 }
 
-func (r *Repo) formatCheck(p string) (string, error) {
+func (r *Repo) formatCheck(p string, limit time.Duration) (string, error) {
 	line := r.Settings.Commands.FormatCheck
 	if strings.TrimSpace(line) == "" {
 		return "", nil
 	}
 	cmd := strings.ReplaceAll(line, "{file}", runx.ShellQuote(p))
 	var out bytes.Buffer
-	code, _, err := runx.ShellEnv(r.Root(), cmd, nil, formatTimeout, runx.Streams{Stdout: &out, Stderr: &out})
-	return formatResult(cmd, code, out.String(), err)
+	code, _, err := runx.ShellEnv(r.Root(), cmd, nil, limit, runx.Streams{Stdout: &out, Stderr: &out})
+	return formatResult(cmd, limit, code, out.String(), err)
 }
 
 // formatResult is the problem to report, or the error to log: a check that
 // can't run or runs too long is reeve's problem, not the agent's.
-func formatResult(cmd string, code int, out string, err error) (string, error) {
+func formatResult(cmd string, limit time.Duration, code int, out string, err error) (string, error) {
 	switch {
 	case errors.Is(err, runx.ErrTimeout):
-		return "", fmt.Errorf("commands.format_check ran past %v and was stopped: %s", formatTimeout, cmd)
+		return "", fmt.Errorf("commands.format_check ran past %v and was %w: %s", limit, errStopped, cmd)
 	case err != nil:
 		return "", fmt.Errorf("commands.format_check: %w", err)
 	case code == 0:

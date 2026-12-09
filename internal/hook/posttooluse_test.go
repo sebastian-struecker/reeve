@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/event"
 	"github.com/sebastian-struecker/reeve/internal/runx"
@@ -48,7 +49,7 @@ func TestFormatResult(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			report, err := formatResult("fmt 'a b.txt'", tc.code, tc.out, tc.err)
+			report, err := formatResult("fmt 'a b.txt'", time.Second, tc.code, tc.out, tc.err)
 			if tc.report == "" && report != "" || !strings.Contains(report, tc.report) {
 				t.Errorf("report %q, want %q", report, tc.report)
 			}
@@ -92,16 +93,27 @@ func TestPostToolUseInARepo(t *testing.T) {
 	}
 }
 
-// The check really runs under formatTimeout: a slow one is logged, not reported.
+// Integration: the check really runs under its limit. A slow one is logged
+// and never blocks; the user is told once per session.
 func TestFormatCheckTimeout(t *testing.T) {
 	testenv.Integration(t)
 	repo := newRepo(t, map[string]string{".reeve/config.yaml": goodConfig + "commands:\n  format_check: 'sleep 5'\n"})
 	f := filepath.Join(repo, "a.txt")
 	write(t, f, "x\n")
-	if o := run(PostToolUse, payload(t, PostToolUse, repo, map[string]any{"tool": "Edit", "path": f})); o != nil {
-		t.Fatalf("timeout reported: %+v", o)
+	edit := func(session string) *event.Result {
+		c := payload(t, PostToolUse, repo, map[string]any{"tool": "Edit", "path": f, "session": session})
+		return Run(PostToolUse, Options{FormatTimeout: 100 * time.Millisecond}, func() (*event.Call, error) { return c, nil })
 	}
-	if log := readLog(t, repo); !strings.Contains(log, "ran past 1s") {
-		t.Fatalf("timeout not logged: %s", log)
+	if o := edit("s1"); o == nil || o.Block != "" || !strings.Contains(o.Message, "ran past 100ms") {
+		t.Fatalf("first timeout: %+v", o)
+	}
+	if o := edit("s1"); o != nil {
+		t.Fatalf("second timeout in the session: %+v", o)
+	}
+	if o := edit("s2"); o == nil || o.Message == "" {
+		t.Fatalf("first timeout in another session: %+v", o)
+	}
+	if log := readLog(t, repo); strings.Count(log, "ran past 100ms and was stopped") != 3 {
+		t.Fatalf("timeouts not logged: %s", log)
 	}
 }

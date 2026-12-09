@@ -12,6 +12,9 @@ versions, and each such change is listed here.
 - The review reports a dependency a change adds only when the change
   doesn't need it or the repo already has something that does the same
   job, so a needed one no longer asks for an answer.
+- `commands.format_check` may run for 5 seconds, not 1, and when it runs
+  past that you are told once per session instead of only in reeve's
+  error log.
 
 ## 0.14.0
 

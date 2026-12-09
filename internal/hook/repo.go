@@ -108,13 +108,19 @@ func (r *Repo) WorkDir() *state.WorkDir {
 // Root is the top of the worktree the hook runs in, symlinks resolved.
 func (r *Repo) Root() string { return r.dirs.Root }
 
-// firstWarning reports whether the session is unwarned, and marks it warned.
-func firstWarning(r *Repo, session string) bool {
+// The markers of the warnings given once per session.
+const (
+	configMarker = "config-warned"
+	formatMarker = "format-warned"
+)
+
+// firstWarning reports whether the session is unwarned about what name
+// marks, and marks it warned.
+func firstWarning(r *Repo, name, session string) bool {
 	w := r.WorkDir()
 	// One line per warned session, so concurrent sessions don't reset each
-	// other; keyed by main's commit too, so a new broken config on main
-	// warns again.
-	marker := filepath.Join(w.Dir, "config-warned")
+	// other; keyed by main's commit too, so a new config on main warns again.
+	marker := filepath.Join(w.Dir, name)
 	key := r.MainSHA + " " + session
 	if b, err := os.ReadFile(marker); err == nil && session != "" {
 		for _, line := range strings.Split(string(b), "\n") {
@@ -139,7 +145,7 @@ func (r *Repo) logError(event string, err error, at time.Time) {
 	state.AppendLine(filepath.Join(w.Dir, "hook-errors.log"), fmt.Sprintf("%s %s: %s", at.Format(time.RFC3339), event, msg), maxLogSize)
 }
 
-// maxLogSize caps the hook's own appended files: its error log and the config warnings.
+// maxLogSize caps the hook's own appended files: its error log and the warning markers.
 const maxLogSize = 256 << 10
 
 func (r *Repo) settings() *config.Settings { return r.Settings }

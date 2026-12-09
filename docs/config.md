@@ -90,9 +90,9 @@ kind:
 | `chore` | behaviour stays the same (`behaviour-change`); no test is weakened (`weakened-test`) |
 
 On a fix, the breaker starts from the bug the fix targets. When the change
-edits a dependency file, the general lens also reports each dependency it
-adds (`new-dependency`): whether the change needs it, and whether the repo
-already has something that does the same job.
+edits a dependency file, the general lens also checks each dependency it
+adds, and reports one (`new-dependency`) when the change doesn't need it or
+the repo already has something that does the same job.
 
 Each finding blocks the push until it has an answer:
 `reeve answer <id> fixed` or `reeve answer <id> "why not"`. The next

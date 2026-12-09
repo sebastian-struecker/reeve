@@ -9,6 +9,9 @@ versions, and each such change is listed here.
 - `reeve done` first brings `main` up to the remote's `main`, as `reeve
   start` and `reeve clean` do, so a branch is rebased on and reviewed
   against what was merged there, not a `main` that fell behind.
+- The review reports a dependency a change adds only when the change
+  doesn't need it or the repo already has something that does the same
+  job, so a needed one no longer asks for an answer.
 
 ## 0.14.0
 

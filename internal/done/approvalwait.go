@@ -70,7 +70,10 @@ func (r *run) branchMoved() string {
 	return ""
 }
 
-// settleTestFiles brings the test files step up to the approval, for the report.
+// settleTestFiles brings the test files step up to the approval, for the
+// report. It is the only step that waits for an approval: a possible
+// secret fails its step before the run gets here. A new kind of item whose
+// step waits needs settling here too.
 func (r *run) settleTestFiles() {
 	for i := range r.steps {
 		if r.steps[i].Name == testFilesStep && r.steps[i].Status == Wait {

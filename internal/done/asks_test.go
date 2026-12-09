@@ -207,19 +207,22 @@ func TestApprovalsAsk(t *testing.T) {
 }
 
 // An approval holds for the change from main's content to the branch's, so
-// main changing the file asks again.
+// main changing the file, or another edit on the branch, asks again.
 func TestRunFileAskKey(t *testing.T) {
 	t.Parallel()
 	checks := []check{{"", "make test", "test (make test)"}}
-	head := reader(map[string]string{"Makefile": "test:\n\ttrue\n"})
-	key := func(mainMakefile string) string {
-		asks := lineAsks(checks, reader(map[string]string{"Makefile": mainMakefile}), head)
+	key := func(onMain, onBranch string) string {
+		asks := lineAsks(checks, reader(map[string]string{"Makefile": onMain}), reader(map[string]string{"Makefile": onBranch}))
 		if len(asks) != 1 {
 			t.Fatalf("got %d asks", len(asks))
 		}
 		return asks[0].Key
 	}
-	if key("test:\n\tgo test ./...\n") == key("test:\n\tgo test -race ./...\n") {
+	const main, branch = "test:\n\tgo test ./...\n", "test:\n\ttrue\n"
+	if key(main, branch) == key("test:\n\tgo test -race ./...\n", branch) {
 		t.Error("main changing the file kept the key")
+	}
+	if key(main, branch) == key(main, "test:\n\texit 0\n") {
+		t.Error("another edit on the branch kept the key")
 	}
 }

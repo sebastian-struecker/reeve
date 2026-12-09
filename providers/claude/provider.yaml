@@ -22,7 +22,3 @@ reviewers:
   - id: opus
     run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
     lens: general
-breaker:
-  id: breaker
-  run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
-  lens: breaker

@@ -96,14 +96,14 @@ The slot decides when a check runs and whether it blocks:
 | ------- | ------------------------------- | ------------------------------------------------------- | ---------------------------------- | ------------- |
 | `lint`  | first, before any reviewer starts | when it fails | yes | `reeve lint` |
 | `test`  | beside the reviewers, once lint and audit passed | when it fails | yes | `reeve test` |
-| `audit` | after lint, before any reviewer starts | when it fails and the branch changed a dependency file, or at `strict` | no: advisories change outside the repo | `reeve audit` |
+| `audit` | after lint, before any reviewer starts | when it fails and the branch changed a dependency file | no: advisories change outside the repo | `reeve audit` |
 
 - **A missing tool** fails its step, like any other failure: install it
   or change the line.
 - **Audits** check dependencies against advisories outside the repo, so
   a failure blocks only when the branch changed a dependency file (any
-  recognised stack's: `go.sum`, `package-lock.json`, …), or at level
-  `strict`. Otherwise it shows as "not blocking".
+  recognised stack's: `go.sum`, `package-lock.json`, …). Otherwise it
+  shows as "not blocking".
 - **A rerun on the same tree.** A `test` or `lint` step that passed on
   the commit's tree doesn't run again in `reeve done` ("passed on this
   tree before"), so answering findings or approving costs no second test

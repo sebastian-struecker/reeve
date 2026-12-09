@@ -21,25 +21,24 @@ func TestRenderConfigGolden(t *testing.T) {
 	t.Parallel()
 	want := `# reeve settings for this repo. reeve reads them from main; anything not set
 # here comes from reeve's defaults.
-` + config.VersionLine() + `level: standard
-providers: [claude]
+` + config.VersionLine() + `providers: [claude]
 # The repo's checks: reeve done runs each line of test, lint and audit
 # (a {dir, run} line in that folder, any other from the repo root), and
 # format_check after each edit ({file} is the edited file).
 `
-	if got := mustRender(t, initReport{level: config.Standard, chosen: []string{"claude"}}); got != want {
+	if got := mustRender(t, initReport{chosen: []string{"claude"}}); got != want {
 		t.Errorf("config:\n%s\nwant:\n%s", got, want)
 	}
 }
 
 func TestRenderConfigParses(t *testing.T) {
 	t.Parallel()
-	out := mustRender(t, initReport{level: config.Strict, chosen: []string{}})
+	out := mustRender(t, initReport{chosen: []string{}})
 	c, err := config.ParseConfig("config.yaml", []byte(out))
 	if err != nil {
 		t.Fatalf("%q: err=%v", out, err)
 	}
-	if c.Version != config.Version || c.Level != config.Strict || len(c.Providers) != 0 {
+	if c.Version != config.Version || len(c.Providers) != 0 {
 		t.Fatalf("%q: got %+v", out, c)
 	}
 }
@@ -47,7 +46,7 @@ func TestRenderConfigParses(t *testing.T) {
 // The commands taken on init's terminal, in the order taken, below the comment.
 func TestRenderConfigTakenCommands(t *testing.T) {
 	t.Parallel()
-	out := mustRender(t, initReport{level: config.Standard, taken: []suggestion{
+	out := mustRender(t, initReport{taken: []suggestion{
 		{key: "go", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "true"}}},
 		{key: "node@web", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm run test"}}},
 	}})
@@ -64,7 +63,7 @@ func TestRenderConfigTakenCommands(t *testing.T) {
 // The recognised stacks' test globs go under tests:, after the commands.
 func TestRenderConfigTests(t *testing.T) {
 	t.Parallel()
-	out := mustRender(t, initReport{level: config.Standard, tests: []string{"**/*_test.go", "**/__tests__/**"}})
+	out := mustRender(t, initReport{tests: []string{"**/*_test.go", "**/__tests__/**"}})
 	if want := testsComment + "tests:\n  - '**/*_test.go'\n  - '**/__tests__/**'\n"; !strings.HasSuffix(out, want) {
 		t.Fatalf("got:\n%s", out)
 	}
@@ -72,7 +71,7 @@ func TestRenderConfigTests(t *testing.T) {
 	if err != nil || len(c.Tests) != 2 || !c.IsTestFile("x/a_test.go") {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if out := mustRender(t, initReport{level: config.Standard}); strings.Contains(out, "tests:") {
+	if out := mustRender(t, initReport{}); strings.Contains(out, "tests:") {
 		t.Fatalf("no globs, still a tests: key:\n%s", out)
 	}
 }
@@ -80,7 +79,7 @@ func TestRenderConfigTests(t *testing.T) {
 // Without any taken, reeve init writes no commands: at all.
 func TestRenderConfigNoCommands(t *testing.T) {
 	t.Parallel()
-	if out := mustRender(t, initReport{level: config.Standard}); strings.Contains(out, "\ncommands:") {
+	if out := mustRender(t, initReport{}); strings.Contains(out, "\ncommands:") {
 		t.Fatalf("empty:\n%s", out)
 	}
 }
@@ -88,7 +87,7 @@ func TestRenderConfigNoCommands(t *testing.T) {
 // Told to go without review, init writes reviewers: [], which reeve done takes as a choice.
 func TestRenderConfigNoReview(t *testing.T) {
 	t.Parallel()
-	out := mustRender(t, initReport{level: config.Standard, noReview: true})
+	out := mustRender(t, initReport{noReview: true})
 	s, err := config.Merge("config.yaml", []byte(out))
 	if err != nil || !s.ReviewersSet || len(s.Reviewers) != 0 {
 		t.Fatalf("%q: %+v %v", out, s, err)

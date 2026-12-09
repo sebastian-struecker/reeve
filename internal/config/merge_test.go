@@ -12,12 +12,12 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Level != Standard {
-		t.Errorf("level %q", d.Level)
+	if d.Commits != Conventional {
+		t.Errorf("commits %q", d.Commits)
 	}
 	// Reviewers come from the providers; the defaults name none.
-	if len(d.Reviewers) != 0 || d.Breaker.Run != "" {
-		t.Errorf("reviewers %+v, breaker %+v", d.Reviewers, d.Breaker)
+	if len(d.Reviewers) != 0 {
+		t.Errorf("reviewers %+v", d.Reviewers)
 	}
 	wantFlags := []string{"--skip-review", "--skip-checks", "--skip-tests", "--force", "--no-git-hooks"}
 	if !reflect.DeepEqual(d.Guards.HumanOnly.Flags, wantFlags) {
@@ -40,22 +40,17 @@ func TestReviewersComeFromProviders(t *testing.T) {
 		t.Errorf("reviewers %+v (set %v)", s.Reviewers, s.ReviewersSet)
 	}
 	// A branch's own Claude settings (hooks, plugins) can't weaken its reviewer.
-	for _, run := range []string{s.Reviewers[0].Run, s.Breaker.Run} {
-		for _, flag := range []string{"--tools Read,Grep,Glob", "--setting-sources user", "--strict-mcp-config"} {
-			if !strings.Contains(run, flag) {
-				t.Errorf("reviewer run line %q lacks %s", run, flag)
-			}
+	for _, flag := range []string{"--tools Read,Grep,Glob", "--setting-sources user", "--strict-mcp-config"} {
+		if !strings.Contains(s.Reviewers[0].Run, flag) {
+			t.Errorf("reviewer run line %q lacks %s", s.Reviewers[0].Run, flag)
 		}
-	}
-	if s.Breaker.Lens != "breaker" || s.Breaker.ID == "" {
-		t.Errorf("breaker %+v", s.Breaker)
 	}
 
 	none, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: []\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(none.Reviewers) != 0 || none.ReviewersSet || none.Breaker.Run != "" {
+	if len(none.Reviewers) != 0 || none.ReviewersSet {
 		t.Errorf("no provider: %+v", none)
 	}
 	own, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: [claude]\nreviewers: []\n"))
@@ -77,8 +72,8 @@ func TestMergeMissingKeysComeFromDefaults(t *testing.T) {
 	if s.Version != Version || !reflect.DeepEqual(s.Commands.Test, Lines{{Run: "go test ./..."}}) {
 		t.Errorf("repo values lost: %+v", s)
 	}
-	if s.Level != Standard {
-		t.Errorf("level %q, want default standard", s.Level)
+	if s.Commits != Conventional {
+		t.Errorf("commits %q, want default conventional", s.Commits)
 	}
 	// Its provider's reviewers.
 	if !reflect.DeepEqual(s.Reviewers, ProviderReviewers([]string{"claude"})) {
@@ -104,8 +99,8 @@ func TestMergeRepoReviewersReplaceDefaultList(t *testing.T) {
 
 func TestMergeRepoScalarOverridesDefault(t *testing.T) {
 	t.Parallel()
-	s, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: [claude]\nlevel: strict\n"))
-	if err != nil || s.Level != Strict {
+	s, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: [claude]\ncommits: plain\n"))
+	if err != nil || s.Commits != Plain {
 		t.Fatalf("got %+v, %v", s, err)
 	}
 }
@@ -147,12 +142,12 @@ func TestMergeMapsRules(t *testing.T) {
 
 func TestMergeNullMeansAbsent(t *testing.T) {
 	t.Parallel()
-	s, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: [claude]\nlevel:\nreviewers:\ncommands:\n"))
+	s, err := Merge(".reeve/config.yaml", []byte(VersionLine()+"providers: [claude]\ncommits:\nreviewers:\ncommands:\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Level != Standard {
-		t.Errorf("level %q, want default standard", s.Level)
+	if s.Commits != Conventional {
+		t.Errorf("commits %q, want default conventional", s.Commits)
 	}
 	if !reflect.DeepEqual(s.Reviewers, ProviderReviewers([]string{"claude"})) || s.ReviewersSet {
 		t.Errorf("reviewers %+v, want claude's", s.Reviewers)
@@ -170,10 +165,10 @@ func TestMergeExplicitEmptyListReplaces(t *testing.T) {
 	}
 }
 
-func TestMergeEmptyLevelIsAnError(t *testing.T) {
+func TestMergeEmptyCommitsIsAnError(t *testing.T) {
 	t.Parallel()
-	for _, y := range []string{VersionLine() + "providers: [claude]\nlevel: \"\"\n", VersionLine() + "providers: [claude]\nlevel: ''\n"} {
-		if _, err := Merge(".reeve/config.yaml", []byte(y)); err == nil || !strings.Contains(err.Error(), "level") {
+	for _, y := range []string{VersionLine() + "providers: [claude]\ncommits: \"\"\n", VersionLine() + "providers: [claude]\ncommits: ''\n"} {
+		if _, err := Merge(".reeve/config.yaml", []byte(y)); err == nil || !strings.Contains(err.Error(), "commits") {
 			t.Errorf("%q: got %v", y, err)
 		}
 	}

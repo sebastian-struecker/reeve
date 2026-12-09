@@ -38,7 +38,6 @@ func renderConfig(r initReport) (string, error) {
 	var b strings.Builder
 	b.WriteString(configHeader)
 	b.WriteString(config.VersionLine())
-	fmt.Fprintf(&b, "level: %s\n", r.level)
 	fmt.Fprintf(&b, "providers: [%s]\n", strings.Join(r.chosen, ", "))
 	if r.noReview {
 		b.WriteString(noReviewers)

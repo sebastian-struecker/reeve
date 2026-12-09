@@ -50,7 +50,7 @@ func TestTestFilesNote(t *testing.T) {
 // terminal the run hands over for the human's approval.
 func TestDeletingATestFileNeedsYou(t *testing.T) {
 	testenv.Integration(t)
-	dir := session(t, config.VersionLine()+"providers: [claude]\nlevel: standard\nreviewers: []\ntests: [\"**/*_test.go\"]\n")
+	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\ntests: [\"**/*_test.go\"]\n")
 	testenv.Git(t, dir, "checkout", "-q", "main")
 	testenv.Write(t, filepath.Join(dir, "x_test.go"), "package x\n")
 	testenv.Git(t, dir, "add", ".")

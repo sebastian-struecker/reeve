@@ -26,7 +26,7 @@ commas, or `none`).
 | Key | Meaning |
 |-----|---------|
 | `name` | The tool's name, as messages and the README's Providers table show it. |
-| `order` | A positive number, unique among the providers. Lower comes first: in `reeve init`'s list, and for the breaker. |
+| `order` | A positive number, unique among the providers. Lower comes first in `reeve init`'s list. |
 | `launch` | The command that starts the tool; `reeve start` run by a human prints `cd <worktree> && <launch>`. |
 | `agent_env` | Environment variables the tool sets for the commands its agent runs. Any of them set means "an agent ran this": human-only flags are refused and `reeve done` asks nobody to approve. |
 | `agent_process` | The tool's program names (optional). reeve run below one of them counts as run by an agent, even with the `agent_env` variables unset: human-only flags are refused and `reeve done` asks nobody to approve. |
@@ -36,7 +36,6 @@ commas, or `none`).
 | `enter_worktree` | How the agent moves its running session into a worktree, as a sentence naming `{path}` (optional). `reeve start` run by the agent prints its own tool's sentence (all of them when its environment names none) instead of the launch line; without it, the agent is told to run every command in the worktree. |
 | `local_files` | Untracked files the plugin keeps in the repo (relative paths). `reeve start` copies them into a new worktree, `reeve clean` ignores an unchanged copy, `reeve remove` deletes them when they are left empty, and reeve's `.gitignore` block lists them. |
 | `reviewers` | Default reviewers, as in `.reeve/config.yaml` (`id`, `run`, `lens`). Their IDs must be unique across all providers. |
-| `breaker` | The default breaker reviewer, used at level `strict`. |
 | `bare_hook` | `true` for the provider a plain `reeve hook <event>`, with no `--provider`, is for. At most one provider sets it; Claude Code does, because its plugin called reeve that way before 0.3. |
 
 ## The driver

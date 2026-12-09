@@ -8,8 +8,7 @@ reeve too, with less help while the agent works.
 - **Guards and edit checks** while the agent works: the plugin's
   hooks call `reeve hook` on every tool call ([hooks.md](hooks.md)).
 - **Reviewers:** a repo that sets no `reviewers:` gets every listed
-  provider's default reviewers; at level `strict` the breaker is the
-  first provider's.
+  provider's default reviewers.
 - **Sessions:** `reeve start` prints each provider's launch command (to
   an agent, its own tool's `enter_worktree`) and copies its local files
   into the new worktree; `reeve clean` and reeve's `.gitignore` block

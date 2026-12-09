@@ -1,7 +1,6 @@
 # reeve done: feature/x
 
 - When: 2026-12-05 10:30 (took 61.5s)
-- Level: strict
 - Commit: 0123456 on main fedcba9
 - Result: failed: test; 1 finding to answer
 

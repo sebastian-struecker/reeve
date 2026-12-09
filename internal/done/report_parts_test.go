@@ -12,9 +12,9 @@ import (
 func TestWriteHeader(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder
-	d := reportData{Branch: "fix/x", Level: "strict", When: time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC), Took: 1500 * time.Millisecond}
+	d := reportData{Branch: "fix/x", When: time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC), Took: 1500 * time.Millisecond}
 	writeHeader(&b, d)
-	want := "# reeve done: fix/x\n\n- When: 2026-12-01 09:30 (took 1.5s)\n- Level: strict\n- Result: every step passed, every finding answered\n"
+	want := "# reeve done: fix/x\n\n- When: 2026-12-01 09:30 (took 1.5s)\n- Result: every step passed, every finding answered\n"
 	if b.String() != want {
 		t.Errorf("no head:\n%s", b.String())
 	}

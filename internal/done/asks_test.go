@@ -138,24 +138,6 @@ func TestTestsAsk(t *testing.T) {
 	}
 }
 
-func TestLevelAsk(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		main, branch config.Level
-		part         string
-	}{
-		{config.Standard, "", ""},
-		{config.Standard, config.Strict, ""},
-		{config.Strict, "", "lowering level to standard"},
-		{config.Strict, config.Strict, ""},
-	} {
-		a, ok := levelAsk(tc.main, tc.branch)
-		if a.Part != tc.part || ok != (tc.part != "") {
-			t.Errorf("%s -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
-		}
-	}
-}
-
 func TestApprovalsAsk(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

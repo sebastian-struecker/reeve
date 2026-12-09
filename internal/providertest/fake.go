@@ -29,7 +29,6 @@ enter_worktree: "Run faketool's chdir {path}, and work only there."
 local_files: [.faketool/settings.json]
 reviewers:
   - {id: fake-reviewer, run: faketool review, lens: general}
-breaker: {id: fake-breaker, run: faketool review, lens: breaker}
 `
 
 var once sync.Once

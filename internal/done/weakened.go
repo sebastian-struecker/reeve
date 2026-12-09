@@ -8,15 +8,11 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
-// branchConfigAsks gathers what weakenedAsks, testsAsk, levelAsk and
-// approvalsAsk compare: main's settings and the branch's own config, which
+// branchConfigAsks gathers what weakenedAsks, testsAsk and approvalsAsk compare: main's settings and the branch's own config, which
 // takes over once merged.
 func (r *run) branchConfigAsks(b *config.Config) []ask {
 	out := weakenedAsks(r.settings.Commands, b.Commands, r.gone)
 	if a, ok := testsAsk(r.settings.Tests, b.Tests); ok {
-		out = append(out, a)
-	}
-	if a, ok := levelAsk(r.settings.Level, b.Level); ok {
 		out = append(out, a)
 	}
 	if a, ok := approvalsAsk(r.settings.Approvals, b.Approvals); ok {
@@ -80,22 +76,6 @@ func testsAsk(main, branch []string) (ask, bool) {
 	return ask{
 		Part:   "the change to tests",
 		Detail: fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", ")),
-	}, true
-}
-
-// levelAsk: a lower level once merged turns the breaker, the decline
-// approval and blocking audits without a dependency change off.
-func levelAsk(main, branch config.Level) (ask, bool) {
-	if branch == "" {
-		branch = config.Standard // reeve's default
-	}
-	order := []config.Level{config.Standard, config.Strict}
-	if slices.Index(order, branch) >= slices.Index(order, main) {
-		return ask{}, false
-	}
-	return ask{
-		Part:   fmt.Sprintf("lowering level to %s", branch),
-		Detail: fmt.Sprintf("level: %s on main, %s on this branch (it applies once merged)", main, branch),
 	}, true
 }
 

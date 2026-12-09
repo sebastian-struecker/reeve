@@ -9,7 +9,6 @@ key is an error.
 ```yaml
 version: 1
 providers: [claude]
-level: standard
 commits: conventional
 commands:
   test:
@@ -34,7 +33,6 @@ reviewers:
 | --------------- | ------------ |
 | `version`       | The config format, `1`. reeve reads only this version. |
 | `providers`     | The agent tools whose plugins this repo uses. |
-| `level`         | `standard` (the default) or `strict`; see below. |
 | `commits`       | How reeve words the commits it makes: `conventional` or `plain`. |
 | `approvals`     | `ask` (the default) or `off`; see [What a branch may change](#what-a-branch-may-change). |
 | `commands`      | The checks below. |
@@ -48,18 +46,6 @@ reviewers:
 | -------------- | ---- |
 | `test`, `lint`, `audit` | One line or a list. A line is a shell command run from the repo root, or `{dir: <folder>, run: <command>}` to run it in a folder. Without `test` or `lint`, drift says so. [stacks.md](stacks.md#checks) says when each runs. |
 | `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. It is stopped after 5 seconds: you are told, and the session skips it from then on. Keep it quick (the formatter's own binary, not a launcher like `npx`). |
-
-## Levels
-
-| Level      | Reviewers                         | Approvals                                  | Dependency audit blocks            |
-| ---------- | --------------------------------- | ------------------------------------------ | ---------------------------------- |
-| `standard` | the reviewers                     | [what a branch may change](#what-a-branch-may-change) | when a dependency file changed     |
-| `strict`   | the reviewers plus a breaker lens | the same, and declining a `high` finding   | always                             |
-
-At `strict`, an agent that declines a `high` finding (answers it with a
-reason, not `fixed`) needs your approval on the terminal before the push.
-
-Guards, lint, tests and the secrets scan run at every level.
 
 ## Reviewers
 
@@ -78,7 +64,19 @@ on stdout, `[]` for none.
 ```
 
 A reviewer that changes files fails the review. `lens` is `general` or
-`breaker` (looks for ways to break the change).
+`breaker` (looks for ways to break the change). No reviewer is a breaker
+by default; since `reviewers:` replaces the providers' list, a repo that
+wants one lists both:
+
+```yaml
+reviewers:
+  - id: opus
+    run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
+    lens: general
+  - id: breaker
+    run: claude -p --model opus --tools Read,Grep,Glob --strict-mcp-config --setting-sources user --no-session-persistence
+    lens: breaker
+```
 
 The brief also says what the session's task type asks, each with a finding
 kind:
@@ -112,7 +110,7 @@ you before a branch:
 - drops a glob from `main`'s `tests:`;
 - changes a file one of those lines runs: the Makefile or justfile in
   its folder, its `package.json` scripts, or a script file it names;
-- lowers `level`, or sets `approvals: off`;
+- sets `approvals: off`;
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
@@ -129,9 +127,7 @@ lines check. The reviewers see it in the diff.
 
 With `approvals: off` on `main`, `reeve done` asks none of these: each
 becomes a note in the report, and the hook no longer blocks deleting a
-test file. A branch that turns approvals off is itself asked about, as
-lowering `level` is. Declining a `high` finding at `strict` is still
-asked.
+test file. A branch that turns approvals off is itself asked about.
 
 ## Secrets scan
 

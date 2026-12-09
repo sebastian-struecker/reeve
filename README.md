@@ -141,7 +141,6 @@ to an agent.
 ```yaml
 version: 1
 providers: [claude]
-level: standard            # standard or strict
 commands:
   test: go test ./...
   lint: go vet ./...

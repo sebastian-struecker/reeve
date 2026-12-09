@@ -16,8 +16,8 @@ func TestShippedProviders(t *testing.T) {
 	if c.Name != "Claude Code" || c.Launch != "claude" || !c.BlocksBefore {
 		t.Errorf("claude = %+v", c)
 	}
-	if len(c.Reviewers) != 1 || c.Reviewers[0].ID != "opus" || c.Breaker == nil {
-		t.Errorf("claude reviewers = %+v, breaker %+v", c.Reviewers, c.Breaker)
+	if len(c.Reviewers) != 1 || c.Reviewers[0].ID != "opus" {
+		t.Errorf("claude reviewers = %+v", c.Reviewers)
 	}
 	if b, ok := Bare(); !ok || b != c {
 		t.Errorf("Bare = %v, want claude", b)
@@ -47,7 +47,6 @@ func TestParseRejects(t *testing.T) {
 		{"agent process with a folder", "t", good + "agent_process: [bin/tool]\n", "must be a program's name"},
 		{"local file outside the repo", "t", good + "local_files: [../x]\n", "clean path inside the repo"},
 		{"reviewer without run", "t", good + "reviewers: [{id: r}]\n", "needs an id and a run line"},
-		{"breaker without id", "t", good + "breaker: {run: x}\n", "needs an id and a run line"},
 		{"id none", "none", good, "can't be a provider ID"},
 		{"id with a comma", "a,b", good, "can't be a provider ID"},
 	} {

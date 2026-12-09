@@ -41,7 +41,6 @@ type Provider struct {
 	EnterWorktree string     `yaml:"enter_worktree"`
 	LocalFiles    []string   `yaml:"local_files"`
 	Reviewers     []Reviewer `yaml:"reviewers"`
-	Breaker       *Reviewer  `yaml:"breaker"`
 	BareHook      bool       `yaml:"bare_hook"`
 
 	Driver Driver `yaml:"-"`
@@ -245,12 +244,8 @@ func (p *Provider) pathProblems() []string {
 }
 
 func (p *Provider) reviewerProblems() []string {
-	rs := p.Reviewers
-	if p.Breaker != nil {
-		rs = append(slices.Clone(rs), *p.Breaker)
-	}
 	var errs []string
-	for _, r := range rs {
+	for _, r := range p.Reviewers {
 		if r.ID == "" || strings.TrimSpace(r.Run) == "" {
 			errs = append(errs, "every reviewer needs an id and a run line")
 		}

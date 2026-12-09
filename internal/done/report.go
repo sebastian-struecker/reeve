@@ -17,18 +17,18 @@ import (
 )
 
 type reportData struct {
-	Branch, Level string
-	Head, Main    string
-	When          time.Time
-	Took          time.Duration
-	Steps         []Step
-	Findings      []review.Finding // ranked
-	Answers       map[string]string
-	HumanSkips    []string // the human-only skip flags used
-	Approvals     []string // approvals given on the terminal
-	Notes         []string
-	Drift         []string // how the repo is behind this reeve, each with its fix
-	Commands      []string // the branch's changes to the command lines, not-blocking audits
+	Branch     string
+	Head, Main string
+	When       time.Time
+	Took       time.Duration
+	Steps      []Step
+	Findings   []review.Finding // ranked
+	Answers    map[string]string
+	HumanSkips []string // the human-only skip flags used
+	Approvals  []string // approvals given on the terminal
+	Notes      []string
+	Drift      []string // how the repo is behind this reeve, each with its fix
+	Commands   []string // the branch's changes to the command lines, not-blocking audits
 }
 
 func (d reportData) result() string {
@@ -76,7 +76,6 @@ func renderReport(d reportData) string {
 func writeHeader(b *strings.Builder, d reportData) {
 	fmt.Fprintf(b, "# reeve done: %s\n\n", d.Branch)
 	fmt.Fprintf(b, "- When: %s (took %.1fs)\n", d.When.Format("2006-01-02 15:04"), d.Took.Seconds())
-	fmt.Fprintf(b, "- Level: %s\n", d.Level)
 	if d.Head != "" {
 		fmt.Fprintf(b, "- Commit: %s on main %s\n", short(d.Head), short(d.Main))
 	}
@@ -180,7 +179,7 @@ func (r *run) writeReport(started time.Time, code int) {
 	findings, answers := r.current()
 	drift := reevesync.ReportLines(r.root, r.settings)
 	d := reportData{
-		Branch: r.branch, Level: string(r.settings.Level), Head: r.headSHA, Main: r.mainSHA,
+		Branch: r.branch, Head: r.headSHA, Main: r.mainSHA,
 		When: started, Took: r.d.now().Sub(started), Steps: r.steps,
 		Findings: findings, Answers: answers, HumanSkips: r.o.Skips.lines(), Approvals: r.approvals, Notes: r.notes,
 		Drift: drift, Commands: r.commandLines(),

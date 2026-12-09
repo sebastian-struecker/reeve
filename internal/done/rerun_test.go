@@ -16,7 +16,7 @@ import (
 // same tree runs no test again and approves the change to what main's checks run.
 func TestTheHumansRerunReusesPassedSteps(t *testing.T) {
 	testenv.Integration(t)
-	dir := session(t, config.VersionLine()+"providers: [claude]\nlevel: standard\nreviewers: []\ncommands:\n  test: sh t.sh\n")
+	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\ncommands:\n  test: sh t.sh\n")
 	testenv.Git(t, dir, "checkout", "-q", "main")
 	testenv.Write(t, filepath.Join(dir, "t.sh"), "exit 0\n")
 	testenv.Git(t, dir, "add", ".")

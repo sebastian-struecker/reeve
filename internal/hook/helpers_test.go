@@ -20,7 +20,7 @@ var (
 	write   = testenv.Write
 )
 
-var goodConfig = config.VersionLine() + "providers: [claude]\nlevel: standard\ntests: [\"**/*_test.go\", \"**/*.test.ts\"]\n"
+var goodConfig = config.VersionLine() + "providers: [claude]\ntests: [\"**/*_test.go\", \"**/*.test.ts\"]\n"
 
 var testTime = time.Date(2026, 12, 5, 14, 32, 0, 0, time.Local)
 

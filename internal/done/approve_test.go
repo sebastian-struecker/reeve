@@ -6,13 +6,12 @@ import (
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
-	"github.com/sebastian-struecker/reeve/internal/review"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
 var (
 	oneAsk       = []ask{{Part: "the change to Makefile", Detail: "Makefile changed on this branch, and main's test (make) run it"}}
-	approvals    = config.VersionLine() + "level: standard\nreviewers: []\n"
+	approvals    = config.VersionLine() + "reviewers: []\n"
 	approvalsOff = config.VersionLine() + "approvals: off\nreviewers: []\n"
 )
 
@@ -31,10 +30,6 @@ func TestNeedsApproval(t *testing.T) {
 		{"approvals off", approvalsOff, func(r *run) {
 			r.asks, r.testDeletes = oneAsk, []string{"a_test.go"}
 		}, false, ""},
-		{"approvals off still asks a strict decline", approvalsOff + "level: strict\n", func(r *run) {
-			r.findings = []review.Finding{{ID: "f1", Severity: "high"}}
-			r.answers = map[string]string{"f1": "not worth it"}
-		}, true, ""},
 		{"the branch turning approvals off still asks", approvals, func(r *run) {
 			off, _ := approvalsAsk(config.ApprovalsAsk, config.ApprovalsOff)
 			r.asks, r.testDeletes = []ask{off}, []string{"a_test.go"}

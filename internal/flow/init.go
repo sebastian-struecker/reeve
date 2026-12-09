@@ -17,8 +17,7 @@ import (
 )
 
 type InitOptions struct {
-	Dir   string
-	Level config.Level
+	Dir string
 	// Provider is "" to ask on a terminal (no plugin without one).
 	Provider string
 	// GitHooks: in a clone of a repo reeve is already set up in, init does only
@@ -50,7 +49,6 @@ func (o InitOptions) lookPath(name string) (string, error) {
 
 // initReport is what reeve init found and did, for its summary.
 type initReport struct {
-	level     config.Level
 	chosen    []string
 	providers []*provider.Provider
 	taken     []suggestion // the suggested commands taken on the terminal
@@ -89,7 +87,7 @@ func Init(o InitOptions) error {
 			return err
 		}
 	}
-	r := initReport{level: o.Level, chosen: a.chosen, providers: provider.Of(a.chosen), noReview: a.noReview, taken: a.taken, left: a.left, tests: testGlobs(recs)}
+	r := initReport{chosen: a.chosen, providers: provider.Of(a.chosen), noReview: a.noReview, taken: a.taken, left: a.left, tests: testGlobs(recs)}
 	if err := applyInit(root, o, &r); err != nil {
 		return err
 	}

@@ -16,7 +16,6 @@ import (
 func TestReviewersRunAlongsideTests(t *testing.T) {
 	testenv.Integration(t)
 	dir := session(t, config.VersionLine()+`providers: [claude]
-level: standard
 commands:
   test: sleep 2; echo cov > cov.out
 reviewers:
@@ -35,29 +34,6 @@ reviewers:
 	for _, want := range []string{"ok      review slow", "ok      test"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
-		}
-	}
-}
-
-func TestLevelsChooseTheReviewers(t *testing.T) {
-	t.Parallel()
-	const two = "reviewers:\n  - {id: a, run: a}\n  - {id: b, run: b}\n"
-	for _, tc := range []struct {
-		name, config string
-		ran          string
-		noBreaker    bool
-	}{
-		{"standard", "providers: [claude]\nlevel: standard\n" + two, "a,b", false},
-		{"strict", "providers: [claude]\nlevel: strict\n" + two, "a,b,breaker", false},
-		{"strict without a breaker", "providers: []\nlevel: strict\n" + two, "a,b", true},
-	} {
-		r, _ := fakeRun(t, config.VersionLine()+tc.config)
-		var ids []string
-		for _, rv := range r.reviewers() {
-			ids = append(ids, rv.ID)
-		}
-		if strings.Join(ids, ",") != tc.ran || r.breakerMissing() != tc.noBreaker {
-			t.Errorf("%s: ran %v, breaker missing %v", tc.name, ids, r.breakerMissing())
 		}
 	}
 }

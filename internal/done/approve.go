@@ -5,20 +5,15 @@ import (
 	"io"
 	"strings"
 
-	"github.com/sebastian-struecker/reeve/internal/review"
 	"github.com/sebastian-struecker/reeve/internal/runx"
-	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // pending is what the approval covers: the branch's changes that weaken
-// main's checks, the test files main
-// has that it deletes (none of these with approvals: off) and, at strict,
-// the high-severity findings the agent declines.
+// main's checks and the test files main has that it deletes (none of these
+// with approvals: off).
 type pending struct {
 	asks        []ask
 	testDeletes []string // main's test files the branch deletes or renames away
-	declines    []review.Finding
-	answers     map[string]string // the declines' reasons
 }
 
 func (r *run) pending() pending {
@@ -26,16 +21,13 @@ func (r *run) pending() pending {
 	if r.settings.Approvals.Asks() {
 		p.asks, p.testDeletes = r.asks, r.testDeletes
 	}
-	if r.settings.Level.DeclineApproval() {
-		p.declines, p.answers = highDeclined(r.findings, r.answers), r.answers
-	}
 	return p
 }
 
 func (r *run) needsApproval() bool { return r.pending().any() }
 
 func (p pending) any() bool {
-	return len(p.asks)+len(p.testDeletes)+len(p.declines) > 0
+	return len(p.asks)+len(p.testDeletes) > 0
 }
 
 const approvalStep = "approval"
@@ -48,9 +40,6 @@ func (p pending) parts() string {
 	}
 	if n := len(p.testDeletes); n > 0 {
 		parts = append(parts, "deleting "+testFileCount(n))
-	}
-	if n := len(p.declines); n > 0 {
-		parts = append(parts, fmt.Sprintf("declining %d high-severity %s", n, textx.Plural(n, "finding", "findings")))
 	}
 	return strings.Join(parts, " and ")
 }
@@ -76,7 +65,6 @@ func (r *run) approve() (code int, ok bool) {
 		return ExitFail, false
 	}
 	r.approvals = append(r.approvals, p.records(r.d.now().Format("2006-01-02 15:04"))...)
-	r.declinesApproved = len(p.declines) > 0
 	return ExitOK, true
 }
 
@@ -111,13 +99,6 @@ func (p pending) view() string {
 			fmt.Fprintf(&b, "  %s\n", printable(f))
 		}
 	}
-	if len(p.declines) > 0 {
-		b.WriteString("\nHigh-severity findings the agent declines to fix:\n")
-		for _, f := range p.declines {
-			fmt.Fprintf(&b, "  %s\n    Not fixing: %s\n", printable(f.String()), oneLine(p.answers[f.ID]))
-		}
-		b.WriteString("Approving pushes with them unfixed; the pull request snippet says you approved it.\n")
-	}
 	return b.String()
 }
 
@@ -138,13 +119,6 @@ func (p pending) records(when string) []string {
 	}
 	if n := len(p.testDeletes); n > 0 {
 		out = append(out, fmt.Sprintf("deleting %s approved on the terminal at %s: %s", testFileCount(n), when, printable(strings.Join(p.testDeletes, ", "))))
-	}
-	if len(p.declines) > 0 {
-		var ids []string
-		for _, f := range p.declines {
-			ids = append(ids, fmt.Sprintf("%s (%s)", f.ID, oneLine(p.answers[f.ID])))
-		}
-		out = append(out, fmt.Sprintf("declining %d high-severity finding(s) approved on the terminal at %s: %s", len(p.declines), when, strings.Join(ids, ", ")))
 	}
 	return out
 }

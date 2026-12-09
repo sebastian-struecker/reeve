@@ -65,14 +65,13 @@ type changes struct {
 
 // results are what the stages found, for the verdict and the report.
 type results struct {
-	steps            []Step
-	notes            []string          // things the report should mention
-	approvals        []string          // approvals given on the terminal
-	declinesApproved bool              // the human approved declining the high-severity findings
-	findings         []review.Finding  // the branch's findings after this run
-	answers          map[string]string // and their answers
-	held             []string          // the pass line, printed by the approval step
-	secretHits       []secrets.Hit     // the secrets scan's hits, for the human to pass
+	steps      []Step
+	notes      []string          // things the report should mention
+	approvals  []string          // approvals given on the terminal
+	findings   []review.Finding  // the branch's findings after this run
+	answers    map[string]string // and their answers
+	held       []string          // the pass line, printed by the approval step
+	secretHits []secrets.Hit     // the secrets scan's hits, for the human to pass
 }
 
 type run struct {

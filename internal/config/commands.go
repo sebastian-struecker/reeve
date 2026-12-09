@@ -153,3 +153,6 @@ func ValidDir(dir string) error {
 	}
 	return nil
 }
+
+// RequiredCommands: a missing one is drift, never a block.
+func RequiredCommands() []string { return []string{"test", "lint"} }

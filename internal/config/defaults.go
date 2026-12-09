@@ -18,9 +18,8 @@ var defaultsYAML []byte
 // Settings is the repo's config over the plugin defaults, plus the keys only
 // the defaults may set. Version is the repo's; the defaults carry none.
 type Settings struct {
-	Config  `yaml:",inline"`
-	Breaker Reviewer `yaml:"breaker,omitempty"`
-	Guards  Guards   `yaml:"guards,omitempty"`
+	Config `yaml:",inline"`
+	Guards Guards `yaml:"guards,omitempty"`
 	// True when config.yaml sets reviewers, even to none; else the providers' defaults apply.
 	ReviewersSet bool `yaml:"-"`
 }
@@ -78,9 +77,6 @@ func Merge(name string, repoYAML []byte) (*Settings, error) {
 	if !s.ReviewersSet {
 		s.Reviewers = ProviderReviewers(s.Providers)
 	}
-	if s.Breaker.Run == "" {
-		s.Breaker = providerBreaker(s.Providers)
-	}
 	return s, nil
 }
 
@@ -93,16 +89,6 @@ func ProviderReviewers(ids []string) []Reviewer {
 	return out
 }
 
-// providerBreaker is the first listed provider's breaker, if any.
-func providerBreaker(ids []string) Reviewer {
-	for _, p := range provider.Of(ids) {
-		if p.Breaker != nil {
-			return *p.Breaker
-		}
-	}
-	return Reviewer{}
-}
-
 func decodeSettings(raw map[string]any) (*Settings, error) {
 	b, err := yaml.Marshal(raw)
 	if err != nil {
@@ -111,9 +97,6 @@ func decodeSettings(raw map[string]any) (*Settings, error) {
 	var s Settings
 	if err := yaml.Unmarshal(b, &s); err != nil {
 		return nil, err
-	}
-	if !s.Level.Valid() {
-		return nil, fmt.Errorf("level %q is not one of standard, strict", s.Level)
 	}
 	if !s.Commits.Valid() {
 		return nil, fmt.Errorf("commits %q is not one of conventional, plain", s.Commits)

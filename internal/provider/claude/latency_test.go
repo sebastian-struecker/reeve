@@ -146,7 +146,7 @@ func hookCommand(t *testing.T, event string) []string {
 
 // goodConfig names version 1: this package sits below config, so it can't
 // ask for the current one, and every later reeve reads version 1.
-const goodConfig = "version: 1\nlevel: standard\n"
+const goodConfig = "version: 1\n"
 
 func payload(t *testing.T, ev, cwd string, extra map[string]any) []byte {
 	t.Helper()

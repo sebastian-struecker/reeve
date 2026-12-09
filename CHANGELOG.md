@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.16.1
+
 - `reeve test`, `reeve lint` and `reeve audit` treat a folder the branch
   deleted as `reeve done` does: main's line in that folder is
   skipped instead of stopping the run with an error, and it no longer keeps

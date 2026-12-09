@@ -302,6 +302,17 @@ func TestRunAsksAgainAfterAnUnreadableAnswer(t *testing.T) {
 	}
 }
 
+// The process boundary: a retry stopped at what was left of the time still
+// names the whole timeout, so the finding keeps its id.
+func TestRetryTimeoutKeepsItsID(t *testing.T) {
+	testenv.Integration(t)
+	rv := config.Reviewer{ID: "slip", Run: `if [ -e tried ]; then sleep 5; else touch tried; echo 'not json'; fi`}
+	got, err := run(t.TempDir(), rv, "", time.Second)
+	if err != nil || len(got) != 1 || got[0].Kind != TimeoutKind || got[0].Title != "reviewer timed out after 1s" {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+}
+
 // The process boundary: a reviewer past its timeout is killed.
 func TestRunTimesOutAsAFinding(t *testing.T) {
 	testenv.Integration(t)

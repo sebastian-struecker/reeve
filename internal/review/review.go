@@ -54,12 +54,12 @@ func Run(dir string, rv config.Reviewer, brief string) ([]Finding, error) {
 
 func run(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
 	start := time.Now()
-	fs, err := runOnce(dir, rv, brief, timeout)
+	fs, err := runOnce(dir, rv, brief, timeout, timeout)
 	if err != nil {
 		return fs, err
 	}
 	if limit, ok := retry(fs, time.Since(start), timeout); ok {
-		return runOnce(dir, rv, brief, limit)
+		return runOnce(dir, rv, brief, limit, timeout)
 	}
 	return fs, nil
 }
@@ -75,9 +75,11 @@ func retry(fs []Finding, took, timeout time.Duration) (time.Duration, bool) {
 	return timeout - took, true
 }
 
-func runOnce(dir string, rv config.Reviewer, brief string, timeout time.Duration) ([]Finding, error) {
+// runOnce stops the reviewer at limit, but a timeout finding names the whole
+// timeout: its title makes its id, which must stay the same across runs.
+func runOnce(dir string, rv config.Reviewer, brief string, limit, timeout time.Duration) ([]Finding, error) {
 	var out, errb bytes.Buffer
-	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, timeout, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
+	code, signaled, err := runx.ShellEnv(dir, rv.Run, Env, limit, runx.Streams{Stdin: strings.NewReader(brief), Stdout: &out, Stderr: &errb})
 	return outcome(rv.ID, exit{code, signaled, err}, timeout, out.String(), errb.String())
 }
 

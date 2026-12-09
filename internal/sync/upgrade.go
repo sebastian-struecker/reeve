@@ -32,14 +32,11 @@ func Upgrade(o UpgradeOptions) error {
 	if err != nil {
 		return err
 	}
-	plan, err := branchGitignore(root, data)
+	c, err := config.ParseConfig(config.ConfigPath, data)
 	if err != nil {
 		return err
 	}
-	for _, n := range plan.notes {
-		fmt.Fprintf(o.Stderr, "note: %s\n", n)
-	}
-	block, err := plan.write(root)
+	block, err := UpdateGitignore(root, c.Providers, o.Stderr)
 	if err != nil {
 		return err
 	}
@@ -73,15 +70,6 @@ func readBranchConfig(path string) ([]byte, error) {
 		return nil, fmt.Errorf("this branch has no %s; reeve init sets reeve up (on %s)", config.ConfigPath, gitx.DefaultBranch)
 	}
 	return data, err
-}
-
-// branchGitignore plans the block for the branch config's providers.
-func branchGitignore(root string, data []byte) (gitignorePlan, error) {
-	c, err := config.ParseConfig(config.ConfigPath, data)
-	if err != nil {
-		return gitignorePlan{}, err
-	}
-	return planGitignore(root, GitignoreLines(c.Providers))
 }
 
 func upgradeSummary(changed bool, branch string) string {

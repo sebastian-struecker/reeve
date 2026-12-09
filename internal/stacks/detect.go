@@ -97,18 +97,16 @@ func (r *repo) commands(slots []slot, vars map[string]string) map[string]string 
 // lockfile wins over the root's.
 func (r *repo) choose(opts Options) (Option, bool, bool) {
 	if r.repoRoot != r.root {
-		prev := r.here
-		r.here = true
+		here := *r
+		here.here = true
 		for _, o := range opts {
 			if len(o.File)+len(o.Dir)+len(o.AnyFile) == 0 {
 				continue
 			}
-			if ok, _ := r.holds(o); ok {
-				r.here = prev
+			if ok, _ := here.holds(o); ok {
 				return o, false, true
 			}
 		}
-		r.here = prev
 	}
 	for _, o := range opts {
 		if ok, fromRoot := r.holds(o); ok {

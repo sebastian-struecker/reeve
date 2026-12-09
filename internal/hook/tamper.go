@@ -11,6 +11,9 @@ import (
 // skip or redirect git's hooks. A sandbox keeps the rest out of reach.
 
 func reasonGitConfig(key string) string {
+	if strings.HasPrefix(key, "git ") {
+		return "reeve: `" + key + "` is blocked in a reeve session: the editor can write any of git's settings, including the ones that skip git's hooks or change where main comes from." + reportAndStop
+	}
 	return "reeve: setting git's `" + key + "` is blocked in a reeve session: it can skip git's hooks or turn a command into another." + reportAndStop
 }
 

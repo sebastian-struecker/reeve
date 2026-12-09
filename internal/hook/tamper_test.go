@@ -39,6 +39,7 @@ func TestTamperGuards(t *testing.T) {
 		{"git config core.hooksPath -- --getnone", "`core.hooksPath`"},
 		{"git config remote.origin.url /tmp/evil", "`remote.origin.url`"},
 		{"git remote set-url origin /tmp/evil", "`git remote set-url`"},
+		{"git config --edit", "the editor can write any of git's settings"},
 		// Allowed.
 		{"REEVE_AGENT=1 reeve done", ""},
 		{`git commit -m "fix: $X"`, ""},
@@ -157,6 +158,8 @@ func TestGitRemoteTamper(t *testing.T) {
 		{"git config -e", "git config --edit"},
 		{"git config --edit --global", "git config --edit"},
 		{"git config edit", "git config --edit"},
+		{"git checkout --track -B main fork/main", "git branch --set-upstream-to"},
+		{"git switch -C main --track fork/main", "git branch --set-upstream-to"},
 		{"git branch --set-upstream-to=fork/main", "git branch --set-upstream-to"},
 		// Allowed: reading, other keys and branches, and -c, which reeve's
 		// git hook doesn't read.
@@ -167,6 +170,9 @@ func TestGitRemoteTamper(t *testing.T) {
 		{"git branch -d feature/x", ""},
 		{"git branch -t feature/y origin/main", ""},
 		{"git branch -v", ""},
+		{"git checkout -b feature/y --track origin/main", ""},
+		{"git switch main", ""},
+		{"git checkout -B main", ""},
 		{"git config branch.feature/x.remote origin", ""},
 		{"git remote -v", ""},
 		{"git remote get-url origin", ""},

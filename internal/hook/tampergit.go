@@ -65,7 +65,7 @@ func gitRemoteTamper(c Cmd) (string, bool) {
 	switch sub {
 	case "config":
 		return gitConfigWrite(rest, remoteKey)
-	case "branch":
+	case "branch", "checkout", "switch":
 		return gitBranchUpstream(rest)
 	case "remote":
 		for len(rest) > 0 && (rest[0] == "-v" || rest[0] == "--verbose") {
@@ -155,8 +155,9 @@ func configWords(rest []string) (words []string, mode string) {
 	return words, mode
 }
 
-// gitBranchUpstream: `git branch -u <upstream> main`, --set-upstream-to or
-// --track on main writes branch.main.remote. -u without a branch named sets
+// gitBranchUpstream: `git branch -u <upstream> main`, --set-upstream-to, or
+// --track on main (also `git checkout -B main --track …`, `git switch -C`)
+// writes branch.main.remote. -u without a branch named sets
 // the current one's, which may be main.
 func gitBranchUpstream(rest []string) (string, bool) {
 	upstream, track, named := false, false, []string{}

@@ -177,7 +177,9 @@ func approveTarget(o ApproveOptions) (target, error) {
 	}
 	t := target{root: root, branch: o.Branch}
 	if t.branch == "" {
-		if t.branch, err = gitx.CurrentBranch(root); err != nil {
+		if t.branch, err = gitx.CurrentBranch(root); errors.Is(err, gitx.ErrDetached) {
+			return target{}, errors.New("HEAD is detached; name the session branch: reeve approve <branch>")
+		} else if err != nil {
 			return target{}, err
 		}
 	}

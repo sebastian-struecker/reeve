@@ -58,8 +58,10 @@ func Answer(o AnswerOptions) (string, error) {
 		return "", err
 	}
 	branch, err := gitx.CurrentBranch(root)
-	if err != nil {
+	if errors.Is(err, gitx.ErrDetached) {
 		return "", errors.New("HEAD is detached; reeve answer runs on a session branch")
+	} else if err != nil {
+		return "", err
 	}
 	w, err := state.Open(root)
 	if err != nil {

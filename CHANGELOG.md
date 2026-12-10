@@ -13,6 +13,10 @@ versions, and each such change is listed here.
   says the same for each session it waits for, with the commands to
   delete it, and no longer claims that reeve can't see squash or rebase
   merges.
+- `reeve approve` on a detached HEAD asks you to name the session branch.
+  `reeve done`, `reeve answer`, `reeve approve` and `reeve report` say
+  "HEAD is detached" only when it is, and show any other git error as it
+  is.
 
 ## 0.17.0
 

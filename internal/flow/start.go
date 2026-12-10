@@ -287,12 +287,17 @@ func ownTools(ps []*provider.Provider, ids []string) []*provider.Provider {
 const neutralMoveIn = "Run every command in {path} (cd there first), and work only there."
 
 // moveInLines tell the agent that ran reeve start to work in the worktree:
-// one line per provider, named when there are several.
+// one line per provider, named when there are several. A tool that can leave
+// a worktree is first told to leave the one it may still be in: its session
+// stays tied to that one, which reeve clean may remove.
 func moveInLines(wt string, ps []*provider.Provider) []string {
 	return perProvider(ps, func(p *provider.Provider) string {
 		s := neutralMoveIn
 		if p != nil && p.EnterWorktree != "" {
 			s = p.EnterWorktree
+		}
+		if p != nil && p.LeaveWorktree != "" {
+			s = "If this session is still in another worktree, leave it " + p.LeaveWorktree + ". " + s
 		}
 		return strings.ReplaceAll(s, "{path}", wt)
 	})

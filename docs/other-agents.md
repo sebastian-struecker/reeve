@@ -10,7 +10,7 @@ reeve too, with less help while the agent works.
 - **Reviewers:** a repo that sets no `reviewers:` gets every listed
   provider's default reviewers.
 - **Sessions:** `reeve start` prints each provider's launch command (to
-  an agent, its own tool's `enter_worktree`) and copies its local files
+  an agent, its own tool's `enter_worktree`, after its `leave_worktree`) and copies its local files
   into the new worktree; `reeve clean` and reeve's `.gitignore` block
   know those files.
 - **Drift:** `reeve check` and done's report warn when a listed

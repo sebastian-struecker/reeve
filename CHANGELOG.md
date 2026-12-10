@@ -6,6 +6,11 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- In Claude Code, an agent now leaves its session's worktree with the
+  ExitWorktree tool before it starts another session or runs `reeve clean`:
+  `reeve start`, the rules and `reeve clean` tell it to. A session left tied
+  to a worktree that `reeve clean` then removed could run no command at all.
+
 ## 0.19.1
 
 - `reeve status` and `reeve clean` count a session as merged when main

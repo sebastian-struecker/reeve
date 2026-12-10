@@ -9,6 +9,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
@@ -278,5 +279,48 @@ func TestCleanKeepsIgnoredFileInTrackedBuildFolder(t *testing.T) {
 	testenv.Write(t, filepath.Join(wt, "dist", ".env"), "SECRET=1\n")
 	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "kept chore/secret: its worktree "+wt+" has 1 ignored path (dist/.env)") {
 		t.Fatalf("%q, %v", out, err)
+	}
+}
+
+func TestLeaveHow(t *testing.T) {
+	t.Parallel()
+	exit := &provider.Provider{LeaveWorktree: "with exit"}
+	other := &provider.Provider{LeaveWorktree: "with leave"}
+	none := &provider.Provider{}
+	tests := []struct {
+		name string
+		ps   []*provider.Provider
+		want string
+	}{
+		{"no tools: nothing", nil, ""},
+		{"a tool that only needs a cd: nothing", []*provider.Provider{none}, ""},
+		{"one way among the tools: it", []*provider.Provider{none, exit, exit}, "with exit"},
+		{"ways that differ: nothing", []*provider.Provider{exit, other}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := leaveHow(tt.ps); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestInWorktreeReason(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, leave, want string
+	}{
+		{"a human or a cd: move", "", "you are in its worktree /w; move to /r and run reeve clean again"},
+		{"a tool that ties its session: leave first", "with exit", "you are in its worktree /w; leave it with exit, then run reeve clean again from /r"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := inWorktreeReason("/w", "/r", tt.leave); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

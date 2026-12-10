@@ -25,9 +25,9 @@ flowchart TD
 | 2 | `stacks` | the shipped stacks as data, `stacks/<id>/stack.yaml` (see [stacks/README.md](stacks/README.md)), embedded into the binary |
 | 2 | `internal/stacks` | loading and validating the stacks; recognising them at each location, with their keys; the suggestions `reeve init` offers (the repo's Makefile, justfile and `scripts/` entry points, then the stack's own command); the dependency files |
 | 2 | `internal/secrets` | the secrets patterns and the scanner: text, the added lines of a diff, which content can't be scanned (binary, Git LFS) |
-| 3 | `internal/flow` | `reeve init`, `start`, `status`, `clean`, `remove` |
+| 3 | `internal/flow` | `reeve init`, `start` (with the repo's setup in the new worktree), `status`, `clean`, `remove` |
 | 3 | `internal/hook` | `reeve hook <event>` on an `event.Call`: guards, the PostToolUse format check, the rules at SessionStart; per provider (its session keys, a block reported after the call where the tool can't block); what `reeve rules` prints |
-| 3 | `internal/slots` | the steps of `reeve test`, `reeve lint` and `reeve audit`, one per `commands:` line, run in its `dir:` or the repo root; an audit is not blocking unless the branch changed a dependency file |
+| 3 | `internal/slots` | the steps of `reeve test`, `reeve lint`, `reeve audit` and `reeve setup`, one per `commands:` line, run in its `dir:` or the repo root; an audit is not blocking unless the branch changed a dependency file |
 | 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines, test globs and reviewers, changes to what the checks run, deleted test files, possible secrets) kept by what they approve, report; `reeve answer`, `reeve approve`, `reeve report` |
 | 3 | `internal/review` | the reviewer brief, running reviewer `run:` lines (through `runx`), parsing and merging findings |
 | 3 | `internal/sync` | keeping repo files in step: reeve's `.gitignore` block, the git hooks of `reeve init --git-hooks`, `reeve init --upgrade` (which rewrites that block), the drift check (shown by `reeve check` and done's report) |

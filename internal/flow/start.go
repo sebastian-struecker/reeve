@@ -69,6 +69,7 @@ func Start(o StartOptions) error {
 	}
 	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
+	runSetup(f.wt, f.setup, o.Stdout)
 	return nil
 }
 
@@ -100,8 +101,9 @@ type startFacts struct {
 	slug      string
 	loadErr   error
 	providers []string
-	repo      string // the main worktree
-	taken     string // the branch already named after the slug, of any type
+	setup     []config.Line // main's, run in the new worktree
+	repo      string        // the main worktree
+	taken     string        // the branch already named after the slug, of any type
 	wt        string
 	wtPresent bool
 }
@@ -115,6 +117,7 @@ func gatherStart(dir, slug string) (startFacts, error) {
 		return f, nil
 	}
 	f.providers = l.Providers
+	f.setup = l.Commands.Of(config.SetupSlot)
 	if f.repo, err = gitx.MainWorktree(dir); err != nil {
 		return f, err
 	}

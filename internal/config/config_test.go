@@ -92,6 +92,7 @@ func TestParseConfigErrors(t *testing.T) {
 		{"unknown line key", VersionLine() + "commands:\n  test: [{dir: web, cmd: x}]\n", []string{`"commands.test[0].cmd"`}},
 		{"a dir outside the repo", VersionLine() + "commands:\n  test: [{dir: ../x, run: t}]\n", []string{"commands.test[0]", `"../x" is not a folder inside the repo`}},
 		{"an absolute dir", VersionLine() + "commands:\n  lint: [a, {dir: /x, run: t}]\n", []string{"commands.lint[1]", "not a folder inside the repo"}},
+		{"a setup dir outside the repo", VersionLine() + "commands:\n  setup: [{dir: ../x, run: npm ci}]\n", []string{"commands.setup[0]", "not a folder inside the repo"}},
 		{"a dir that climbs out", VersionLine() + "commands:\n  test: [{dir: web/../../x, run: t}]\n", []string{"not a folder inside the repo"}},
 		{"an unclean dir", VersionLine() + "commands:\n  test: [{dir: ./web/, run: t}]\n", []string{`write it as "web"`}},
 		{"dir .", VersionLine() + "commands:\n  test: [{dir: ., run: t}]\n", []string{"leave dir out"}},
@@ -185,8 +186,8 @@ func TestParseRejectsMultipleDocuments(t *testing.T) {
 func TestCommandsOf(t *testing.T) {
 	t.Parallel()
 	l1, l2, web := Line{Run: "l1"}, Line{Run: "l2"}, Line{Dir: "web", Run: "l1"}
-	c := Commands{Test: Lines{{Run: "t"}}, Lint: Lines{l1, {Run: "  "}, l2, l1, web}, Audit: Lines{{Run: "a"}}}
-	for slot, want := range map[string][]Line{"test": {{Run: "t"}}, "lint": {l1, l2, web}, "audit": {{Run: "a"}}, "format_check": nil} {
+	c := Commands{Test: Lines{{Run: "t"}}, Lint: Lines{l1, {Run: "  "}, l2, l1, web}, Audit: Lines{{Run: "a"}}, Setup: Lines{web, web}}
+	for slot, want := range map[string][]Line{"test": {{Run: "t"}}, "lint": {l1, l2, web}, "audit": {{Run: "a"}}, "setup": {web}, "format_check": nil} {
 		if got := c.Of(slot); !reflect.DeepEqual(got, want) {
 			t.Errorf("Of(%q) = %q, want %q", slot, got, want)
 		}

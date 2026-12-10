@@ -95,7 +95,7 @@ func TestRulesSayHowToLeaveAWorktree(t *testing.T) {
 func TestRulesNameOnlyExistingCommands(t *testing.T) {
 	t.Parallel()
 	known := map[string]bool{"start": true, "status": true, "done": true, "remove": true,
-		"test": true, "lint": true, "audit": true,
+		"test": true, "lint": true, "audit": true, "setup": true,
 		"answer": true, "approve": true, "report": true, "stacks": true, "clean": true}
 	for _, m := range regexp.MustCompile("`reeve ([a-z]+)").FindAllStringSubmatch(rulesText, -1) {
 		if !known[m[1]] {

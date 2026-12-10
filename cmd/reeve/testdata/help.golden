@@ -15,6 +15,7 @@ commands:
   remove     take reeve out of this repo (human-only, asks y/N)
   report     print the last reeve done report: reeve report [branch]
   rules      print the rules an agent follows (--provider <id>: in that tool's words)
+  setup      prepare this worktree, such as installing dependencies (each commands.setup line; reeve start runs them)
   start      start a session: reeve start <slug> --type feature|fix|chore
   status     list this repo's reeve sessions
   test       run the repo's tests (each commands.test line; extra arguments go to a single line)

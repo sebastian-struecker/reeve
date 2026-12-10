@@ -14,12 +14,18 @@ type Commands struct {
 	Test  Lines `yaml:"test,omitempty"`
 	Lint  Lines `yaml:"lint,omitempty"`
 	Audit Lines `yaml:"audit,omitempty"`
+	// Setup prepares a new worktree, such as installing dependencies.
+	Setup Lines `yaml:"setup,omitempty"`
 	// Run after each edit; {file} becomes the file's shell-quoted path.
 	FormatCheck string `yaml:"format_check,omitempty"`
 }
 
 // Slots are the commands that run as checks, in reeve done's order of mention.
 var Slots = []string{"test", "lint", "audit"}
+
+// SetupSlot's lines prepare a worktree; reeve start runs them. It isn't one
+// of Slots: it checks nothing, so a branch may change it without approval.
+const SetupSlot = "setup"
 
 // Line is one command line: Run, by sh, in Dir, a folder relative to the
 // repo root ("" for the root). In YAML a root line is a plain string.
@@ -121,13 +127,15 @@ func (c Commands) lines(slot string) Lines {
 		return c.Lint
 	case "audit":
 		return c.Audit
+	case SetupSlot:
+		return c.Setup
 	}
 	return nil
 }
 
 // check refuses a folder outside the repo and a folder without a command.
 func (c Commands) check(name string) error {
-	for _, sl := range Slots {
+	for _, sl := range append(slices.Clone(Slots), SetupSlot) {
 		for i, l := range c.lines(sl) {
 			err := ValidDir(l.Dir)
 			if err == nil && l.Dir != "" && strings.TrimSpace(l.Run) == "" {

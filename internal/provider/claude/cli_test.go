@@ -236,7 +236,7 @@ func TestEnsureMarketplaceAddsOnlyWhenElsewhere(t *testing.T) {
 		folder string
 		added  bool
 	}{{"", true}, {folder, true}, {folder, false}, {"", false}} {
-		added, err := EnsureMarketplace(dir, tc.folder)
+		added, err := ensureMarketplace(dir, tc.folder)
 		if err != nil || added != tc.added {
 			t.Fatalf("call %d (%q): added=%v err=%v", i, tc.folder, added, err)
 		}

@@ -137,14 +137,8 @@ func Merge(lists ...[]Finding) []Finding {
 			}
 		}
 	}
-	Sort(out)
-	return out
-}
-
-// Sort ranks findings in place, as Merge does.
-func Sort(fs []Finding) {
-	sort.SliceStable(fs, func(i, j int) bool {
-		a, b := fs[i], fs[j]
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		if ra, rb := severityRank(a.Severity), severityRank(b.Severity); ra != rb {
 			return ra < rb
 		}
@@ -159,4 +153,5 @@ func Sort(fs []Finding) {
 		}
 		return a.Title < b.Title
 	})
+	return out
 }

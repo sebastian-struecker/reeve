@@ -14,7 +14,7 @@ func loadFixture(t *testing.T, name string) *event.Call {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := ParseHook(data)
+	c, err := parseHook(data)
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
@@ -58,7 +58,7 @@ func TestFixturesDecode(t *testing.T) {
 func TestParseHookRejectsGarbage(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"", "not json", "[]", `{"cwd": "/x"}`} {
-		if _, err := ParseHook([]byte(s)); err == nil {
+		if _, err := parseHook([]byte(s)); err == nil {
 			t.Errorf("%q: no error", s)
 		}
 	}
@@ -75,7 +75,7 @@ func TestPathKeys(t *testing.T) {
 		{`{"hook_event_name":"PreToolUse","tool_name":"NotebookEdit","tool_input":{"notebook_path":"/r/a.ipynb"}}`, event.Write, "/r/a.ipynb"},
 		{`{"hook_event_name":"PreToolUse","tool_name":"Grep","tool_input":{"pattern":"x","path":"/r/src"}}`, event.Search, "/r/src"},
 	} {
-		in, err := ParseHook([]byte(tc.payload))
+		in, err := parseHook([]byte(tc.payload))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestEncodeHook(t *testing.T) {
 		{event.PreToolUse, event.Result{Message: "warn"}, `{"systemMessage":"warn"}`},
 	}
 	for _, c := range cases {
-		b, err := EncodeHook(c.event, &c.r)
+		b, err := encodeHook(c.event, &c.r)
 		if err != nil {
 			t.Fatal(err)
 		}

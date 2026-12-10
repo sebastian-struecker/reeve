@@ -37,8 +37,8 @@ var kinds = map[string]event.Kind{
 	"Bash":         event.Shell,
 }
 
-// ParseHook needs hook_event_name.
-func ParseHook(data []byte) (*event.Call, error) {
+// parseHook needs hook_event_name.
+func parseHook(data []byte) (*event.Call, error) {
 	var in input
 	if err := json.Unmarshal(data, &in); err != nil {
 		return nil, fmt.Errorf("hook input: %w", err)
@@ -79,7 +79,7 @@ type specific struct {
 	AdditionalContext        string `json:"additionalContext,omitempty"`
 }
 
-func EncodeHook(eventName string, r *event.Result) ([]byte, error) {
+func encodeHook(eventName string, r *event.Result) ([]byte, error) {
 	var o output
 	switch {
 	case r.Deny != "":

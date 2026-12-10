@@ -133,7 +133,7 @@ func TestMergeKeepsTheFirstOfEachID(t *testing.T) {
 	}
 }
 
-func TestSortRanks(t *testing.T) {
+func TestMergeRanks(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct{ first, second Finding }{
 		"severity first":        {Finding{Severity: "high", Reviewer: "z"}, Finding{Severity: "medium", Reviewer: "a"}},
@@ -146,9 +146,10 @@ func TestSortRanks(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			fs := []Finding{tc.second, tc.first}
-			Sort(fs)
-			if fs[0] != tc.first {
+			first, second := tc.first, tc.second
+			first.ID, second.ID = "1", "2"
+			fs := Merge([]Finding{second, first})
+			if fs[0] != first {
 				t.Errorf("got %+v", fs)
 			}
 		})

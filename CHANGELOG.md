@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.18.0
+
 - `reeve status` and `reeve clean` say why they keep a session whose
   remote branch is gone but that isn't merged, such as "merging it into
   main conflicts in x.ts" when the pull request merged a newer version

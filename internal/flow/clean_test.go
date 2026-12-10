@@ -13,9 +13,32 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
+func TestHoldsLocalFile(t *testing.T) {
+	t.Parallel()
+	locals := []string{".claude/settings.local.json"}
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{".claude/", true},
+		{".claude/settings.local.json", false}, // a file, listed already
+		{".cla/", false},
+		{"node_modules/", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			t.Parallel()
+			if got := holdsLocalFile(tt.path, locals); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestKeepReasonFrom(t *testing.T) {
 	t.Parallel()
 	unchanged := func(p string) bool { return p == ".claude/settings.local.json" }
+	rebuilt := func(p string) bool { return p == "node_modules/" }
 	tests := []struct {
 		name string
 		list []gitx.Change
@@ -26,14 +49,23 @@ func TestKeepReasonFrom(t *testing.T) {
 		{"a change keeps it", []gitx.Change{{Code: "!!", Path: ".env"}, {Code: " M", Path: "a.go"}},
 			"its worktree /w has uncommitted changes"},
 		{"an ignored file keeps it", []gitx.Change{{Code: "!!", Path: ".env"}},
-			"its worktree /w has 1 ignored file (.env); move or delete it, then run reeve clean again"},
+			"its worktree /w has 1 ignored path (.env); move or delete it, then run reeve clean again"},
 		{"an edited settings copy counts as ignored", []gitx.Change{{Code: "!!", Path: ".env"}, {Code: "!!", Path: ".faketool/settings.json"}},
-			"its worktree /w has 2 ignored files (.env, .faketool/settings.json); move or delete them, then run reeve clean again"},
+			"its worktree /w has 2 ignored paths (.env, .faketool/settings.json); move or delete them, then run reeve clean again"},
+		{"build output goes", []gitx.Change{{Code: "!!", Path: "node_modules/"}}, ""},
+		{"build output beside .env: only .env is named", []gitx.Change{{Code: "!!", Path: ".env"}, {Code: "!!", Path: "node_modules/"}},
+			"its worktree /w has 1 ignored path (.env); move or delete it, then run reeve clean again"},
+		{"an ignored folder is one path", []gitx.Change{{Code: "!!", Path: "cache/"}},
+			"its worktree /w has 1 ignored path (cache/); move or delete it, then run reeve clean again"},
+		{"past five paths, the rest is counted", []gitx.Change{
+			{Code: "!!", Path: "a"}, {Code: "!!", Path: "b"}, {Code: "!!", Path: "c"}, {Code: "!!", Path: "d"},
+			{Code: "!!", Path: "e"}, {Code: "!!", Path: "f"}, {Code: "!!", Path: "g"}},
+			"its worktree /w has 7 ignored paths (a, b, c, d, e and 2 more); move or delete them, then run reeve clean again"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := keepReasonFrom("/w", tt.list, unchanged); got != tt.want {
+			if got := keepReasonFrom("/w", tt.list, unchanged, rebuilt); got != tt.want {
 				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
 		})
@@ -171,12 +203,13 @@ func TestCleanSessionMovedWorktree(t *testing.T) {
 
 // Boundary: git's !! status for ignored files and the settings copy compared
 // with main's on disk; git worktree remove would delete them with the worktree.
+// The whole .claude/ is ignored, so git lists the folder and reeve looks in it.
 func TestCleanKeepsIgnoredFilesAndEditedSettings(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
 	repo := reeveRepo(t, "app")
 	settings := ".claude/settings.local.json"
-	testenv.Write(t, filepath.Join(repo, ".gitignore"), ".env\n"+settings+"\n")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), ".env\n.claude/\n")
 	testenv.Git(t, repo, "add", ".gitignore")
 	testenv.Git(t, repo, "commit", "-q", "-m", "ignore")
 	testenv.Write(t, filepath.Join(repo, settings), "{}\n")
@@ -188,7 +221,7 @@ func TestCleanKeepsIgnoredFilesAndEditedSettings(t *testing.T) {
 	testenv.Write(t, filepath.Join(wt, ".env"), "SECRET=1\n")
 	testenv.Write(t, filepath.Join(wt, settings), "{\"edited\": true}\n")
 	out, err := cleanIn(repo)
-	if err != nil || !strings.Contains(out, "kept chore/local: its worktree "+wt+" has 2 ignored files ("+settings+", .env)") {
+	if err != nil || !strings.Contains(out, "kept chore/local: its worktree "+wt+" has 2 ignored paths ("+settings+", .env)") {
 		t.Fatalf("%q, %v", out, err)
 	}
 	for _, f := range []string{".env", settings} {
@@ -204,5 +237,46 @@ func TestCleanKeepsIgnoredFilesAndEditedSettings(t *testing.T) {
 	}
 	if _, err := os.Stat(report); err != nil {
 		t.Errorf(".git/reeve was touched: %v", err)
+	}
+}
+
+// Boundary: git lists ignored build folders as one entry each, and git
+// worktree remove deletes them with the worktree.
+func TestCleanRemovesWorktreeWithOnlyBuildOutput(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), "node_modules\ndist/\n")
+	testenv.Git(t, repo, "add", ".gitignore")
+	testenv.Git(t, repo, "commit", "-q", "-m", "ignore")
+
+	mergedSession(t, repo, "built")
+	wt := WorktreePath(repo, "built")
+	testenv.Write(t, filepath.Join(wt, "node_modules", "a", "index.js"), "x")
+	testenv.Write(t, filepath.Join(wt, "web", "node_modules", "b", "index.js"), "x")
+	testenv.Write(t, filepath.Join(wt, "dist", "app.js"), "x")
+	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "removed chore/built") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("worktree left: %v", err)
+	}
+}
+
+// Boundary: git lists an ignored file in a tracked dist/ alone, not dist/.
+func TestCleanKeepsIgnoredFileInTrackedBuildFolder(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), ".env\n")
+	testenv.Write(t, filepath.Join(repo, "dist", "index.js"), "x")
+	testenv.Git(t, repo, "add", ".gitignore", "dist")
+	testenv.Git(t, repo, "commit", "-q", "-m", "dist")
+
+	mergedSession(t, repo, "secret")
+	wt := WorktreePath(repo, "secret")
+	testenv.Write(t, filepath.Join(wt, "dist", ".env"), "SECRET=1\n")
+	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "kept chore/secret: its worktree "+wt+" has 1 ignored path (dist/.env)") {
+		t.Fatalf("%q, %v", out, err)
 	}
 }

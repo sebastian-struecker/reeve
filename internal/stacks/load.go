@@ -25,6 +25,7 @@ type Stack struct {
 	Name       string             `yaml:"name"`
 	Order      int                `yaml:"order"`
 	Files      list               `yaml:"files"`
+	Rebuilt    list               `yaml:"rebuilt"`
 	Tests      list               `yaml:"tests"`
 	Detect     list               `yaml:"detect"`
 	Reads      string             `yaml:"reads"`
@@ -207,6 +208,11 @@ func (s *Stack) validateHead() []error {
 	for _, p := range s.Tests {
 		if err := config.ValidateTestPattern(p); err != nil {
 			bad("tests: %v", err)
+		}
+	}
+	for _, f := range s.Rebuilt {
+		if f == "" || f == "." || f == ".." || strings.ContainsAny(f, `/\*?[`) {
+			bad("rebuilt: %q is not a folder name", f)
 		}
 	}
 	return errs

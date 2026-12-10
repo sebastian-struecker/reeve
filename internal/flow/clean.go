@@ -12,6 +12,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/stacks"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
@@ -23,7 +24,8 @@ type CleanOptions struct {
 
 // Clean brings main up to the remote's main, then removes the worktree and
 // local branch of every reeve branch merged into main. Dirty worktrees, the
-// one it runs in, unmerged branches and .git/reeve/ stay.
+// one it runs in, unmerged branches and .git/reeve/ stay. Ignored build
+// output (node_modules/) goes with its worktree.
 func Clean(o CleanOptions) error {
 	repo, err := gitx.MainWorktree(o.Dir)
 	if err != nil {
@@ -72,27 +74,59 @@ func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, remo
 
 // keepReason says why a worktree must stay, or "": changes, or ignored files
 // that git worktree remove would delete (.env, local configs). The settings
-// file reeve start copied in counts only when it differs from main's.
+// file reeve start copied in counts only when it differs from main's, and
+// build output a stack rebuilds (node_modules/) not at all. A folder ignored
+// as a whole is one entry, so git doesn't walk node_modules.
 func keepReason(repo, wt string) (string, error) {
-	list, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true})
+	list, err := ignoredStatus(wt)
 	if err != nil {
 		return "", err
 	}
 	sameLocal := func(path string) bool {
 		return slices.Contains(allLocalFiles(), path) && sameContent(filepath.Join(wt, path), filepath.Join(repo, path))
 	}
-	return keepReasonFrom(wt, list, sameLocal), nil
+	return keepReasonFrom(wt, list, sameLocal, stacks.IsRebuilt), nil
+}
+
+// ignoredStatus lists wt's changes with each ignored folder as one entry,
+// except a folder holding a local file: it is listed file by file, so
+// keepReasonFrom can compare the settings copy (a repo may ignore .claude/).
+func ignoredStatus(wt string) ([]gitx.Change, error) {
+	list, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true, IgnoredFolders: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []gitx.Change
+	for _, c := range list {
+		if c.Code != "!!" || !holdsLocalFile(c.Path, allLocalFiles()) {
+			out = append(out, c)
+			continue
+		}
+		files, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true}, c.Path)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, files...)
+	}
+	return out, nil
+}
+
+// holdsLocalFile: path is a folder ("dir/", as git lists one) with one of
+// locals inside.
+func holdsLocalFile(path string, locals []string) bool {
+	return strings.HasSuffix(path, "/") &&
+		slices.ContainsFunc(locals, func(f string) bool { return strings.HasPrefix(f, path) })
 }
 
 // keepReasonFrom: sameLocal says whether path is a local file the same as
-// main's copy.
-func keepReasonFrom(wt string, list []gitx.Change, sameLocal func(path string) bool) string {
+// main's copy; rebuilt whether a stack's tools can make path again.
+func keepReasonFrom(wt string, list []gitx.Change, sameLocal, rebuilt func(path string) bool) string {
 	var ignored []string
 	for _, c := range list {
 		if c.Code != "!!" {
 			return fmt.Sprintf("its worktree %s has uncommitted changes", wt)
 		}
-		if !sameLocal(c.Path) {
+		if !sameLocal(c.Path) && !rebuilt(c.Path) {
 			ignored = append(ignored, c.Path)
 		}
 	}
@@ -100,7 +134,17 @@ func keepReasonFrom(wt string, list []gitx.Change, sameLocal func(path string) b
 		return ""
 	}
 	return fmt.Sprintf("its worktree %s has %d ignored %s (%s); move or delete %s, then run reeve clean again",
-		wt, len(ignored), textx.Plural(len(ignored), "file", "files"), strings.Join(ignored, ", "), textx.Plural(len(ignored), "it", "them"))
+		wt, len(ignored), textx.Plural(len(ignored), "path", "paths"), shortList(ignored), textx.Plural(len(ignored), "it", "them"))
+}
+
+// maxListed paths a kept worktree's reason names before "and N more".
+const maxListed = 5
+
+func shortList(paths []string) string {
+	if len(paths) <= maxListed {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(paths[:maxListed], ", "), len(paths)-maxListed)
 }
 
 func sameContent(a, b string) bool {

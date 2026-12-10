@@ -1,5 +1,6 @@
 name: PHP
 order: 110
 files: [composer.json, composer.lock]
+rebuilt: [vendor]
 tests: ["**/*Test.php"]
 detect: composer.json

@@ -1,6 +1,7 @@
 name: Gradle
 order: 20
 files: [build.gradle, build.gradle.kts, settings.gradle, settings.gradle.kts, libs.versions.toml]
+rebuilt: [build, .gradle]
 tests: ["**/src/test/**", "**/src/*Test/**"]
 detect: [build.gradle.kts, build.gradle, settings.gradle.kts, settings.gradle]
 reads: gradle-project

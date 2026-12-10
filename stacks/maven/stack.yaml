@@ -1,6 +1,7 @@
 name: Maven
 order: 30
 files: [pom.xml]
+rebuilt: [target]
 tests: ["**/src/test/**", "**/src/*Test/**"]
 detect: pom.xml
 

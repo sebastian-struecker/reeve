@@ -3,6 +3,7 @@
 name: Node/TypeScript
 order: 60
 files: [package.json, package-lock.json, npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lockb, bun.lock]
+rebuilt: [node_modules, dist, .next, .turbo]
 tests: ["**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", "**/__tests__/**"]
 detect: package.json
 reads: package-json

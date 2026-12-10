@@ -1,6 +1,7 @@
 name: Python
 order: 40
 files: [pyproject.toml, poetry.lock, uv.lock, Pipfile, Pipfile.lock, requirements.txt, setup.py, setup.cfg]
+rebuilt: [.venv, __pycache__, .pytest_cache, .mypy_cache, .ruff_cache]
 tests: ["**/test_*.py", "**/*_test.py"]
 detect: pyproject.toml
 

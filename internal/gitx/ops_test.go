@@ -19,9 +19,10 @@ func TestStatus(t *testing.T) {
 	if got, err := Status(repo, StatusOpts{AllUntracked: true}); err != nil || len(got) != 0 {
 		t.Fatalf("Status = %v, %v on a clean tree", got, err)
 	}
-	testenv.Write(t, filepath.Join(repo, ".gitignore"), "*.log\n")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), "*.log\ndeps/\n")
 	testenv.Write(t, filepath.Join(repo, "new", "a.txt"), "a")
 	testenv.Write(t, filepath.Join(repo, "x.log"), "x")
+	testenv.Write(t, filepath.Join(repo, "deps", "lib", "b.js"), "b")
 	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), "level: strict\n")
 
 	got, err := Status(repo, StatusOpts{})
@@ -31,6 +32,13 @@ func TestStatus(t *testing.T) {
 	got, _ = Status(repo, StatusOpts{AllUntracked: true, Ignored: true})
 	if !slices.Contains(got, Change{"??", "new/a.txt"}) || !slices.Contains(got, Change{"!!", "x.log"}) {
 		t.Fatalf("all untracked and ignored: %v", got)
+	}
+	if !slices.Contains(got, Change{"!!", "deps/lib/b.js"}) {
+		t.Fatalf("all ignored files: %v", got)
+	}
+	got, _ = Status(repo, StatusOpts{AllUntracked: true, Ignored: true, IgnoredFolders: true})
+	if !slices.Contains(got, Change{"!!", "deps/"}) || !slices.Contains(got, Change{"!!", "x.log"}) || slices.Contains(got, Change{"!!", "deps/lib/b.js"}) {
+		t.Fatalf("ignored folders as one entry: %v", got)
 	}
 	got, _ = Status(repo, StatusOpts{}, ".reeve")
 	if len(got) != 1 || got[0].String() != " M .reeve/config.yaml" {

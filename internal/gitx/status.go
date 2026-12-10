@@ -12,9 +12,11 @@ type Change struct {
 func (c Change) String() string { return c.Code + " " + c.Path }
 
 // StatusOpts: AllUntracked lists the files in untracked folders instead of
-// the folder; Ignored adds ignored files ("!!").
+// the folder; Ignored adds ignored files ("!!"). IgnoredFolders, with
+// Ignored, lists a folder an ignore pattern matches as one entry, without
+// walking it (node_modules/), even with AllUntracked.
 type StatusOpts struct {
-	AllUntracked, Ignored bool
+	AllUntracked, Ignored, IgnoredFolders bool
 }
 
 // Status lists what differs from HEAD in dir's worktree, limited to paths
@@ -29,7 +31,10 @@ func Status(dir string, o StatusOpts, paths ...string) ([]Change, error) {
 
 func statusArgs(o StatusOpts, paths []string) []string {
 	args := []string{"status", "--porcelain"}
-	if o.Ignored {
+	switch {
+	case o.Ignored && o.IgnoredFolders:
+		args = append(args, "--ignored=matching")
+	case o.Ignored:
 		args = append(args, "--ignored")
 	}
 	if o.AllUntracked {

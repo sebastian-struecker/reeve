@@ -72,11 +72,8 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&sk.Checks, "skip-checks", false, "human-only: skip lint and audit and the secrets scan")
 	fs.BoolVar(&sk.Tests, "skip-tests", false, "human-only: skip reeve test")
 	fs.BoolVar(&sk.Force, "force", false, "human-only: push with unanswered findings")
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "done", "takes no arguments; "+use)
+	if code, ok := parseNone(fs, args, "takes no arguments; "+use, stdout, stderr); !ok {
+		return code
 	}
 	until := approvalUntil(h.now(), agentTools(os.Getenv, provider.All()), provider.All())
 	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain,

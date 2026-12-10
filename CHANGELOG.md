@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.19.1
+
 - `reeve status` and `reeve clean` count a session as merged when main
   holds a commit with exactly its files, even though main merged it as
   other commits and has changed those files since.

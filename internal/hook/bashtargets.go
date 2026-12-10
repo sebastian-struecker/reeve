@@ -70,15 +70,37 @@ func findDeletes(args []string) []string {
 
 // copyTargets also lists mv's sources, which it deletes.
 func copyTargets(dir, name string, args []string, isDir func(string) bool) []string {
-	opts := map[string]bool{"-t": true, "--target-directory": true, "-S": true, "--suffix": true, "-m": true, "-o": true, "-g": true}
-	ops := operands(args, opts)
+	ts := transfers(dir, args, isDir)
 	var out []string
-	if t := optValue(args, "-t", "--target-directory"); t != "" {
-		for _, a := range ops {
-			out = append(out, filepath.Join(t, filepath.Base(a)))
+	for _, g := range ts {
+		if g.into {
+			out = append(out, filepath.Join(g.to, filepath.Base(g.from)))
+		} else {
+			out = append(out, g.to)
 		}
-		if name == "mv" {
-			out = append(out, ops...)
+	}
+	if name == "mv" {
+		for _, g := range ts {
+			out = append(out, g.from)
+		}
+	}
+	return out
+}
+
+// transferOpts are the options of mv, cp, install, ln and git mv that take
+// the next word.
+var transferOpts = map[string]bool{"-t": true, "--target-directory": true, "-S": true, "--suffix": true, "-m": true, "-o": true, "-g": true}
+
+// transfers pairs each source of an mv, cp, install, ln or git mv with where
+// it lands: into -t's folder, into a folder destination (one ending in /, an
+// existing folder, or the last of several operands), or at the destination
+// itself.
+func transfers(dir string, args []string, isDir func(string) bool) []gone {
+	ops := operands(args, transferOpts)
+	var out []gone
+	if t := optValue(args, "-t", "--target-directory"); t != "" {
+		for _, s := range ops {
+			out = append(out, gone{s, t, true})
 		}
 		return out
 	}
@@ -86,15 +108,9 @@ func copyTargets(dir, name string, args []string, isDir func(string) bool) []str
 		return nil
 	}
 	dst, srcs := ops[len(ops)-1], ops[:len(ops)-1]
-	if strings.HasSuffix(dst, "/") || isDir(absIn(dir, dst)) {
-		for _, s := range srcs {
-			out = append(out, filepath.Join(dst, filepath.Base(s)))
-		}
-	} else {
-		out = append(out, dst)
-	}
-	if name == "mv" {
-		out = append(out, srcs...)
+	into := strings.HasSuffix(dst, "/") || isDir(absIn(dir, dst)) || len(srcs) > 1
+	for _, s := range srcs {
+		out = append(out, gone{s, dst, into})
 	}
 	return out
 }

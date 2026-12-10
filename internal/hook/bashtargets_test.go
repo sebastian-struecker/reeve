@@ -36,6 +36,8 @@ func TestCopyTargets(t *testing.T) {
 		{"cp", []string{"a", "b"}, []string{"b"}},
 		{"cp", []string{"a", "b", "into"}, []string{"into/a", "into/b"}},
 		{"cp", []string{"a", "b", "new/"}, []string{"new/a", "new/b"}},
+		{"cp", []string{"a", "b", "new"}, []string{"new/a", "new/b"}}, // several sources go into a folder
+		{"mv", []string{"-S", ".bak", "a", "b"}, []string{"b", "a"}},
 		{"mv", []string{"a", "b"}, []string{"b", "a"}},
 		{"cp", []string{"-t", "d", "x/a", "b"}, []string{"d/a", "d/b"}},
 		{"mv", []string{"--target-directory", "d", "a"}, []string{"d/a", "a"}},
@@ -150,6 +152,27 @@ func TestWritesFile(t *testing.T) {
 	} {
 		if got := writesFile(c.rd); got != c.want {
 			t.Errorf("%s %s: got %v, want %v", c.rd.Op, c.rd.Target, got, c.want)
+		}
+	}
+}
+
+func TestTransfers(t *testing.T) {
+	t.Parallel()
+	isDir := func(p string) bool { return p == root+"/into" }
+	for _, tc := range []struct {
+		args []string
+		want []gone
+	}{
+		{[]string{"a", "b"}, []gone{{"a", "b", false}}},
+		{[]string{"a", "into"}, []gone{{"a", "into", true}}},
+		{[]string{"a", "b/"}, []gone{{"a", "b/", true}}},
+		{[]string{"a", "b", "new"}, []gone{{"a", "new", true}, {"b", "new", true}}},
+		{[]string{"-t", "d", "a"}, []gone{{"a", "d", true}}},
+		{[]string{"--suffix", ".bak", "a", "b"}, []gone{{"a", "b", false}}},
+		{[]string{"a"}, nil},
+	} {
+		if got := transfers(root, tc.args, isDir); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("transfers(%q) = %v, want %v", tc.args, got, tc.want)
 		}
 	}
 }

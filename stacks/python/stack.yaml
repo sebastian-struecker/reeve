@@ -21,3 +21,7 @@ lint:
 analyze:
   - {matches: *ruff, cmd: "{runner}ruff check ."}
   - {matches: '["'']mypy\b|\[tool\.mypy\b', cmd: "{runner}mypy ."}
+# --all-packages: at a uv workspace's root, every member's dependencies too.
+setup:
+  - {file: uv.lock, cmd: uv sync --frozen --all-packages}
+  - {file: poetry.lock, cmd: poetry install --no-interaction}

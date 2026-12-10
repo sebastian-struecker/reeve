@@ -36,3 +36,12 @@ analyze:
   - any_file: [eslint.config.js, eslint.config.mjs, eslint.config.cjs, eslint.config.ts,
                .eslintrc, .eslintrc.js, .eslintrc.cjs, .eslintrc.json, .eslintrc.yml, .eslintrc.yaml]
     cmd: "{exec}eslint ."
+# From the lockfile, never rewriting it. A member with no lockfile of its
+# own is a workspace's: it installs at the root, once for all members.
+setup:
+  - {file: pnpm-lock.yaml, cmd: pnpm install --frozen-lockfile}
+  - {file: [yarn.lock, .yarnrc.yml], cmd: yarn install --immutable}
+  - {file: yarn.lock, cmd: yarn install --frozen-lockfile}
+  - {any_file: *bun, cmd: bun install --frozen-lockfile}
+  - {any_file: [package-lock.json, npm-shrinkwrap.json], cmd: npm ci}
+  - {cmd: npm install --no-package-lock}

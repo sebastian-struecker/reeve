@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
 func recognised(t *testing.T, root, key string) (Recognition, []Recognition) {
@@ -97,6 +99,44 @@ func TestSuggest(t *testing.T) {
 			r, _ := recognised(t, root, c.key)
 			if got := Suggest(r); !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("Suggest = %q,\nwant %q", got, c.want)
+			}
+		})
+	}
+}
+
+// Setup runs where the lockfile is: a member's own, else the root's, so a
+// workspace installs once at the root.
+func TestSetupLine(t *testing.T) {
+	t.Parallel()
+	pkg := `{"scripts": {"test": "jest"}}`
+	cases := []struct {
+		name  string
+		files map[string]string
+		key   string
+		want  config.Line
+		ok    bool
+	}{
+		{"npm with a lockfile", map[string]string{"package.json": pkg, "package-lock.json": ""}, "node", config.Line{Run: "npm ci"}, true},
+		{"npm without one doesn't write one", map[string]string{"package.json": pkg}, "node", config.Line{Run: "npm install --no-package-lock"}, true},
+		{"yarn berry", map[string]string{"package.json": pkg, "yarn.lock": "", ".yarnrc.yml": ""}, "node", config.Line{Run: "yarn install --immutable"}, true},
+		{"yarn 1", map[string]string{"package.json": pkg, "yarn.lock": ""}, "node", config.Line{Run: "yarn install --frozen-lockfile"}, true},
+		{"bun", map[string]string{"package.json": pkg, "bun.lock": ""}, "node", config.Line{Run: "bun install --frozen-lockfile"}, true},
+		{"a workspace member installs at the root", map[string]string{"package.json": pkg, "pnpm-lock.yaml": "", "web/package.json": pkg}, "node@web", config.Line{Run: "pnpm install --frozen-lockfile"}, true},
+		{"a member with its own lockfile installs in its folder", map[string]string{"package.json": pkg, "pnpm-lock.yaml": "", "web/package.json": pkg, "web/package-lock.json": ""}, "node@web", config.Line{Dir: "web", Run: "npm ci"}, true},
+		{"a member with no lockfile anywhere installs in its folder", map[string]string{"web/package.json": pkg}, "node@web", config.Line{Dir: "web", Run: "npm install --no-package-lock"}, true},
+		{"a uv workspace member syncs at the root", map[string]string{"pyproject.toml": "", "uv.lock": "", "api/pyproject.toml": ""}, "python@api", config.Line{Run: "uv sync --frozen --all-packages"}, true},
+		{"poetry", map[string]string{"pyproject.toml": "", "poetry.lock": ""}, "python", config.Line{Run: "poetry install --no-interaction"}, true},
+		{"python without a lockfile: none", map[string]string{"pyproject.toml": ""}, "python", config.Line{}, false},
+		{"composer", map[string]string{"composer.json": "{}", "composer.lock": ""}, "php", config.Line{Run: "composer install --no-interaction"}, true},
+		{"go needs none", map[string]string{"go.mod": "module x\n"}, "go", config.Line{}, false},
+		{"a Makefile setup target isn't offered", map[string]string{"go.mod": "module x\n", "Makefile": "setup:\n"}, "go", config.Line{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, _ := recognised(t, fixture(t, c.files), c.key)
+			if got, ok := SetupLine(r); got != c.want || ok != c.ok {
+				t.Fatalf("SetupLine = %q, %v; want %q, %v", got, ok, c.want, c.ok)
 			}
 		})
 	}

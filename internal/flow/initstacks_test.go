@@ -34,6 +34,57 @@ func TestSuggestions(t *testing.T) {
 	}
 }
 
+// Boundary: a monorepo's stacks in a real tree. A workspace installs once,
+// at the root; a member with its own lockfile installs in its folder.
+func TestSuggestionsSetupInAMonorepo(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	pkg := `{"scripts": {"test": "vitest run"}}`
+	root := testenv.Repo(t, map[string]string{
+		"package.json": pkg, "pnpm-lock.yaml": "", "pnpm-workspace.yaml": "packages: [web, ui]\n",
+		"web/package.json": pkg, "ui/package.json": pkg,
+		"tools/package.json": pkg, "tools/package-lock.json": "",
+	})
+	var got []string
+	for _, s := range suggestions(stacks.Recognise(root)) {
+		if line, ok := s.lines[config.SetupSlot]; ok {
+			got = append(got, s.key+": "+line.String())
+		}
+	}
+	if want := "node: pnpm install --frozen-lockfile|node@tools: tools: npm ci"; strings.Join(got, "|") != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A member's setup at the root says so; a line in its own folder shows
+// without the folder, as the key names it.
+func TestSuggestionText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		s    suggestion
+		want string
+	}{
+		{"setup first, in the folder", suggestion{key: "node@web", file: "web/package.json", dir: "web", lines: map[string]config.Line{
+			"test": {Dir: "web", Run: "npm test"}, "setup": {Dir: "web", Run: "npm ci"}}},
+			"node@web (web/package.json): setup: npm ci; test: npm test"},
+		{"a member's setup at the root", suggestion{key: "node@web", file: "web/package.json", dir: "web", lines: map[string]config.Line{
+			"setup": {Run: "pnpm install --frozen-lockfile"}}},
+			"node@web (web/package.json): setup (at the root): pnpm install --frozen-lockfile"},
+		{"the root's own", suggestion{key: "node", file: "package.json", lines: map[string]config.Line{
+			"setup": {Run: "npm ci"}}},
+			"node (package.json): setup: npm ci"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.s.text(); got != c.want {
+				t.Errorf("got  %q\nwant %q", got, c.want)
+			}
+		})
+	}
+}
+
 func TestAskStacks(t *testing.T) {
 	t.Parallel()
 	sugs := []suggestion{

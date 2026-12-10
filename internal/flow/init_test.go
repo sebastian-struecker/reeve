@@ -24,7 +24,8 @@ func TestRenderConfigGolden(t *testing.T) {
 ` + config.VersionLine() + `providers: [claude]
 # The repo's checks: reeve done runs each line of test, lint and audit
 # (a {dir, run} line in that folder, any other from the repo root), and
-# format_check after each edit ({file} is the edited file).
+# format_check after each edit ({file} is the edited file). reeve start
+# runs setup in each new worktree, such as installing dependencies.
 `
 	if got := mustRender(t, initReport{chosen: []string{"claude"}}); got != want {
 		t.Errorf("config:\n%s\nwant:\n%s", got, want)
@@ -48,9 +49,9 @@ func TestRenderConfigTakenCommands(t *testing.T) {
 	t.Parallel()
 	out := mustRender(t, initReport{taken: []suggestion{
 		{key: "go", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "true"}}},
-		{key: "node@web", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm run test"}}},
+		{key: "node@web", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm run test"}, "setup": {Run: "pnpm install --frozen-lockfile"}}},
 	}})
-	want := commandsComment + "commands:\n  test:\n    - go test ./...\n    - dir: web\n      run: npm run test\n  lint:\n    - \"true\"\n"
+	want := commandsComment + "commands:\n  test:\n    - go test ./...\n    - dir: web\n      run: npm run test\n  lint:\n    - \"true\"\n  setup:\n    - pnpm install --frozen-lockfile\n"
 	if !strings.HasSuffix(out, want) {
 		t.Fatalf("got:\n%s", out)
 	}

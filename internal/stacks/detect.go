@@ -30,6 +30,21 @@ func (s *Stack) detect(repoRoot, dir string) map[string]string {
 	return r.commands(s.slots(), r.vars(s.Vars))
 }
 
+// setup gives s's setup command at dir. atRoot: the option held by a file
+// at the repo root only (a workspace member's lockfile is the root's), so
+// the command runs there.
+func (s *Stack) setup(repoRoot, dir string) (cmd string, atRoot, ok bool) {
+	r, _, ok := s.open(repoRoot, dir)
+	if !ok {
+		return "", false, false
+	}
+	o, fromRoot, ok := r.choose(s.Setup)
+	if !ok {
+		return "", false, false
+	}
+	return expand(o.Cmd, r.vars(s.Vars)), fromRoot, true
+}
+
 // open reads the first detect file at dir; false when there is none.
 func (s *Stack) open(repoRoot, dir string) (repo, string, bool) {
 	root := filepath.Join(repoRoot, filepath.FromSlash(dir))

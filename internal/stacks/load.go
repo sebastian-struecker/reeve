@@ -34,6 +34,7 @@ type Stack struct {
 	Lint       Options            `yaml:"lint"`
 	Audit      Options            `yaml:"audit"`
 	Analyze    Options            `yaml:"analyze"`
+	Setup      Options            `yaml:"setup"`
 	Standalone bool               `yaml:"standalone"`
 }
 
@@ -197,7 +198,7 @@ func (s *Stack) validateHead() []error {
 	default:
 		bad("reads: %q is not package-json, makefile or gradle-project", s.Reads)
 	}
-	hasOptions := len(s.Vars) > 0 ||
+	hasOptions := len(s.Vars) > 0 || len(s.Setup) > 0 ||
 		slices.ContainsFunc(s.slots(), func(sl slot) bool { return len(sl.opts) > 0 })
 	if len(s.Detect) == 0 && (s.Reads != "" || s.Standalone || hasOptions) {
 		bad("detect is missing: without it a stack has only files")
@@ -238,7 +239,7 @@ func (s *Stack) validateOptions(vars []string) []error {
 			errs = append(errs, s.validateOption(fmt.Sprintf("vars.%s[%d]", name, i), o, []string{"value"})...)
 		}
 	}
-	for _, sl := range s.slots() {
+	for _, sl := range append(s.slots(), slot{config.SetupSlot, s.Setup}) {
 		for i, o := range sl.opts {
 			errs = append(errs, s.validateOption(fmt.Sprintf("%s[%d]", sl.name, i), o, []string{"cmd"}, vars...)...)
 		}

@@ -13,7 +13,8 @@ const configHeader = `# reeve settings for this repo. reeve reads them from main
 
 const commandsComment = `# The repo's checks: reeve done runs each line of test, lint and audit
 # (a {dir, run} line in that folder, any other from the repo root), and
-# format_check after each edit ({file} is the edited file).
+# format_check after each edit ({file} is the edited file). reeve start
+# runs setup in each new worktree, such as installing dependencies.
 `
 
 const testsComment = `# The test files, as globs from the repo root: an agent deleting one that

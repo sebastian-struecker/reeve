@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.19.0
+
 - `reeve clean` removes a merged session's worktree when its only ignored
   files are build output the stack's tools can make again
   (`node_modules`, `dist`, `target`, `.venv`, …): they go with the

@@ -26,7 +26,8 @@ const generalLens = `Review this change as a careful senior engineer. Look for b
 Also flag workarounds that others will copy, because agents copy what the codebase shows:
 - timing hacks: sleeps, timeouts, retries or animation-frame tricks that hide an ordering problem;
 - new copies of deprecated or legacy patterns;
-- workarounds justified only by a comment.`
+- workarounds justified only by a comment.
+Flag comment noise, at low severity (comment-noise): comments that restate what the code says, narrate the change or its history ("now uses", "changed to", "added for"), or speak to the reviewer. A comment earns its place with a reason, a constraint or a surprising case. Ask for unclear code to be made clearer, not explained by a new comment.`
 
 // typeAsks says what each task type asks of the change, with a finding kind
 // per expectation.

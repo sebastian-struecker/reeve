@@ -5,6 +5,7 @@ Also flag workarounds that others will copy, because agents copy what the codeba
 - timing hacks: sleeps, timeouts, retries or animation-frame tricks that hide an ordering problem;
 - new copies of deprecated or legacy patterns;
 - workarounds justified only by a comment.
+Flag comment noise, at low severity (comment-noise): comments that restate what the code says, narrate the change or its history ("now uses", "changed to", "added for"), or speak to the reviewer. A comment earns its place with a reason, a constraint or a surprising case. Ask for unclear code to be made clearer, not explained by a new comment.
 This is a feature. Check that tests cover the new behaviour: at least one would fail without this change (untested-behaviour). Check that the change does what the task name and commits say, and no more (out-of-scope-change).
 
 ## Commit messages

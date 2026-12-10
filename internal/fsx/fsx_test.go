@@ -43,3 +43,19 @@ func TestChecks(t *testing.T) {
 		t.Errorf("Real(broken) = %s, want it unchanged", got)
 	}
 }
+
+func TestRemove(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second time it is already gone
+		if err := Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if Present(file) {
+		t.Error("file still there")
+	}
+}

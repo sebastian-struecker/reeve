@@ -92,7 +92,7 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 	if err != nil || !ok {
 		return Session{}, false, err
 	}
-	merged, why, err := IsMerged(repo, branch)
+	why, err := WhyNotMerged(repo, branch)
 	if err != nil {
 		return Session{}, false, err
 	}
@@ -100,7 +100,7 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 	if err != nil {
 		return Session{}, false, err
 	}
-	s := Session{Repo: repo, Branch: branch, Merged: merged, NotMerged: why, Gone: gone}
+	s := Session{Repo: repo, Branch: branch, Merged: why == "", NotMerged: why, Gone: gone}
 	if fsx.Present(w.Report(branch)) {
 		s.Report = w.Report(branch)
 	}
@@ -113,7 +113,8 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 	return s, true, nil
 }
 
-// IsMerged needs all of these, and missing evidence means "not merged",
+// WhyNotMerged says, for a person, why the branch isn't merged, or "" when
+// it is. Merged needs all of these, and missing evidence means "not merged",
 // because reeve clean deletes merged sessions:
 //   - main holds the branch: its tip is reachable from main, or it changes
 //     files since reeve-base and merging it would change nothing (a squash
@@ -123,29 +124,28 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 //     or a cherry-pick), not only fast-forwards to main's commits.
 //
 // A fresh session, or an idle one fast-forwarded to main, isn't merged.
-// why says, for a person, what is missing.
-func IsMerged(repo, branch string) (merged bool, why string, err error) {
+func WhyNotMerged(repo, branch string) (string, error) {
 	base, err := GetBase(repo, branch)
 	if err != nil || base == "" {
-		return false, "it has no reeve-base, the commit reeve start branched from", err
+		return "it has no reeve-base, the commit reeve start branched from", err
 	}
 	if why, err := notInMain(repo, branch, base); err != nil || why != "" {
-		return false, why, err
+		return why, err
 	}
 	tip, err := gitx.RevParse(repo, gitx.BranchRef(branch))
 	if err != nil || tip == base {
-		return false, "it has no commits of its own", err
+		return "it has no commits of its own", err
 	}
 	subjects, err := gitx.ReflogSubjects(repo, branch)
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 	for _, s := range subjects {
 		if ownWork(s) {
-			return true, "", nil
+			return "", nil
 		}
 	}
-	return false, "its reflog shows no commit made on it", nil
+	return "its reflog shows no commit made on it", nil
 }
 
 // notInMain says why main doesn't hold the branch, or "" when it does.

@@ -118,7 +118,7 @@ func cleanSession(repo, here string, s state.Session) (string, error) {
 			return reason, err
 		}
 	}
-	// IsMerged checked the branch against main, so -D is safe; -d would
+	// WhyNotMerged checked the branch against main, so -D is safe; -d would
 	// compare with HEAD, which may be another branch.
 	if err := gitx.DeleteBranch(repo, s.Branch); err != nil {
 		return "", err

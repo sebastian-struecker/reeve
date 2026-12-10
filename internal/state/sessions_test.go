@@ -24,15 +24,15 @@ func startSession(t *testing.T, repo, branch string) string {
 	return wt
 }
 
-// notMerged fails unless IsMerged says branch isn't merged, for why.
+// notMerged fails unless WhyNotMerged says branch isn't merged, for why.
 func notMerged(t *testing.T, repo, branch, why string) {
 	t.Helper()
-	if m, got, err := IsMerged(repo, branch); err != nil || m || got != why {
-		t.Fatalf("merged=%v why=%q err=%v, want not merged: %q", m, got, err, why)
+	if got, err := WhyNotMerged(repo, branch); err != nil || got != why {
+		t.Fatalf("why=%q err=%v, want not merged: %q", got, err, why)
 	}
 }
 
-func TestIsMergedIdleSessionFastForwardedToMain(t *testing.T) {
+func TestWhyNotMergedIdleSessionFastForwardedToMain(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -42,7 +42,7 @@ func TestIsMergedIdleSessionFastForwardedToMain(t *testing.T) {
 	notMerged(t, repo, "feature/x", "its reflog shows no commit made on it")
 }
 
-func TestIsMergedNeedsBase(t *testing.T) {
+func TestWhyNotMergedNeedsBase(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -53,7 +53,7 @@ func TestIsMergedNeedsBase(t *testing.T) {
 	notMerged(t, repo, "feature/x", "it has no reeve-base, the commit reeve start branched from")
 }
 
-func TestIsMergedNeedsReflogEvidence(t *testing.T) {
+func TestWhyNotMergedNeedsReflogEvidence(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -64,7 +64,7 @@ func TestIsMergedNeedsReflogEvidence(t *testing.T) {
 	notMerged(t, repo, "feature/x", "its reflog shows no commit made on it")
 }
 
-func TestIsMerged(t *testing.T) {
+func TestWhyNotMerged(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -78,12 +78,12 @@ func TestIsMerged(t *testing.T) {
 	testenv.Git(t, wt, "commit", "-q", "--allow-empty", "-m", "work")
 	notMerged(t, repo, "feature/x", "it changes no file")
 	testenv.Git(t, repo, "merge", "-q", "--no-edit", "feature/x")
-	if m, why, err := IsMerged(repo, "feature/x"); err != nil || !m || why != "" {
-		t.Fatalf("after merge: merged=%v why=%q err=%v", m, why, err)
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why != "" {
+		t.Fatalf("after merge: why=%q err=%v", why, err)
 	}
 }
 
-func TestIsMergedSquashed(t *testing.T) {
+func TestWhyNotMergedSquashed(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -93,8 +93,8 @@ func TestIsMergedSquashed(t *testing.T) {
 	testenv.Git(t, wt, "commit", "-q", "-m", "work")
 	testenv.Git(t, repo, "merge", "-q", "--squash", "feature/x")
 	testenv.Git(t, repo, "commit", "-q", "-m", "squashed")
-	if m, why, err := IsMerged(repo, "feature/x"); err != nil || !m || why != "" {
-		t.Fatalf("squash-merged: merged=%v why=%q err=%v", m, why, err)
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why != "" {
+		t.Fatalf("squash-merged: why=%q err=%v", why, err)
 	}
 	testenv.Write(t, filepath.Join(wt, "b.txt"), "b")
 	testenv.Git(t, wt, "add", "b.txt")
@@ -104,7 +104,7 @@ func TestIsMergedSquashed(t *testing.T) {
 
 // A conflict git names no file for (a split directory rename) still keeps
 // the branch unmerged: main lacks the file the branch adds.
-func TestIsMergedConflictNamingNoFile(t *testing.T) {
+func TestWhyNotMergedConflictNamingNoFile(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, map[string]string{"a/x": "x\n", "a/y": "y\n"})

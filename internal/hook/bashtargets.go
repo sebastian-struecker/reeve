@@ -87,8 +87,8 @@ func copyTargets(dir, name string, args []string, isDir func(string) bool) []str
 	return out
 }
 
-// transferOpts are the options of mv, cp, install, ln and git mv that take
-// the next word.
+// transferOpts are the options of mv, cp, install and ln that take a value.
+// A command that lacks one (git mv has none) fails on it and moves nothing.
 var transferOpts = map[string]bool{"-t": true, "--target-directory": true, "-S": true, "--suffix": true, "-m": true, "-o": true, "-g": true}
 
 // transfers pairs each source of an mv, cp, install, ln or git mv with where
@@ -98,7 +98,7 @@ var transferOpts = map[string]bool{"-t": true, "--target-directory": true, "-S":
 func transfers(dir string, args []string, isDir func(string) bool) []gone {
 	ops := operands(args, transferOpts)
 	var out []gone
-	if t := optValue(args, "-t", "--target-directory"); t != "" {
+	if t := targetDir(args); t != "" {
 		for _, s := range ops {
 			out = append(out, gone{s, t, true})
 		}
@@ -167,7 +167,7 @@ func absIn(dir, p string) string {
 }
 
 // operands returns the non-option arguments; withValue are options that
-// take the next word.
+// take a value, in the rest of their word or as the next one.
 func operands(args []string, withValue map[string]bool) []string {
 	var out []string
 	for i := 0; i < len(args); i++ {
@@ -176,7 +176,7 @@ func operands(args []string, withValue map[string]bool) []string {
 		case a == "--":
 			return append(out, args[i+1:]...)
 		case strings.HasPrefix(a, "-") && a != "-":
-			if withValue[a] {
+			if o, _, inWord := option(a, withValue); o != "" && !inWord {
 				i++
 			}
 		default:
@@ -186,15 +186,42 @@ func operands(args []string, withValue map[string]bool) []string {
 	return out
 }
 
-func optValue(args []string, short, long string) string {
-	for i, a := range args {
-		switch {
-		case (a == short || a == long) && i+1 < len(args):
-			return args[i+1]
-		case strings.HasPrefix(a, long+"="):
-			return strings.TrimPrefix(a, long+"=")
-		case strings.HasPrefix(a, short) && len(a) > len(short) && !strings.HasPrefix(a, "--"):
-			return a[len(short):]
+// option finds the option in word a that takes a value, if any, and the
+// value when the word holds it (--suffix=x, -tdir). A cluster of short
+// options such as -ft is read up to its first letter that takes a value.
+func option(a string, withValue map[string]bool) (opt, val string, inWord bool) {
+	if !strings.HasPrefix(a, "-") || a == "-" {
+		return "", "", false
+	}
+	if withValue[a] {
+		return a, "", false
+	}
+	if strings.HasPrefix(a, "--") {
+		if o, v, ok := strings.Cut(a, "="); ok && withValue[o] {
+			return o, v, true
+		}
+		return "", "", false
+	}
+	for i := 1; i < len(a); i++ {
+		if o := "-" + a[i:i+1]; withValue[o] {
+			return o, a[i+1:], i+1 < len(a)
+		}
+	}
+	return "", "", false
+}
+
+// targetDir is the folder -t or --target-directory names, "" without one.
+func targetDir(args []string) string {
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		o, v, inWord := option(args[i], transferOpts)
+		if o != "" && !inWord {
+			if i++; i == len(args) {
+				return ""
+			}
+			v = args[i]
+		}
+		if o == "-t" || o == "--target-directory" {
+			return v
 		}
 	}
 	return ""

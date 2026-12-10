@@ -17,6 +17,9 @@ versions, and each such change is listed here.
   `reeve done`, `reeve answer`, `reeve approve` and `reeve report` say
   "HEAD is detached" only when it is, and show any other git error as it
   is.
+- The hook reads short options grouped together, such as `mv -ft /tmp
+  x_test.go`: an agent can no longer move a test file away, or overwrite a
+  protected file, past it this way.
 
 ## 0.17.0
 

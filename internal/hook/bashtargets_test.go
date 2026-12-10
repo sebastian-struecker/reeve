@@ -169,6 +169,13 @@ func TestTransfers(t *testing.T) {
 		{[]string{"a", "b", "new"}, []gone{{"a", "new", true}, {"b", "new", true}}},
 		{[]string{"-t", "d", "a"}, []gone{{"a", "d", true}}},
 		{[]string{"--suffix", ".bak", "a", "b"}, []gone{{"a", "b", false}}},
+		{[]string{"--suffix=.bak", "a", "b"}, []gone{{"a", "b", false}}},
+		{[]string{"-ft", "/tmp", "x_test.go"}, []gone{{"x_test.go", "/tmp", true}}}, // -t grouped with other flags
+		{[]string{"-vtd", "a"}, []gone{{"a", "d", true}}},
+		{[]string{"--target-directory=d", "a"}, []gone{{"a", "d", true}}},
+		{[]string{"-fS", ".bak", "a", "b"}, []gone{{"a", "b", false}}},
+		{[]string{"-St", "a", "b"}, []gone{{"a", "b", false}}}, // t is -S's value
+		{[]string{"--", "-t", "b"}, []gone{{"-t", "b", false}}},
 		{[]string{"a"}, nil},
 	} {
 		if got := transfers(root, tc.args, isDir); !reflect.DeepEqual(got, tc.want) {

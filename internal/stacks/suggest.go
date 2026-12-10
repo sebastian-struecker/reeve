@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
 // Suggestions are each slot's top command; a slot with none is absent.
 type Suggestions map[string]string
-
-var suggestSlots = []string{"test", "lint", "audit"}
 
 var entryNames = map[string][]string{
 	"test":  {"test", "check"},
@@ -37,7 +37,7 @@ func gatherSuggest(r Recognition) suggestFacts {
 	if !r.Stack.Standalone {
 		f.targets = makeTargets(readFile(filepath.Join(loc, "Makefile")))
 		f.recipes = justRecipes(readJustfile(loc))
-		for _, sl := range suggestSlots {
+		for _, sl := range config.Slots {
 			f.scriptFiles[sl] = isExecutable(filepath.Join(loc, "scripts", sl))
 		}
 	}
@@ -47,7 +47,7 @@ func gatherSuggest(r Recognition) suggestFacts {
 
 func suggest(f suggestFacts) Suggestions {
 	out := Suggestions{}
-	for _, sl := range suggestSlots {
+	for _, sl := range config.Slots {
 		if c := topCommand(sl, f); c != "" {
 			out[sl] = c
 		}

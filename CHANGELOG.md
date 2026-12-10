@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve status` and `reeve clean` count a session as merged when main
+  holds a commit with exactly its files, even though main merged it as
+  other commits and has changed those files since.
+
 ## 0.19.0
 
 - `reeve clean` removes a merged session's worktree when its only ignored

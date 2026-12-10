@@ -2,6 +2,7 @@ package state
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -117,8 +118,9 @@ func readSession(repo string, w *WorkDir, branch string) (Session, bool, error) 
 // it is. Merged needs all of these, and missing evidence means "not merged",
 // because reeve clean deletes merged sessions:
 //   - main holds the branch: its tip is reachable from main, or it changes
-//     files since reeve-base and merging it would change nothing (a squash
-//     or rebase merge);
+//     files since reeve-base and a commit on main since then has its exact
+//     tree (merged as another commit) or merging it would change nothing (a
+//     squash or rebase merge);
 //   - the tip moved off reeve-base, the commit reeve start branched from;
 //   - the branch's reflog shows work made on it (a commit, a real merge
 //     or a cherry-pick), not only fast-forwards to main's commits.
@@ -162,6 +164,11 @@ func notInMain(repo, branch, base string) (why string, err error) {
 	}
 	if baseTree, err := gitx.TreeOf(repo, base); err != nil || tree == baseTree {
 		return "it changes no file", err
+	}
+	// Main once held exactly the branch's files, though it has moved on.
+	trees, err := gitx.TreesSince(repo, base, gitx.BranchRef(gitx.DefaultBranch))
+	if err != nil || slices.Contains(trees, tree) {
+		return "", err
 	}
 	// git before 2.38 has no merge-tree --write-tree: no evidence, so not
 	// merged, rather than no session list at all.

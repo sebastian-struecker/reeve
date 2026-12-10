@@ -187,6 +187,12 @@ func TestRefsAndAncestry(t *testing.T) {
 	if got, err := TreeOf(repo, "feature"); err != nil || got != git(t, repo, "rev-parse", "feature^{tree}") {
 		t.Fatalf("TreeOf = %q, %v", got, err)
 	}
+	if got, err := TreesSince(repo, "main", "feature"); err != nil || len(got) == 0 || got[0] != git(t, repo, "rev-parse", "feature^{tree}") {
+		t.Fatalf("TreesSince(main, feature) = %q, %v", got, err)
+	}
+	if got, err := TreesSince(repo, "feature", "main"); err != nil || len(got) != 0 {
+		t.Fatalf("TreesSince(feature, main) = %q, %v", got, err)
+	}
 	for _, c := range []struct {
 		a, b string
 		want bool

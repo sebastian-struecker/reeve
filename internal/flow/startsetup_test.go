@@ -9,21 +9,24 @@ import (
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
 func TestSetupResult(t *testing.T) {
 	t.Parallel()
-	line := config.Line{Dir: "web", Run: "npm ci"}
-	long := strings.Repeat("noise\n", 30) + "npm ERR! missing lockfile\n"
+	long := strings.Repeat("noise\n", setupTail+1) + "npm ERR! missing lockfile\n"
 	cases := []struct {
 		name string
 		r    setupRun
 		want string
 	}{
-		{"ok", setupRun{line: line, took: 1500 * time.Millisecond}, "  ok in 1.5s\n"},
-		{"failed: the end of its output", setupRun{line: line, code: 1, output: "a\nb\n"}, "  failed (exit 1) after 0.0s\n  | a\n  | b\n"},
-		{"couldn't start", setupRun{line: line, err: errors.New("chdir web: no such file")}, "  failed (chdir web: no such file) after 0.0s\n"},
+		{"ok", setupRun{took: 1500 * time.Millisecond}, "  ok in 1.5s\n"},
+		{"failed: its output", setupRun{code: 1, output: "a\nb\n"}, "  failed (exit 1) after 0.0s\n  | a\n  | b\n"},
+		{"failed: the end of a long output", setupRun{code: 1, output: long},
+			"  failed (exit 1) after 0.0s\n  | … (2 lines cut)\n" + strings.Repeat("  | noise\n", setupTail-1) + "  | npm ERR! missing lockfile\n"},
+		{"interrupted", setupRun{code: 130, signaled: true}, "  failed (exit 130) after 0.0s\n"},
+		{"couldn't start", setupRun{err: errors.New("chdir web: no such file")}, "  failed (chdir web: no such file) after 0.0s\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -33,14 +36,11 @@ func TestSetupResult(t *testing.T) {
 			}
 		})
 	}
-	got := setupResult(setupRun{line: line, code: 1, output: long})
-	if n := strings.Count(got, "  | "); n != setupTail || !strings.HasSuffix(got, "  | npm ERR! missing lockfile\n") {
-		t.Errorf("a long output shows its last %d lines, got %d:\n%s", setupTail, n, got)
-	}
 }
 
 // Boundary: main's setup lines run in the new worktree, each in its folder.
-// A failing one doesn't stop the others, and the session is still made.
+// A failing one doesn't stop the others, the session is still made, and
+// the full output is in the session's log.
 func TestStartRunsSetup(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
@@ -56,7 +56,12 @@ func TestStartRunsSetup(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 		}
 	}
+	w, err := state.Open(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
+		"Setup output: " + w.SetupLog("feature/x") + "\n",
 		"Setting up: touch root-done\n  ok in ",
 		"Setting up: web: echo broken >&2; exit 3\n  failed (exit 3) after ",
 		"  | broken\n",
@@ -66,7 +71,22 @@ func TestStartRunsSetup(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if got := testenv.Git(t, wt, "branch", "--show-current"); got != "feature/x" {
-		t.Errorf("checked out %q", got)
+	if log, _ := os.ReadFile(w.SetupLog("feature/x")); !strings.Contains(string(log), "$ web: echo broken >&2; exit 3\nbroken\n") {
+		t.Errorf("log %q", log)
+	}
+}
+
+// Boundary: a line killed by a signal (Ctrl-C) stops the lines after it.
+func TestSetupStopsAtASignal(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	dir := t.TempDir()
+	var out strings.Builder
+	runSetup(dir, []config.Line{{Run: "kill -INT $$"}, {Run: "touch after"}}, "", &out)
+	if _, err := os.Stat(filepath.Join(dir, "after")); err == nil {
+		t.Error("the line after the signal ran")
+	}
+	if !strings.Contains(out.String(), "Setup stopped; 1 line(s) didn't run") {
+		t.Errorf("out:\n%s", out.String())
 	}
 }

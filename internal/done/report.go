@@ -120,7 +120,7 @@ func writeChecks(b *strings.Builder, steps []Step) {
 	}
 	for _, s := range steps {
 		if (s.Status == Failed || s.Status == NotBlocking) && strings.TrimSpace(s.Output) != "" {
-			fmt.Fprintf(b, "\n### %s: output\n\n```\n%s\n```\n", s.Name, tail(s.Output, maxOutputLines))
+			fmt.Fprintf(b, "\n### %s: output\n\n```\n%s\n```\n", s.Name, textx.Tail(s.Output, maxOutputLines))
 		}
 	}
 }

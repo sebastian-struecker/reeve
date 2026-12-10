@@ -69,7 +69,7 @@ func Start(o StartOptions) error {
 	}
 	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
-	runSetup(f.wt, f.setup, o.Stdout)
+	runSetup(f.wt, f.setup, setupLog(f.repo, branch), o.Stdout)
 	return nil
 }
 
@@ -192,7 +192,7 @@ func clearEarlierSession(repo, branch string) error {
 	if err != nil {
 		return err
 	}
-	for _, f := range []string{w.Review(branch), w.Answers(branch), w.Passed(branch), w.Declined(branch), w.Outcome(branch), w.Pending(branch), w.Approvals(branch)} {
+	for _, f := range []string{w.Review(branch), w.Answers(branch), w.Passed(branch), w.Declined(branch), w.Outcome(branch), w.Pending(branch), w.Approvals(branch), w.SetupLog(branch)} {
 		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

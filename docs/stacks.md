@@ -24,7 +24,7 @@ test file globs from them, and they name your dependency files.
 
 reeve has no checks of its own for Ruby, Rust and PHP: `reeve init`
 offers only the folder's Makefile or justfile targets and `scripts/<slot>`,
-and writes their test file globs; for PHP it also offers setup.
+and writes their test file globs.
 
 ## Where reeve looks
 
@@ -135,54 +135,48 @@ run main's lines only.
 ## Setup
 
 A new worktree is a fresh checkout: what git ignores, such as
-`node_modules` or `.venv`, isn't there, so the first test run would fail.
-`commands.setup` fixes that: `reeve start` runs its lines in each new
-worktree, each in its `dir:`, and `reeve setup` runs them again in the
-worktree you are in (after a rebase changed a lockfile, say).
+`node_modules` or `.venv`, isn't there. `reeve start` runs
+`commands.setup` in each new worktree, each line in its `dir:`, and
+`reeve setup` runs it again in the worktree you are in (after a rebase
+changed a lockfile, say).
 
 ```yaml
 commands:
   setup:
-    - pnpm install --frozen-lockfile     # the workspace, from the root
+    - pnpm install --frozen-lockfile     # the workspace, at the root
     - {dir: tools, run: npm ci}          # a folder with its own lockfile
 ```
 
-`reeve start` shows each line's result and, for a failure, the end of its
-output; a failing line doesn't stop the others, and the session is made
-either way. Setup isn't a check: `reeve done` doesn't run it, and a branch
-may change it without your approval.
+`reeve start` shows the end of a failing line's output and keeps the full
+output in `.git/reeve/setup-<branch>.log`. A failing line doesn't stop the
+others, Ctrl-C does, and the session is made either way. Setup isn't a
+check: `reeve done` doesn't run it, and a branch may change it without
+your approval.
 
 `reeve init` offers the stack's install command, from the lockfile and
 never rewriting it:
 
-| Stack  | When                                   | Setup |
-| ------ | -------------------------------------- | ----- |
-| Node   | `pnpm-lock.yaml`                       | `pnpm install --frozen-lockfile` |
-|        | `yarn.lock` and `.yarnrc.yml` (Berry)  | `yarn install --immutable` |
-|        | `yarn.lock`                            | `yarn install --frozen-lockfile` |
-|        | `bun.lock` or `bun.lockb`              | `bun install --frozen-lockfile` |
+| Stack  | When                                       | Setup |
+| ------ | ------------------------------------------ | ----- |
+| Node   | `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile` |
+|        | `yarn.lock`                                | `yarn install --immutable` with a `.yarnrc.yml` (Berry), else `--frozen-lockfile` |
+|        | `bun.lock` or `bun.lockb`                  | `bun install --frozen-lockfile` |
 |        | `package-lock.json`, `npm-shrinkwrap.json` | `npm ci` |
-|        | no lockfile                            | `npm install --no-package-lock` |
-| Python | `uv.lock`                              | `uv sync --frozen --all-packages` |
-|        | `poetry.lock`                          | `poetry install --no-interaction` |
-| PHP    | `composer.lock`                        | `composer install --no-interaction` |
+|        | no lockfile                                | `npm install --no-package-lock` |
+| Python | `uv.lock`                                  | `uv sync --frozen --all-packages` |
+|        | `poetry.lock`                              | `poetry install --no-interaction` |
+| PHP    | `composer.lock`                            | `composer install --no-interaction` |
 
-Go, Rust, Gradle, Maven and Swift fetch their dependencies when they
-build, and Bundler installs Ruby's gems outside the worktree, so they need
-none. A Makefile `setup` target or a `scripts/setup`
-isn't offered, since one may do more than install; add it yourself if it
-only installs.
+The other stacks fetch their dependencies when they build, or install
+them outside the worktree, so they need none. A Makefile `setup` target or
+`scripts/setup` isn't offered: it may do more than install.
 
-**In a monorepo** the line runs where the lockfile is. A folder with a
-lockfile of its own installs in that folder. A workspace member whose
-lockfile is the root's installs at the root, and that line is offered
-once for all members: `node@web (web/package.json): setup (at the root):
-pnpm install --frozen-lockfile`. reeve looks for stacks at the root and in
-top-level folders, so a workspace nested deeper (`apps/web`) is installed
-by the root's line, when the root has a `package.json` or
-`pyproject.toml`; otherwise add the line yourself. A member that has no
-lockfile but isn't part of the root's workspace needs its own line, with
-its `dir:`.
+**In a monorepo** a folder with its own lockfile installs in that folder.
+One without uses the root's lockfile when the root is a workspace
+(`pnpm-workspace.yaml`, `"workspaces"` in `package.json`,
+`[tool.uv.workspace]` in `pyproject.toml`): it installs at the root, a
+line `reeve init` writes once for all members. Otherwise the folder gets
+a line of its own.
 
 ## Test files
 

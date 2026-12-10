@@ -30,19 +30,36 @@ func (s *Stack) detect(repoRoot, dir string) map[string]string {
 	return r.commands(s.slots(), r.vars(s.Vars))
 }
 
-// setup gives s's setup command at dir. atRoot: the option held by a file
-// at the repo root only (a workspace member's lockfile is the root's), so
-// the command runs there.
+// setup gives s's setup command at dir. atRoot: only a file at the repo
+// root made it hold, and the root is a workspace, so the member installs
+// there; a member of no workspace gets a line of its own instead.
 func (s *Stack) setup(repoRoot, dir string) (cmd string, atRoot, ok bool) {
 	r, _, ok := s.open(repoRoot, dir)
 	if !ok {
 		return "", false, false
 	}
 	o, fromRoot, ok := r.choose(s.Setup)
+	if ok && fromRoot && !s.isWorkspace(repoRoot) {
+		o, ok = r.chooseHere(s.Setup)
+		fromRoot = false
+	}
 	if !ok {
 		return "", false, false
 	}
 	return expand(o.Cmd, r.vars(s.Vars)), fromRoot, true
+}
+
+// isWorkspace: one of s's workspace options holds at the repo root. Its
+// file conditions hold there even when s isn't recognised at the root.
+func (s *Stack) isWorkspace(repoRoot string) bool {
+	r, _, ok := s.open(repoRoot, "")
+	if !ok {
+		r = repo{root: repoRoot, repoRoot: repoRoot}
+	}
+	return slices.ContainsFunc(s.Workspace, func(o Option) bool {
+		ok, _ := r.holds(o)
+		return ok
+	})
 }
 
 // open reads the first detect file at dir; false when there is none.
@@ -129,6 +146,18 @@ func (r *repo) choose(opts Options) (Option, bool, bool) {
 		}
 	}
 	return Option{}, false, false
+}
+
+// chooseHere is the first option that holds at the location alone.
+func (r *repo) chooseHere(opts Options) (Option, bool) {
+	here := *r
+	here.here = true
+	for _, o := range opts {
+		if ok, _ := here.holds(o); ok {
+			return o, true
+		}
+	}
+	return Option{}, false
 }
 
 // relative rewrites "./gradlew" found at the repo root to "../gradlew".

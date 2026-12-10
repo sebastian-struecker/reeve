@@ -18,16 +18,15 @@ var entryNames = map[string][]string{
 	"audit": {"audit"},
 }
 
-// SetupLine is the stack's setup line for r's location: in r's folder, or
-// at the root when the file it needs is the root's (a workspace's lockfile).
-// A project's own entry points aren't offered: a setup target may do more
-// than install, and setup runs in every new worktree.
+// SetupLine is r's setup line, at the root when its lockfile is the root
+// workspace's. A project's own entry points aren't offered: a setup target
+// may do more than install, and setup runs in every new worktree.
 func SetupLine(r Recognition) (config.Line, bool) {
 	cmd, atRoot, ok := r.Stack.setup(r.root, r.Dir)
-	if !ok || cmd == "" {
+	switch {
+	case !ok:
 		return config.Line{}, false
-	}
-	if atRoot {
+	case atRoot:
 		return config.Line{Run: cmd}, true
 	}
 	return config.Line{Dir: r.Dir, Run: cmd}, true

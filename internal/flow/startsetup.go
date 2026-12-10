@@ -4,42 +4,86 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/slots"
+	"github.com/sebastian-struecker/reeve/internal/state"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// setupRun is how one commands.setup line ended in the new worktree.
+// setupRun is how one commands.setup line ended.
 type setupRun struct {
-	line   config.Line
-	code   int
-	err    error
-	output string // its stdout and stderr, shown only on a failure
-	took   time.Duration
+	code     int
+	signaled bool
+	err      error
+	output   string
+	took     time.Duration
 }
 
 func (r setupRun) failed() bool { return r.err != nil || r.code != 0 }
 
-// runSetup runs main's setup lines in the new worktree, each in its folder,
-// and prints each result as it ends. A failure doesn't stop the rest: in a
-// monorepo the lines are mostly independent installs.
-func runSetup(wt string, lines []config.Line, out io.Writer) []setupRun {
-	var runs []setupRun
-	for _, l := range lines {
+// runSetup runs main's setup lines in the new worktree. A failure doesn't
+// stop the rest, as a monorepo's installs are mostly independent; a signal
+// (Ctrl-C) does. The full output goes to log as it comes, so a run killed
+// midway, at an agent's timeout say, still leaves it.
+func runSetup(wt string, lines []config.Line, log string, out io.Writer) {
+	if len(lines) == 0 {
+		return
+	}
+	logw := openLog(log, out)
+	defer logw.Close()
+	failed := 0
+	for i, l := range lines {
 		fmt.Fprintf(out, "Setting up: %s\n", l)
-		var buf bytes.Buffer
-		start := time.Now()
-		code, _, err := slots.Step{Slot: config.SetupSlot, Line: l}.Run(wt, nil, slots.Streams{Stdout: &buf, Stderr: &buf})
-		r := setupRun{line: l, code: code, err: err, output: buf.String(), took: time.Since(start)}
+		r := setupLine(wt, l, logw)
 		fmt.Fprint(out, setupResult(r))
-		runs = append(runs, r)
+		if r.signaled {
+			fmt.Fprintf(out, "Setup stopped; %d line(s) didn't run: run reeve setup in the worktree.\n", len(lines)-i-1)
+			return
+		}
+		if r.failed() {
+			failed++
+		}
 	}
-	if n := countFailed(runs); n > 0 {
-		fmt.Fprintf(out, "Setup failed for %d of %d line(s); the session is made: once fixed, run reeve setup in the worktree.\n", n, len(runs))
+	if failed > 0 {
+		fmt.Fprintf(out, "Setup failed for %d of %d line(s); the session is made: once fixed, run reeve setup in the worktree.\n", failed, len(lines))
 	}
-	return runs
+}
+
+// openLog says where the output goes; without a log it goes nowhere.
+func openLog(log string, out io.Writer) io.WriteCloser {
+	if log != "" {
+		if f, err := os.Create(log); err == nil {
+			fmt.Fprintf(out, "Setup output: %s\n", log)
+			return f
+		}
+	}
+	return nopCloser{io.Discard}
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }
+
+// setupLog is the session's log path, "" when .git/reeve/ can't hold it.
+func setupLog(repo, branch string) string {
+	w, err := state.Open(repo)
+	if err != nil || w.Ensure() != nil {
+		return ""
+	}
+	return w.SetupLog(branch)
+}
+
+func setupLine(wt string, l config.Line, log io.Writer) setupRun {
+	var buf bytes.Buffer
+	fmt.Fprintf(log, "$ %s\n", l)
+	w := io.MultiWriter(&buf, log)
+	start := time.Now()
+	code, signaled, err := slots.Step{Line: l}.Run(wt, nil, slots.Streams{Stdout: w, Stderr: w})
+	return setupRun{code: code, signaled: signaled, err: err, output: buf.String(), took: time.Since(start)}
 }
 
 // setupTail is how many lines of a failed setup's output are shown.
@@ -56,28 +100,10 @@ func setupResult(r setupRun) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  failed (%s) after %.1fs\n", why, r.took.Seconds())
-	for _, l := range lastLines(r.output, setupTail) {
-		b.WriteString("  | " + l + "\n")
-	}
-	return b.String()
-}
-
-func countFailed(runs []setupRun) int {
-	n := 0
-	for _, r := range runs {
-		if r.failed() {
-			n++
+	if out := textx.Tail(r.output, setupTail); out != "" {
+		for _, l := range strings.Split(out, "\n") {
+			b.WriteString("  | " + l + "\n")
 		}
 	}
-	return n
-}
-
-// lastLines are s's last n lines, none for empty output.
-func lastLines(s string, n int) []string {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
-		return nil
-	}
-	lines := strings.Split(s, "\n")
-	return lines[max(0, len(lines)-n):]
+	return b.String()
 }

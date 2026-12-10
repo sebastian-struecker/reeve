@@ -10,13 +10,13 @@ versions, and each such change is listed here.
   dependencies: `reeve start` runs it in each new worktree, so a session no
   longer starts without `node_modules`, and `reeve setup` runs it again.
   `reeve init` offers the stack's install command from the lockfile (npm,
-  pnpm, Yarn, Bun, uv, Poetry, Composer). In a monorepo the line runs where
-  the lockfile is: a workspace installs once at the root, a folder with its
-  own lockfile in that folder.
+  pnpm, Yarn, Bun, uv, Poetry, Composer). An older reeve refuses a config
+  with `commands.setup`: upgrade everyone who works on the repo first.
+- `reeve test`, `reeve lint` and `reeve audit` go on past a line that
+  can't start (its `dir:` is missing), as past one that fails.
 - The reviewers flag comment noise (`comment-noise`, low severity):
   comments that restate the code, narrate the change or speak to the
-  reviewer. They ask for unclear code to be made clearer rather than
-  explained by a new comment.
+  reviewer.
 
 ## 0.19.2
 

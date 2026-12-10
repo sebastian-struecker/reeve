@@ -55,3 +55,25 @@ func TestPlanAddedLineBesideGoneFolder(t *testing.T) {
 		t.Fatalf("RunSteps = %d, %v; stderr %q", code, err, errb.String())
 	}
 }
+
+// A line that can't start (its folder is missing) fails like any other and
+// the rest still run, as reeve start's setup does.
+func TestRunStepsGoesOnPastALineThatCantStart(t *testing.T) {
+	testenv.Integration(t) // starting a command in a folder that isn't there
+	t.Parallel()
+	root := testenv.Repo(t, map[string]string{
+		".reeve/config.yaml": config.VersionLine() + "commands:\n  setup: [{dir: gen, run: \"true\"}, touch ok]\n",
+	})
+	env, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code, err := env.RunSteps("setup", nil, Streams{Stdout: &out, Stderr: &errb})
+	if code != 1 || err != nil || !strings.Contains(errb.String(), "reeve setup: setup (gen: true): ") {
+		t.Fatalf("RunSteps = %d, %v; stderr %q", code, err, errb.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "ok")); err != nil {
+		t.Error("the line after it didn't run")
+	}
+}

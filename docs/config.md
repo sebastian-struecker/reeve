@@ -45,7 +45,7 @@ reviewers:
 | Key            | Runs |
 | -------------- | ---- |
 | `test`, `lint`, `audit` | One line or a list. A line is a shell command run from the repo root, or `{dir: <folder>, run: <command>}` to run it in a folder. Without `test` or `lint`, drift says so. [stacks.md](stacks.md#checks) says when each runs. |
-| `setup` | One line or a list, like the checks. `reeve start` runs them in each new worktree, and `reeve setup` in the current one, such as installing dependencies; not a check ([stacks.md](stacks.md#setup)). |
+| `setup` | Lines like the checks'; `reeve start` runs them in each new worktree, such as installing dependencies ([stacks.md](stacks.md#setup)). |
 | `format_check` | After each edit of a file, `{file}` its path. A non-zero exit is reported to the agent. It is stopped after 5 seconds: you are told, and the session skips it from then on. Keep it quick (the formatter's own binary, not a launcher like `npx`). |
 
 ## Reviewers

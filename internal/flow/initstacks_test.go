@@ -16,42 +16,30 @@ import (
 
 // Boundary: the stacks recognised in a real tree, and their suggestions: a
 // folder's line in that folder, and a Makefile whose targets Go already
-// runs offers nothing.
+// runs offers nothing. A workspace's install is the root's, with each member;
+// a folder with its own lockfile installs there.
 func TestSuggestions(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
 	root := testenv.Repo(t, map[string]string{
-		"go.mod":           "module x\n",
-		"Makefile":         "test:\n\tgo test ./...\n",
-		"web/package.json": `{"scripts": {"test": "vitest run"}}`,
+		"go.mod":               "module x\n",
+		"Makefile":             "test:\n\tgo test ./...\n",
+		"package.json":         `{"workspaces": ["web"]}`,
+		"package-lock.json":    "",
+		"web/package.json":     `{"scripts": {"test": "vitest run"}}`,
+		"tools/package.json":   "{}",
+		"tools/pnpm-lock.yaml": "",
 	})
 	var got []string
 	for _, s := range suggestions(stacks.Recognise(root)) {
-		got = append(got, s.key+": "+s.lines["test"].String())
-	}
-	if want := "go: make test|node@web: web: npm run test"; strings.Join(got, "|") != want {
-		t.Errorf("got %q", got)
-	}
-}
-
-// Boundary: a monorepo's stacks in a real tree. A workspace installs once,
-// at the root; a member with its own lockfile installs in its folder.
-func TestSuggestionsSetupInAMonorepo(t *testing.T) {
-	testenv.Integration(t)
-	t.Parallel()
-	pkg := `{"scripts": {"test": "vitest run"}}`
-	root := testenv.Repo(t, map[string]string{
-		"package.json": pkg, "pnpm-lock.yaml": "", "pnpm-workspace.yaml": "packages: [web, ui]\n",
-		"web/package.json": pkg, "ui/package.json": pkg,
-		"tools/package.json": pkg, "tools/package-lock.json": "",
-	})
-	var got []string
-	for _, s := range suggestions(stacks.Recognise(root)) {
-		if line, ok := s.lines[config.SetupSlot]; ok {
-			got = append(got, s.key+": "+line.String())
+		for _, sl := range []string{"test", config.SetupSlot} {
+			if line, ok := s.lines[sl]; ok {
+				got = append(got, s.key+" "+sl+": "+line.String())
+			}
 		}
 	}
-	if want := "node: pnpm install --frozen-lockfile|node@tools: tools: npm ci"; strings.Join(got, "|") != want {
+	want := "go test: make test|node setup: npm ci|node@tools setup: tools: pnpm install --frozen-lockfile|node@web test: web: npm run test|node@web setup: npm ci"
+	if strings.Join(got, "|") != want {
 		t.Errorf("got %q", got)
 	}
 }

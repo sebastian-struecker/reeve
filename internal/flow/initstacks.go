@@ -21,21 +21,18 @@ type suggestion struct {
 	lines          map[string]config.Line // slot → line
 }
 
-// suggestedSlots are the slots reeve init offers lines for, in the order it
-// shows them.
-var suggestedSlots = append([]string{config.SetupSlot}, config.Slots...)
-
 // suggestions are the recognised stacks' top commands, root first. A line
 // an earlier stack offers isn't offered again (a Makefile's make test,
-// which Go's suggestion already runs; a workspace's install at the root,
-// which each member would offer), and a stack left with none is dropped.
+// which Go's suggestion already runs), and a stack left with none is
+// dropped. A workspace's install stays with each member, so saying no to
+// one stack doesn't lose it; commandsBlock writes it once.
 func suggestions(recs []stacks.Recognition) []suggestion {
 	seen := map[string]bool{}
 	var out []suggestion
 	for _, r := range recs {
 		s := suggestion{key: r.Key, file: r.File, dir: r.Dir, lines: map[string]config.Line{}}
 		for sl, line := range recognisedLines(r) {
-			if !seen[sl+" "+line.String()] {
+			if sl == config.SetupSlot || !seen[sl+" "+line.String()] {
 				seen[sl+" "+line.String()] = true
 				s.lines[sl] = line
 			}
@@ -78,15 +75,16 @@ func testGlobs(recs []stacks.Recognition) []string {
 // runs elsewhere (a member's setup at the root).
 func (s suggestion) text() string {
 	var parts []string
-	for _, sl := range suggestedSlots {
+	for _, sl := range config.LineSlots {
 		line, ok := s.lines[sl]
-		switch {
-		case !ok:
-		case line.Dir != s.dir && line.Dir == "":
-			parts = append(parts, sl+" (at the root): "+strings.Join(strings.Fields(line.Run), " "))
-		default:
-			parts = append(parts, sl+": "+strings.Join(strings.Fields(line.Run), " "))
+		if !ok {
+			continue
 		}
+		label := sl
+		if line.Dir == "" && s.dir != "" {
+			label += " (at the root)"
+		}
+		parts = append(parts, label+": "+strings.Join(strings.Fields(line.Run), " "))
 	}
 	return fmt.Sprintf("%s (%s): %s", s.key, s.file, strings.Join(parts, "; "))
 }
@@ -119,7 +117,7 @@ func commandsBlock(taken []suggestion) (string, error) {
 	var c config.Commands
 	for _, s := range taken {
 		for sl, lines := range map[string]*config.Lines{config.SetupSlot: &c.Setup, "test": &c.Test, "lint": &c.Lint, "audit": &c.Audit} {
-			if line, ok := s.lines[sl]; ok {
+			if line, ok := s.lines[sl]; ok && !slices.ContainsFunc(*lines, line.Same) {
 				*lines = append(*lines, line)
 			}
 		}

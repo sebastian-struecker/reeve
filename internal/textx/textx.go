@@ -1,7 +1,10 @@
 // Package textx holds the small text helpers used across reeve.
 package textx
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 func Plural(n int, one, many string) string {
 	if n == 1 {
@@ -25,4 +28,13 @@ func FlagNames(args []string) []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// Tail returns the last n lines of s, marking a cut.
+func Tail(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) <= n {
+		return strings.Join(lines, "\n")
+	}
+	return fmt.Sprintf("… (%d lines cut)\n%s", len(lines)-n, strings.Join(lines[len(lines)-n:], "\n"))
 }

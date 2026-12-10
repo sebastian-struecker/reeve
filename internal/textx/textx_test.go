@@ -35,3 +35,24 @@ func TestFlagNames(t *testing.T) {
 		})
 	}
 }
+
+func TestTail(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, s string
+		n       int
+		want    string
+	}{
+		{"empty", "", 3, ""},
+		{"short enough", "a\nb\n", 3, "a\nb"},
+		{"cut, marked", "a\nb\nc\nd\n", 2, "… (2 lines cut)\nc\nd"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := Tail(tt.s, tt.n); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -49,11 +49,11 @@ func runError(args []string, stdout, stderr string, err error) error {
 	return fmt.Errorf("claude %s: %w", strings.Join(args, " "), err)
 }
 
-// EnsureMarketplace points claude's reeve marketplace at folder, reeve's
+// ensureMarketplace points claude's reeve marketplace at folder, reeve's
 // plugin folder, or without one ("") adds it from GitHub when claude has
 // none; added reports whether it changed what claude had. Adding the name
 // again moves it, for every repo that has the plugin installed.
-func EnsureMarketplace(dir, folder string) (bool, error) {
+func ensureMarketplace(dir, folder string) (bool, error) {
 	out, err := run(dir, "plugin", "marketplace", "list", "--json")
 	if err != nil {
 		return false, err

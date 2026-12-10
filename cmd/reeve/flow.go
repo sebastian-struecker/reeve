@@ -143,6 +143,18 @@ func fail(stderr io.Writer, name string, err error) int {
 	return exitFail
 }
 
+// parseNone parses the flags of a command that takes no arguments. Unless
+// ok, the command returns code.
+func parseNone(fs *flag.FlagSet, args []string, usage string, stdout, stderr io.Writer) (code int, ok bool) {
+	if err := fs.Parse(args); err != nil {
+		return parseExit(fs, err, stdout), false
+	}
+	if fs.NArg() > 0 {
+		return usageErr(stderr, strings.TrimPrefix(fs.Name(), "reeve "), usage), false
+	}
+	return exitOK, true
+}
+
 func usageErr(stderr io.Writer, name, msg string) int {
 	fmt.Fprintf(stderr, "reeve %s: %s\n", name, msg)
 	return exitUsage
@@ -180,11 +192,8 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 
 func runRemove(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("remove", stderr)
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "remove", "usage: reeve remove")
+	if code, ok := parseNone(fs, args, "usage: reeve remove", stdout, stderr); !ok {
+		return code
 	}
 	err := flow.Remove(flow.RemoveOptions{Dir: dir, TTY: h.tty, Stdin: os.Stdin, Stdout: stdout})
 	switch {
@@ -198,11 +207,8 @@ func runRemove(h host, dir string, args []string, stdout, stderr io.Writer) int 
 
 func runClean(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("clean", stderr)
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "clean", "usage: reeve clean")
+	if code, ok := parseNone(fs, args, "usage: reeve clean", stdout, stderr); !ok {
+		return code
 	}
 	if err := flow.Clean(flow.CleanOptions{Dir: dir, Stdout: stdout}); err != nil {
 		return fail(stderr, "clean", err)
@@ -212,11 +218,8 @@ func runClean(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 
 func runStatus(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("status", stderr)
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "status", "usage: reeve status")
+	if code, ok := parseNone(fs, args, "usage: reeve status", stdout, stderr); !ok {
+		return code
 	}
 	if err := flow.Status(flow.StatusOptions{Dir: dir, Stdout: stdout}); err != nil {
 		return fail(stderr, "status", err)

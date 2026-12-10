@@ -59,7 +59,6 @@ func TestInitFlagsClash(t *testing.T) {
 		fs := flag.NewFlagSet("init", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		fs.String("provider", "", "")
-		fs.String("level", "", "")
 		upgrade, plugins := fs.Bool("upgrade", false, ""), fs.Bool("plugins", false, "")
 		gitHooks, noGitHooks := fs.Bool("git-hooks", false, ""), fs.Bool("no-git-hooks", false, "")
 		if err := fs.Parse(tc.args); err != nil {

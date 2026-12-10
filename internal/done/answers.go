@@ -3,6 +3,7 @@ package done
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -57,8 +58,10 @@ func Answer(o AnswerOptions) (string, error) {
 		return "", err
 	}
 	branch, err := gitx.CurrentBranch(root)
-	if err != nil {
+	if errors.Is(err, gitx.ErrDetached) {
 		return "", errors.New("HEAD is detached; reeve answer runs on a session branch")
+	} else if err != nil {
+		return "", err
 	}
 	w, err := state.Open(root)
 	if err != nil {
@@ -89,17 +92,7 @@ func answerFinding(w *state.WorkDir, branch string, st *store, o AnswerOptions) 
 }
 
 func knownFinding(fs []review.Finding, id string) bool {
-	_, ok := findingByID(fs, id)
-	return ok
-}
-
-func findingByID(fs []review.Finding, id string) (review.Finding, bool) {
-	for _, f := range fs {
-		if f.ID == id {
-			return f, true
-		}
-	}
-	return review.Finding{}, false
+	return slices.ContainsFunc(fs, func(f review.Finding) bool { return f.ID == id })
 }
 
 // normalAnswer trims the answer and spells "fixed" in any case as Fixed.

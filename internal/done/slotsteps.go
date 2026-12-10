@@ -10,31 +10,27 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/slots"
 )
 
-// slotSteps runs slot's steps one after another. A slot with no step gives one
-// skipped step, so the output says so.
+// slotSteps runs slot's steps one after another.
 func (r *run) slotSteps(slot string, skip bool, flag string) []func() Step {
-	fs := r.slotStepList(slot, skip, flag)
-	if len(fs) == 0 {
-		fs = []func() Step{r.noStep(slot, skip, flag)}
-	}
-	return inOrder(fs)
+	return inOrder(r.slotStepsOrNone(slot, skip, flag))
 }
 
 // lintAndAuditSteps adds nothing for no audit step: an audit is never required.
 func (r *run) lintAndAuditSteps(skip bool, flag string) []func() Step {
-	fs := r.slotStepList("lint", skip, flag)
-	if len(fs) == 0 {
-		fs = []func() Step{r.noStep("lint", skip, flag)}
-	}
-	return inOrder(append(fs, r.slotStepList("audit", skip, flag)...))
+	return inOrder(append(r.slotStepsOrNone("lint", skip, flag), r.slotStepList("audit", skip, flag)...))
 }
 
-func (r *run) noStep(slot string, skip bool, flag string) func() Step {
+// slotStepsOrNone gives one skipped step for a slot with no step, so the
+// output says so.
+func (r *run) slotStepsOrNone(slot string, skip bool, flag string) []func() Step {
+	if fs := r.slotStepList(slot, skip, flag); len(fs) > 0 {
+		return fs
+	}
 	none := Step{Name: slot, Status: Skipped, Note: "commands." + slot + " not set"}
 	if skip {
 		none = skipped(none.Name, flag)
 	}
-	return func() Step { return none }
+	return []func() Step{func() Step { return none }}
 }
 
 func (r *run) slotStepList(slot string, skip bool, flag string) []func() Step {

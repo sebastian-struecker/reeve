@@ -28,13 +28,7 @@ func fakeClaude() int {
 	if real, err := filepath.EvalSymlinks(wd); err == nil {
 		wd = real
 	}
-	if log := os.Getenv("REEVE_STUB_LOG"); log != "" {
-		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err == nil {
-			fmt.Fprintf(f, "[%s] %s\n", wd, line)
-			f.Close()
-		}
-	}
+	appendLog(os.Getenv("REEVE_STUB_LOG"), fmt.Sprintf("[%s] %s", wd, line))
 	if fail := os.Getenv("REEVE_STUB_FAIL"); fail != "" && strings.Contains(line, fail) {
 		fmt.Fprintf(os.Stderr, "stub claude: refusing: %s\n", line)
 		return 1
@@ -131,12 +125,18 @@ func fakeTool() int {
 	}
 	io.Copy(io.Discard, os.Stdin)
 	wd, _ := os.Getwd()
-	if log := os.Getenv("FAKETOOL_LOG"); log != "" {
-		if f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
-			fmt.Fprintf(f, "review in %s (REEVE_REVIEWER=%s)\n", filepath.Base(filepath.Dir(wd))+"/"+filepath.Base(wd), os.Getenv("REEVE_REVIEWER"))
-			f.Close()
-		}
-	}
+	appendLog(os.Getenv("FAKETOOL_LOG"), fmt.Sprintf("review in %s (REEVE_REVIEWER=%s)", filepath.Base(filepath.Dir(wd))+"/"+filepath.Base(wd), os.Getenv("REEVE_REVIEWER")))
 	fmt.Println("[]")
 	return 0
+}
+
+// appendLog adds line to the log at path, when there is one.
+func appendLog(path, line string) {
+	if path == "" {
+		return
+	}
+	if f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+		fmt.Fprintln(f, line)
+		f.Close()
+	}
 }

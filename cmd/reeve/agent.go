@@ -18,11 +18,8 @@ func init() {
 func runRules(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("rules", stderr)
 	id := fs.String("provider", "", "word the rules for this provider's tool ("+strings.Join(provider.IDs(), ", ")+")")
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "rules", "usage: reeve rules [--provider <id>]")
+	if code, ok := parseNone(fs, args, "usage: reeve rules [--provider <id>]", stdout, stderr); !ok {
+		return code
 	}
 	var p *provider.Provider
 	if *id != "" {

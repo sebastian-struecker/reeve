@@ -53,11 +53,13 @@ func runGit(dir string, env []string, in io.Reader, args ...string) ([]byte, err
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	// stdout also on failure: some commands answer with an exit code and
+	// still report, as merge-tree does a conflict.
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("git %s: %s (%w)", strings.Join(args, " "), msg, err)
+			return stdout.Bytes(), fmt.Errorf("git %s: %s (%w)", strings.Join(args, " "), msg, err)
 		}
-		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return stdout.Bytes(), fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return stdout.Bytes(), nil
 }
@@ -113,9 +115,8 @@ func ShowFile(dir, ref, path string) ([]byte, error) {
 	}
 	// Find out why, without turning other failures into "absent".
 	_, refErr := run(dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
-	var exit *exec.ExitError
 	switch {
-	case errors.As(refErr, &exit) && exit.ExitCode() == 1: // --quiet: ref absent
+	case exitCode(refErr) == 1: // --quiet: ref absent
 		return nil, fmt.Errorf("%s: %w", ref, ErrNoRef)
 	case refErr != nil:
 		return nil, refErr

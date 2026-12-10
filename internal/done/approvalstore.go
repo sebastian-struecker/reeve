@@ -1,10 +1,9 @@
 package done
 
 import (
-	"errors"
 	"fmt"
-	"os"
 
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
@@ -36,10 +35,7 @@ func (r *run) savePending() {
 
 func writePending(w *state.WorkDir, branch string, f pendingFile) error {
 	if len(f.Items) == 0 {
-		if err := os.Remove(w.Pending(branch)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
+		return fsx.Remove(w.Pending(branch))
 	}
 	return state.WriteJSON(w.Pending(branch), f)
 }

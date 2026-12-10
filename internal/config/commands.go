@@ -31,12 +31,14 @@ type Line struct {
 // String is the line on one line (a YAML block scalar may hold several),
 // after its folder: "npm test", "web: npm test".
 func (l Line) String() string {
-	run := strings.Join(strings.Fields(l.Run), " ")
 	if l.Dir == "" {
-		return run
+		return oneLine(l.Run)
 	}
-	return l.Dir + ": " + run
+	return l.Dir + ": " + oneLine(l.Run)
 }
+
+// oneLine joins s's words with single spaces.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func (l *Line) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
@@ -89,7 +91,7 @@ func (c Commands) Of(slot string) []Line {
 
 // Same: the same folder and a run that differs only in spacing.
 func (l Line) Same(other Line) bool {
-	return l.Dir == other.Dir && strings.Join(strings.Fields(l.Run), " ") == strings.Join(strings.Fields(other.Run), " ")
+	return l.Dir == other.Dir && oneLine(l.Run) == oneLine(other.Run)
 }
 
 // AddedIn gives slot's lines that branch adds to c's, each once. waits: branch

@@ -1,6 +1,7 @@
 package state
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -23,19 +24,25 @@ func startSession(t *testing.T, repo, branch string) string {
 	return wt
 }
 
-func TestIsMergedIdleSessionFastForwardedToMain(t *testing.T) {
+// notMerged fails unless WhyNotMerged says branch isn't merged, for why.
+func notMerged(t *testing.T, repo, branch, why string) {
+	t.Helper()
+	if got, err := WhyNotMerged(repo, branch); err != nil || got != why {
+		t.Fatalf("why=%q err=%v, want not merged: %q", got, err, why)
+	}
+}
+
+func TestWhyNotMergedIdleSessionFastForwardedToMain(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
 	wt := startSession(t, repo, "feature/x")
 	testenv.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "on main")
 	testenv.Git(t, wt, "merge", "-q", "--ff-only", "main")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("idle session synced with main: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "its reflog shows no commit made on it")
 }
 
-func TestIsMergedNeedsBase(t *testing.T) {
+func TestWhyNotMergedNeedsBase(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -43,12 +50,10 @@ func TestIsMergedNeedsBase(t *testing.T) {
 	testenv.Git(t, wt, "commit", "-q", "--allow-empty", "-m", "work")
 	testenv.Git(t, repo, "merge", "-q", "--ff-only", "feature/x")
 	testenv.Git(t, repo, "config", "--unset", "branch.feature/x.reeve-base")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("no reeve-base: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "it has no reeve-base, the commit reeve start branched from")
 }
 
-func TestIsMergedNeedsReflogEvidence(t *testing.T) {
+func TestWhyNotMergedNeedsReflogEvidence(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -56,37 +61,29 @@ func TestIsMergedNeedsReflogEvidence(t *testing.T) {
 	testenv.Git(t, wt, "commit", "-q", "--allow-empty", "-m", "work")
 	testenv.Git(t, repo, "merge", "-q", "--ff-only", "feature/x")
 	testenv.Git(t, repo, "reflog", "expire", "--expire=all", "--all")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("no reflog: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "its reflog shows no commit made on it")
 }
 
-func TestIsMerged(t *testing.T) {
+func TestWhyNotMerged(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
 	wt := startSession(t, repo, "feature/x")
 
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("fresh branch: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "it has no commits of its own") // fresh
 	// main moves on; the branch still holds no work: not merged.
 	testenv.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "on main")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("idle branch behind main: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "it has no commits of its own")
 	// Work on the branch: not merged until main has it.
 	testenv.Git(t, wt, "commit", "-q", "--allow-empty", "-m", "work")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("unmerged work: merged=%v err=%v", m, err)
-	}
+	notMerged(t, repo, "feature/x", "it changes no file")
 	testenv.Git(t, repo, "merge", "-q", "--no-edit", "feature/x")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || !m {
-		t.Fatalf("after merge: merged=%v err=%v", m, err)
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why != "" {
+		t.Fatalf("after merge: why=%q err=%v", why, err)
 	}
 }
 
-func TestIsMergedSquashed(t *testing.T) {
+func TestWhyNotMergedSquashed(t *testing.T) {
 	testenv.Integration(t) // git
 	t.Parallel()
 	repo := testenv.Repo(t, nil)
@@ -96,14 +93,68 @@ func TestIsMergedSquashed(t *testing.T) {
 	testenv.Git(t, wt, "commit", "-q", "-m", "work")
 	testenv.Git(t, repo, "merge", "-q", "--squash", "feature/x")
 	testenv.Git(t, repo, "commit", "-q", "-m", "squashed")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || !m {
-		t.Fatalf("squash-merged: merged=%v err=%v", m, err)
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why != "" {
+		t.Fatalf("squash-merged: why=%q err=%v", why, err)
 	}
 	testenv.Write(t, filepath.Join(wt, "b.txt"), "b")
 	testenv.Git(t, wt, "add", "b.txt")
 	testenv.Git(t, wt, "commit", "-q", "-m", "more work")
-	if m, err := IsMerged(repo, "feature/x"); err != nil || m {
-		t.Fatalf("work after the squash: merged=%v err=%v", m, err)
+	notMerged(t, repo, "feature/x", "merging it into main would change b.txt")
+}
+
+// A conflict git names no file for (a split directory rename) still keeps
+// the branch unmerged: main lacks the file the branch adds.
+func TestWhyNotMergedConflictNamingNoFile(t *testing.T) {
+	testenv.Integration(t) // git
+	t.Parallel()
+	repo := testenv.Repo(t, map[string]string{"a/x": "x\n", "a/y": "y\n"})
+	wt := startSession(t, repo, "feature/x")
+	testenv.Write(t, filepath.Join(wt, "a", "z"), "z\n")
+	testenv.Git(t, wt, "add", "a/z")
+	testenv.Git(t, wt, "commit", "-q", "-m", "add a/z")
+	for _, d := range []string{"b", "c"} {
+		if err := os.Mkdir(filepath.Join(repo, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testenv.Git(t, repo, "mv", "a/x", "b/x")
+	testenv.Git(t, repo, "mv", "a/y", "c/y")
+	testenv.Git(t, repo, "commit", "-q", "-m", "split a")
+	notMerged(t, repo, "feature/x", "merging it into main conflicts")
+}
+
+func TestMergeReason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		m    gitx.MergeCheck
+		want string
+	}{
+		{"changes nothing", gitx.MergeCheck{Same: true}, ""},
+		{"changes", gitx.MergeCheck{Files: []string{"a.go"}}, "merging it into main would change a.go"},
+		{"a change no diff shows", gitx.MergeCheck{}, "merging it into main would change it"},
+		{"conflicts", gitx.MergeCheck{Conflict: true, Files: []string{"b.go"}}, "merging it into main conflicts in b.go"},
+		{"a conflict naming no file", gitx.MergeCheck{Conflict: true}, "merging it into main conflicts"},
+	} {
+		if got := mergeReason(tc.m); got != tc.want {
+			t.Errorf("%s: %q", tc.name, got)
+		}
+	}
+}
+
+func TestFileList(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		files []string
+		want  string
+	}{
+		{[]string{"a"}, "a"},
+		{[]string{"a", "b", "c"}, "a, b, c"},
+		{[]string{"a", "b", "c", "d", "e"}, "a, b, c and 2 more"},
+	} {
+		if got := fileList(tc.files); got != tc.want {
+			t.Errorf("%q: %q", tc.files, got)
+		}
 	}
 }
 
@@ -133,8 +184,10 @@ func TestListSessions(t *testing.T) {
 	}
 	realWt, _ := filepath.EvalSymlinks(wt)
 	want := []Session{
-		{Repo: repo, Branch: "feature/x", Type: "feature", Worktree: realWt, Outcome: "pushed", Moved: true},
-		{Repo: repo, Branch: "fix/y", Type: "fix", Report: w.Report("fix/y"), Outcome: "pushed"},
+		{Repo: repo, Branch: "feature/x", Type: "feature", Worktree: realWt, Outcome: "pushed", Moved: true,
+			NotMerged: "it changes no file"},
+		{Repo: repo, Branch: "fix/y", Type: "fix", Report: w.Report("fix/y"), Outcome: "pushed",
+			NotMerged: "it has no reeve-base, the commit reeve start branched from"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)

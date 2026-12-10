@@ -140,7 +140,7 @@ func (r *run) brief() (*review.Brief, error) {
 	}
 	slug := strings.TrimPrefix(r.branch, r.typ+"/")
 	return &review.Brief{Branch: r.branch, Slug: slug, Type: r.typ, Commits: log,
-		Dependencies: dependencyEdits(present(r.files))}, nil
+		Dependencies: dependencyEdits(addedOrChanged(r.files))}, nil
 }
 
 // dependencyEdits are the dependency files among paths; deleting one adds no
@@ -150,16 +150,6 @@ func dependencyEdits(paths []string) []string {
 	for _, p := range paths {
 		if stacks.IsDependencyFile(p) {
 			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func present(files []gitx.FileStatus) []string {
-	var out []string
-	for _, f := range files {
-		if f.Status != 'D' {
-			out = append(out, f.Path)
 		}
 	}
 	return out

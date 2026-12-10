@@ -13,11 +13,8 @@ func init() {
 func runCheck(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("check", stderr)
 	quiet := fs.Bool("quiet", false, "print only the failed steps and a count of the warnings")
-	if err := fs.Parse(args); err != nil {
-		return parseExit(fs, err, stdout)
-	}
-	if fs.NArg() > 0 {
-		return usageErr(stderr, "check", "usage: reeve check [--quiet]")
+	if code, ok := parseNone(fs, args, "usage: reeve check [--quiet]", stdout, stderr); !ok {
+		return code
 	}
 	return done.Check(done.CheckOptions{Dir: dir, Quiet: *quiet, Stdout: stdout, Stderr: stderr})
 }

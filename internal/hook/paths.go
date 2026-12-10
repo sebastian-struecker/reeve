@@ -67,9 +67,7 @@ func (c *call) toolFile() (abs, rel string, ok bool) {
 	if p == "" {
 		return "", "", false
 	}
-	if !filepath.IsAbs(p) { // the docs say absolute; be safe
-		p = filepath.Join(c.in.Cwd, p)
-	}
+	p = absIn(c.in.Cwd, p) // the docs say absolute; be safe
 	rel, ok = c.f.rel(p)
 	return p, rel, ok
 }

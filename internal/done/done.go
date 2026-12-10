@@ -158,6 +158,7 @@ func syncStep(d deps, o Options, root string) *Step {
 // for refuse to return in its turn.
 type sessionFacts struct {
 	branch     string // "" when HEAD is detached
+	branchErr  error  // reading the branch failed for another reason
 	typ        string
 	typErr     error
 	hooksPath  string // core.hooksPath, when it redirects git's hooks
@@ -170,6 +171,9 @@ func gatherSession(root string) sessionFacts {
 	var f sessionFacts
 	branch, err := gitx.CurrentBranch(root)
 	if err != nil {
+		if !errors.Is(err, gitx.ErrDetached) {
+			f.branchErr = err
+		}
 		return f
 	}
 	if f.branch = branch; branch == "" || branch == gitx.DefaultBranch {
@@ -185,6 +189,8 @@ func gatherSession(root string) sessionFacts {
 
 func refuse(f sessionFacts) error {
 	switch {
+	case f.branchErr != nil:
+		return f.branchErr
 	case f.branch == "":
 		return errors.New("HEAD is detached; reeve done runs on a session branch")
 	case f.branch == gitx.DefaultBranch:

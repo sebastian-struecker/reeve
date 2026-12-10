@@ -6,6 +6,21 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve status` and `reeve clean` say why they keep a session whose
+  remote branch is gone but that isn't merged, such as "merging it into
+  main conflicts in x.ts" when the pull request merged a newer version
+  than this clone's branch, and how to delete it yourself. `reeve remove`
+  says the same for each session it waits for, with the commands to
+  delete it, and no longer claims that reeve can't see squash or rebase
+  merges.
+- `reeve approve` on a detached HEAD asks you to name the session branch.
+  `reeve done`, `reeve answer`, `reeve approve` and `reeve report` say
+  "HEAD is detached" only when it is, and show any other git error as it
+  is.
+- The hook reads short options grouped together, such as `mv -ft /tmp
+  x_test.go`: an agent can no longer move a test file away, or overwrite a
+  protected file, past it this way.
+
 ## 0.17.0
 
 - `reeve clean` counts a merged session whose worktree folder is already

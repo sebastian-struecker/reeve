@@ -13,10 +13,10 @@ import (
 
 type Driver struct{}
 
-func (Driver) Decode(payload []byte) (*event.Call, error) { return ParseHook(payload) }
+func (Driver) Decode(payload []byte) (*event.Call, error) { return parseHook(payload) }
 
 func (Driver) Encode(eventName string, r *event.Result) ([]byte, error) {
-	return EncodeHook(eventName, r)
+	return encodeHook(eventName, r)
 }
 
 // CheckInstall refuses a tracked local settings file: the install would edit a committed file.
@@ -31,11 +31,11 @@ func (Driver) CheckInstall(root string) error {
 // install has one: Claude Code loads a folder's plugin in place, so it
 // follows each upgrade of reeve. Without one, it comes from the repo.
 func (Driver) Install(root, plugins string) (string, error) {
-	added, err := EnsureMarketplace(root, plugins)
-	if err != nil {
-		return keptText(added, plugins), err
+	added, err := ensureMarketplace(root, plugins)
+	if err == nil {
+		err = Install(root, LocalScope)
 	}
-	return keptText(added, plugins), Install(root, LocalScope)
+	return keptText(added, plugins), err
 }
 
 // keptText is what an undone install leaves: a marketplace reeve added or

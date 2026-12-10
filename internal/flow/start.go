@@ -166,9 +166,7 @@ func createSession(repo, wt, branch, typ string) (err error) {
 		gitx.RemoveWorktree(repo, wt, true)
 		gitx.DeleteBranch(repo, branch)
 		state.UnsetType(repo, branch)
-		if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
-			os.Remove(parent) // only if empty
-		}
+		removeWorktreesFolder(repo, wt)
 		err = fmt.Errorf("%w (the new worktree and branch were removed again)", err)
 	}()
 	if err := copySettings(repo, wt); err != nil {
@@ -246,15 +244,26 @@ func startReport(r startReportFacts) string {
 
 // launchLines gives one line per provider, or just the cd without one.
 func launchLines(wt string, ps []*provider.Provider) []string {
+	return perProvider(ps, func(p *provider.Provider) string {
+		if p == nil {
+			return "cd " + wt
+		}
+		return fmt.Sprintf("cd %s && %s", wt, p.Launch)
+	})
+}
+
+// perProvider gives line(nil) without a provider, line(p) for one, and a
+// line each, named, for several.
+func perProvider(ps []*provider.Provider, line func(*provider.Provider) string) []string {
 	switch len(ps) {
 	case 0:
-		return []string{"cd " + wt}
+		return []string{line(nil)}
 	case 1:
-		return []string{fmt.Sprintf("cd %s && %s", wt, ps[0].Launch)}
+		return []string{line(ps[0])}
 	}
 	var out []string
 	for _, p := range ps {
-		out = append(out, fmt.Sprintf("cd %s && %s    (%s)", wt, p.Launch, p.Name))
+		out = append(out, fmt.Sprintf("%s    (%s)", line(p), p.Name))
 	}
 	return out
 }
@@ -280,24 +289,13 @@ const neutralMoveIn = "Run every command in {path} (cd there first), and work on
 // moveInLines tell the agent that ran reeve start to work in the worktree:
 // one line per provider, named when there are several.
 func moveInLines(wt string, ps []*provider.Provider) []string {
-	say := func(p *provider.Provider) string {
+	return perProvider(ps, func(p *provider.Provider) string {
 		s := neutralMoveIn
 		if p != nil && p.EnterWorktree != "" {
 			s = p.EnterWorktree
 		}
 		return strings.ReplaceAll(s, "{path}", wt)
-	}
-	switch len(ps) {
-	case 0:
-		return []string{say(nil)}
-	case 1:
-		return []string{say(ps[0])}
-	}
-	var out []string
-	for _, p := range ps {
-		out = append(out, fmt.Sprintf("%s    (%s)", say(p), p.Name))
-	}
-	return out
+	})
 }
 
 // copySettings copies the providers' untracked local files in: without

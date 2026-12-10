@@ -21,6 +21,7 @@ func TestRefuse(t *testing.T) {
 	}{
 		{"a clean session branch runs", func(*sessionFacts) {}, ""},
 		{"a detached HEAD is refused", func(f *sessionFacts) { f.branch = "" }, "HEAD is detached; reeve done runs on a session branch"},
+		{"an error reading the branch is returned", func(f *sessionFacts) { f.branch, f.branchErr = "", errors.New("not a git repository") }, "not a git repository"},
 		{"main is refused", func(f *sessionFacts) { f.branch = "main" }, "you are on main; reeve done runs on a session branch (reeve start <slug> --type T)"},
 		{"a branch without reeve-type is refused", func(f *sessionFacts) { f.branch, f.typ = "mine", "" }, "branch mine is not a reeve session (no reeve-type); start one with reeve start <slug> --type T"},
 		{"an error reading the type is returned", func(f *sessionFacts) { f.typErr = errors.New("bad config") }, "bad config"},

@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,22 +26,13 @@ func TestSecretPatterns(t *testing.T) {
 		{"openai-key", "OPENAI=sk-" + rep("aB3d", 6), "task-" + rep("aB3d", 6)},
 		{"jwt", "eyJ" + "hbGciOiJIUzI1NiJ9.eyJ" + "zdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijkl", "eyJhbGciOiJIUzI1NiJ9 alone"},
 	} {
-		if got := ScanLine(tc.hit); !contains(got, tc.pattern) {
+		if got := ScanLine(tc.hit); !slices.Contains(got, tc.pattern) {
 			t.Errorf("%s: no hit in %q (got %v)", tc.pattern, tc.hit, got)
 		}
-		if got := ScanLine(tc.miss); contains(got, tc.pattern) {
+		if got := ScanLine(tc.miss); slices.Contains(got, tc.pattern) {
 			t.Errorf("%s: false hit in %q", tc.pattern, tc.miss)
 		}
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func TestScanDiffNamesFileAndLine(t *testing.T) {

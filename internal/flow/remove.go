@@ -121,7 +121,8 @@ func removableRefusal(branch string, initErr error, reeve []gitx.Change) error {
 // cleanSessions refuses while any reeve session is left after cleaning. It
 // returns the "nothing removed" line to print when the user says no.
 func cleanSessions(root string, w io.Writer) (string, error) {
-	_, cleaned, err := cleanRepo(root, "", w)
+	// openSessionsError explains the sessions left, gone ones too.
+	_, cleaned, err := cleanRepo(root, "", w, false)
 	if err != nil {
 		return "", err
 	}
@@ -147,14 +148,23 @@ func nothingRemoved(cleaned int) string {
 func openSessionsError(left []state.Session, nothing string) error {
 	var b strings.Builder
 	for _, s := range left {
-		why := "unmerged"
-		if s.Merged {
-			why = "merged, but its worktree has changes or ignored files"
+		fmt.Fprintf(&b, "\n  %s (%s)", s.Branch, openReason(s))
+		if !s.Merged {
+			b.WriteString("\n    " + deleteHint(s))
 		}
-		fmt.Fprintf(&b, "\n  %s (%s)", s.Branch, why)
 	}
-	hint := fmt.Sprintf("\nIf one was squash- or rebase-merged, reeve can't see it: delete it yourself, e.g. `git worktree remove <path>` and `git branch -D %s`.", left[0].Branch)
-	return fmt.Errorf("reeve sessions with unmerged work; merge or delete them first:%s%s\n%s", b.String(), hint, nothing)
+	return fmt.Errorf("reeve sessions with unmerged work; merge or delete them first:%s\n%s", b.String(), nothing)
+}
+
+// openReason says why a session is left after cleaning.
+func openReason(s state.Session) string {
+	if why := goneNotMerged(s); why != "" {
+		return why
+	}
+	if s.Merged {
+		return "merged, but its worktree has changes or ignored files"
+	}
+	return withWhy("unmerged", s.NotMerged)
 }
 
 type removal struct {

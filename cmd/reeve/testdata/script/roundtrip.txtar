@@ -18,7 +18,7 @@ reeve start thing --type feature
 exec git -C ../app-worktrees/thing commit -q --allow-empty -m 'thing'
 stdin $WORK/yes
 ! reeve remove
-stderr 'feature/thing \(unmerged\)'
+stderr 'feature/thing \(unmerged: it changes no file\)'
 exists .reeve/config.yaml
 
 exec git merge -q --no-edit feature/thing

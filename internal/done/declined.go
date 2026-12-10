@@ -1,11 +1,11 @@
 package done
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/review"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
@@ -69,10 +69,7 @@ func oneLine(s string) string {
 func (r *run) writeDeclined(text string) (string, error) {
 	path := r.work.Declined(r.branch)
 	if text == "" {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		return "", nil
+		return "", fsx.Remove(path)
 	}
 	if err := r.work.Ensure(); err != nil {
 		return "", err

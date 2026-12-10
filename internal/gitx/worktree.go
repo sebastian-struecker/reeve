@@ -56,25 +56,13 @@ func MainWorktree(dir string) (string, error) {
 
 func BranchExists(dir, branch string) (bool, error) {
 	_, err := run(dir, "rev-parse", "--verify", "--quiet", BranchRef(branch)+"^{commit}")
-	if err == nil {
-		return true, nil
-	}
-	if exitCode(err) == 1 {
-		return false, nil
-	}
-	return false, err
+	return yes(err)
 }
 
 // IsAncestor counts a equal to b as an ancestor.
 func IsAncestor(dir, a, b string) (bool, error) {
 	_, err := run(dir, "merge-base", "--is-ancestor", a, b)
-	if err == nil {
-		return true, nil
-	}
-	if exitCode(err) == 1 {
-		return false, nil
-	}
-	return false, err
+	return yes(err)
 }
 
 func RevParse(dir, ref string) (string, error) {

@@ -247,8 +247,10 @@ func (d reportData) findingsLine() string {
 func PrintReport(dir, branch string, w io.Writer) error {
 	if branch == "" {
 		b, err := gitx.CurrentBranch(dir)
-		if err != nil {
+		if errors.Is(err, gitx.ErrDetached) {
 			return errors.New("HEAD is detached; name the branch: reeve report <branch>")
+		} else if err != nil {
+			return err
 		}
 		branch = b
 	}

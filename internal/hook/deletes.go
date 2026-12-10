@@ -3,7 +3,6 @@ package hook
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // gone is a path a Bash call deletes, as a glob relative to the root, and
@@ -49,7 +48,7 @@ func cmdDeletes(dir string, c Cmd, isDir func(string) bool) []gone {
 	case "find":
 		return deleted(findGone(args))
 	case "mv":
-		return moves(dir, args, isDir, map[string]bool{"-t": true, "--target-directory": true, "-S": true, "--suffix": true})
+		return transfers(dir, args, isDir)
 	}
 	return nil
 }
@@ -60,14 +59,9 @@ func gitDeletes(dir string, args []string, isDir func(string) bool) []gone {
 	sub, rest := gitSub(args)
 	switch sub {
 	case "rm":
-		for _, a := range rest {
-			if a == "--cached" {
-				return nil
-			}
-		}
-		return deleted(operands(rest, nil))
+		return deleted(gitPathArgs(sub, rest))
 	case "mv":
-		return moves(dir, rest, isDir, nil)
+		return transfers(dir, rest, isDir)
 	}
 	return nil
 }
@@ -76,28 +70,6 @@ func deleted(paths []string) []gone {
 	var out []gone
 	for _, p := range paths {
 		out = append(out, gone{from: p})
-	}
-	return out
-}
-
-// moves pairs each source with where it lands: in -t's folder, in a folder
-// destination, or at the destination itself.
-func moves(dir string, args []string, isDir func(string) bool, withValue map[string]bool) []gone {
-	ops := operands(args, withValue)
-	var out []gone
-	if t := optValue(args, "-t", "--target-directory"); t != "" && withValue != nil {
-		for _, s := range ops {
-			out = append(out, gone{s, t, true})
-		}
-		return out
-	}
-	if len(ops) < 2 {
-		return nil
-	}
-	dst, srcs := ops[len(ops)-1], ops[:len(ops)-1]
-	into := strings.HasSuffix(dst, "/") || isDir(absIn(dir, dst)) || len(srcs) > 1
-	for _, s := range srcs {
-		out = append(out, gone{s, dst, into})
 	}
 	return out
 }

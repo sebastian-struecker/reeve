@@ -2,6 +2,7 @@
 package fsx
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -34,4 +35,12 @@ func Real(p string) string {
 		return real
 	}
 	return p
+}
+
+// Remove removes the file at p; a file that isn't there is no error.
+func Remove(p string) error {
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }

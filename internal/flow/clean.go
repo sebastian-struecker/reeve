@@ -32,7 +32,7 @@ func Clean(o CleanOptions) error {
 	if line, _ := syncMain(repo); line != "" {
 		fmt.Fprintln(o.Stdout, line)
 	}
-	n, _, err := cleanRepo(repo, o.Dir, o.Stdout)
+	n, _, err := cleanRepo(repo, o.Dir, o.Stdout, true)
 	if n == 0 && err == nil {
 		fmt.Fprintln(o.Stdout, "nothing to clean: no merged reeve branches")
 	}
@@ -42,7 +42,8 @@ func Clean(o CleanOptions) error {
 // cleanRepo returns how many merged sessions it reported (removed or kept)
 // and removed. A failing session doesn't stop the rest. The worktree holding
 // here stays: removing it pulls the folder from under the shell in it.
-func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error) {
+// explainGone says why an unmerged session whose remote branch is gone stays.
+func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, removed int, err error) {
 	sessions, err := state.ListSessions(repo)
 	if err != nil {
 		return 0, 0, err
@@ -50,6 +51,9 @@ func cleanRepo(repo, here string, w io.Writer) (reported, removed int, err error
 	var errs []error
 	for _, s := range sessions {
 		if !s.Merged {
+			if why := goneNotMerged(s); why != "" && explainGone {
+				fmt.Fprintf(w, "kept %s: %s\n  %s\n", s.Branch, why, deleteHint(s))
+			}
 			continue
 		}
 		reported++
@@ -114,7 +118,7 @@ func cleanSession(repo, here string, s state.Session) (string, error) {
 			return reason, err
 		}
 	}
-	// IsMerged checked the branch against main, so -D is safe; -d would
+	// WhyNotMerged checked the branch against main, so -D is safe; -d would
 	// compare with HEAD, which may be another branch.
 	if err := gitx.DeleteBranch(repo, s.Branch); err != nil {
 		return "", err
@@ -136,10 +140,16 @@ func cleanWorktree(repo, wt string) (string, error) {
 	if err := gitx.RemoveWorktree(repo, wt, false); err != nil {
 		return "", err
 	}
-	if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
-		os.Remove(parent) // reeve's ../<repo>-worktrees, only if now empty
-	}
+	removeWorktreesFolder(repo, wt)
 	return "", nil
+}
+
+// removeWorktreesFolder removes reeve's ../<repo>-worktrees, if wt was in it
+// and it is now empty.
+func removeWorktreesFolder(repo, wt string) {
+	if parent := filepath.Dir(wt); parent == filepath.Dir(WorktreePath(repo, "x")) {
+		os.Remove(parent)
+	}
 }
 
 // within: path is dir or inside it, links resolved.

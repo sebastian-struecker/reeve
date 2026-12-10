@@ -2,6 +2,8 @@ package gitx
 
 import (
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/testenv"
@@ -72,28 +74,99 @@ func TestFetchAndFastForward(t *testing.T) {
 }
 
 // Boundary: git merge-tree. A squashed branch changes nothing on main; an
-// unmerged one, or one main changed since, does.
-func TestChangesNothing(t *testing.T) {
+// unmerged one changes its files, and one main changed since conflicts.
+func TestTryMerge(t *testing.T) {
 	testenv.Integration(t)
 	repo, wt := scratchRepo(t)
-	if same, err := ChangesNothing(repo, "feature", "main"); err != nil || same {
-		t.Fatalf("unmerged: ChangesNothing = %v, %v", same, err)
+	check := func(name string, want MergeCheck) {
+		t.Helper()
+		got, err := TryMerge(repo, "feature", "main")
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: TryMerge = %+v, %v; want %+v", name, got, err, want)
+		}
 	}
+	check("unmerged", MergeCheck{Files: []string{".reeve/config.yaml"}})
 	git(t, repo, "merge", "-q", "--squash", "feature")
 	git(t, repo, "commit", "-q", "-m", "squashed")
-	if same, err := ChangesNothing(repo, "feature", "main"); err != nil || !same {
-		t.Fatalf("squashed: ChangesNothing = %v, %v", same, err)
-	}
+	check("squashed", MergeCheck{Same: true})
 	testenv.Write(t, filepath.Join(wt, "more.txt"), "more")
 	git(t, wt, "add", "more.txt")
 	git(t, wt, "commit", "-q", "-m", "more")
-	if same, err := ChangesNothing(repo, "feature", "main"); err != nil || same {
-		t.Fatalf("more work after the squash: ChangesNothing = %v, %v", same, err)
-	}
+	check("more work after the squash", MergeCheck{Files: []string{"more.txt"}})
 	testenv.Write(t, filepath.Join(repo, ".reeve", "config.yaml"), "# reeve settings\nlevel: relaxed\n")
 	git(t, repo, "commit", "-q", "-am", "main changes the same line")
 	git(t, wt, "reset", "-q", "--hard", "HEAD~1")
-	if same, err := ChangesNothing(repo, "feature", "main"); err != nil || same {
-		t.Fatalf("conflict: ChangesNothing = %v, %v", same, err)
+	check("conflict", MergeCheck{Conflict: true, Files: []string{".reeve/config.yaml"}})
+}
+
+// Boundary: git merge-tree and the user's diff config. A branch that only
+// moves a gitlink changes main even when diff.ignoreSubmodules hides it.
+func TestTryMergeIgnoredSubmodule(t *testing.T) {
+	testenv.Integration(t)
+	repo, wt := scratchRepo(t)
+	first, second := git(t, repo, "rev-parse", "main"), git(t, wt, "rev-parse", "HEAD")
+	git(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+first+",sub")
+	git(t, repo, "commit", "-q", "-m", "add sub")
+	git(t, wt, "reset", "-q", "--hard", "main")
+	git(t, wt, "update-index", "--cacheinfo", "160000,"+second+",sub")
+	git(t, wt, "commit", "-q", "-m", "bump sub")
+	git(t, repo, "config", "diff.ignoreSubmodules", "all")
+	if m, err := TryMerge(repo, "feature", "main"); err != nil || m.Same {
+		t.Fatalf("TryMerge = %+v, %v; want a change", m, err)
 	}
+}
+
+func TestParseMergeTree(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, out string
+		tree      string
+		conflicts []string
+	}{
+		{"empty", "", "", nil},
+		{"clean", "abc\x00", "abc", nil},
+		{"conflicts", "abc\x00a b.txt\x00c\x00", "abc", []string{"a b.txt", "c"}},
+	} {
+		tree, conflicts := parseMergeTree([]byte(tc.out))
+		if tree != tc.tree || !slices.Equal(conflicts, tc.conflicts) {
+			t.Errorf("%s: %q %q", tc.name, tree, conflicts)
+		}
+	}
+}
+
+func TestParseUpstreamTrack(t *testing.T) {
+	t.Parallel()
+	out := []byte("refs/heads/x\x00[gone]\nrefs/heads/x/y\x00[ahead 1]\n")
+	if got := parseUpstreamTrack(out, "refs/heads/x"); got != "[gone]" {
+		t.Errorf("x: %q", got)
+	}
+	if got := parseUpstreamTrack(out, "refs/heads/x/y"); got != "[ahead 1]" {
+		t.Errorf("x/y: %q", got)
+	}
+	if got := parseUpstreamTrack(out, "refs/heads/z"); got != "" {
+		t.Errorf("z: %q", got)
+	}
+}
+
+// Boundary: git's upstream tracking against a bare remote. The remote
+// branch deleted and pruned is gone; a branch tracking nothing isn't.
+func TestUpstreamGone(t *testing.T) {
+	testenv.Integration(t)
+	repo, wt := scratchRepo(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git(t, repo, "clone", "-q", "--bare", repo, remote)
+	git(t, repo, "remote", "add", "origin", remote)
+	gone := func(name string, want bool) {
+		t.Helper()
+		if got, err := UpstreamGone(repo, "feature"); err != nil || got != want {
+			t.Fatalf("%s: UpstreamGone = %v, %v", name, got, err)
+		}
+	}
+	gone("tracking nothing", false)
+	git(t, wt, "push", "-q", "-u", "origin", "feature")
+	gone("pushed", false)
+	git(t, remote, "branch", "-q", "-D", "feature") // merged and deleted there
+	gone("deleted there, not fetched", false)
+	git(t, repo, "fetch", "-q", "--prune", "origin")
+	gone("deleted and pruned", true)
 }

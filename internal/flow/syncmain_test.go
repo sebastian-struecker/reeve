@@ -82,6 +82,44 @@ func TestCleanFollowsTheRemote(t *testing.T) {
 	}
 }
 
+// Boundary: git's transport to a bare remote. The remote merged a newer
+// version of a session and deleted its branch: clean keeps this clone's
+// older copy and says why.
+func TestCleanExplainsAGoneUnmergedSession(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	testenv.Git(t, repo, "clone", "-q", "--bare", repo, remote)
+	testenv.Git(t, repo, "remote", "add", "origin", remote)
+	if _, err := startIn(t, repo, "x", "feature"); err != nil {
+		t.Fatal(err)
+	}
+	wt := WorktreePath(repo, "x")
+	testenv.Write(t, filepath.Join(wt, "x.txt"), "x")
+	testenv.Git(t, wt, "add", "x.txt")
+	testenv.Git(t, wt, "commit", "-q", "-m", "x")
+	testenv.Git(t, wt, "push", "-q", "-u", "origin", "feature/x")
+
+	other := filepath.Join(t.TempDir(), "other")
+	testenv.Git(t, repo, "clone", "-q", remote, other)
+	testenv.Git(t, other, "checkout", "-q", "feature/x")
+	testenv.Write(t, filepath.Join(other, "x.txt"), "x, reviewed")
+	testenv.Git(t, other, "commit", "-q", "-am", "review")
+	testenv.Git(t, other, "checkout", "-q", "main")
+	testenv.Git(t, other, "merge", "-q", "--squash", "feature/x")
+	testenv.Git(t, other, "commit", "-q", "-m", "x (#1)")
+	testenv.Git(t, other, "push", "-q", "origin", "main", ":feature/x")
+	testenv.Git(t, repo, "fetch", "-q", "--prune", "origin")
+
+	out, err := cleanIn(repo)
+	want := "kept feature/x: its remote branch is gone, but it isn't merged: merging it into main conflicts in x.txt\n" +
+		"  if main has its work (its pull request merged a newer version), delete it yourself: git worktree remove " + wt + " && git branch -D feature/x\n"
+	if err != nil || !strings.Contains(out, want) {
+		t.Fatalf("%q, %v\nwant it to hold %q", out, err, want)
+	}
+}
+
 // Boundary: the worktrees on disk. Clean run inside a merged session's
 // worktree keeps it.
 func TestCleanKeepsTheWorktreeItRunsIn(t *testing.T) {

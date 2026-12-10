@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ type Options struct {
 	Dir      string           // reeve's own working folder, for a payload without a cwd
 	Reviewer bool             // REEVE_REVIEWER=1: one of reeve's own reviewers runs this
 	Now      func() time.Time // nil means time.Now
-	// FormatTimeout stops commands.format_check; 0 means formatTimeout.
+	// FormatTimeout stops commands.format_check; 0 means defaultFormatTimeout.
 	FormatTimeout time.Duration
 }
 
@@ -34,6 +35,10 @@ func (o Options) now() time.Time {
 		return time.Now()
 	}
 	return o.Now()
+}
+
+func (o Options) formatTimeout() time.Duration {
+	return cmp.Or(o.FormatTimeout, defaultFormatTimeout)
 }
 
 type call struct {
@@ -81,10 +86,7 @@ func Run(name string, o Options, read func() (*event.Call, error)) (res *event.R
 	if err != nil { // not a reeve repo, or git failed outside one: stay out of the way
 		return nil
 	}
-	c := &call{in: in, f: repo, at: at, formatTimeout: o.FormatTimeout}
-	if c.formatTimeout == 0 {
-		c.formatTimeout = formatTimeout
-	}
+	c := &call{in: in, f: repo, at: at, formatTimeout: o.formatTimeout()}
 	return c.answer(name, repo, h)
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
@@ -72,6 +73,9 @@ func sessionLines(s state.Session, bw, tw int) string {
 		out += "  merged: run `reeve clean`"
 	}
 	out += "\n"
+	if why := goneNotMerged(s); why != "" {
+		out += "    " + why + "\n    " + deleteHint(s) + "\n"
+	}
 	if s.Outcome != "" {
 		out += "    last done: " + s.Outcome
 		if s.Moved {
@@ -83,4 +87,31 @@ func sessionLines(s state.Session, bw, tw int) string {
 		out += fmt.Sprintf("    report: %s\n", s.Report)
 	}
 	return out
+}
+
+// goneNotMerged says why reeve keeps a session whose remote branch is gone,
+// or "". A gone remote branch usually means its pull request was merged,
+// perhaps a newer version of it than this clone's branch.
+func goneNotMerged(s state.Session) string {
+	if s.Merged || !s.Gone {
+		return ""
+	}
+	return withWhy("its remote branch is gone, but it isn't merged", s.NotMerged)
+}
+
+// withWhy adds why, when there is one, to what.
+func withWhy(what, why string) string {
+	if why == "" {
+		return what
+	}
+	return what + ": " + why
+}
+
+// deleteHint is how to delete a session reeve won't call merged.
+func deleteHint(s state.Session) string {
+	del := "git branch -D " + s.Branch
+	if s.Worktree != "" {
+		del = "git worktree remove " + runx.ShellQuote(s.Worktree) + " && " + del
+	}
+	return "if " + gitx.DefaultBranch + " has its work (its pull request merged a newer version), delete it yourself: " + del
 }

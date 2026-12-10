@@ -40,12 +40,13 @@ func rebuiltFolders() []string {
 	return out
 }
 
-// IsRebuilt: p, as git status lists it ("node_modules/" for a folder), is
-// in or is a folder a stack names as rebuilt, at any depth.
+// IsRebuilt: p is a folder a stack names as rebuilt, at any depth, as git
+// status --ignored=matching lists one that is ignored as a whole
+// ("web/node_modules/"). A file inside one ("dist/.env") doesn't count: git
+// lists it alone when the folder also holds tracked files.
 func IsRebuilt(p string) bool {
-	folders := strings.Split(p, "/")
-	folders = folders[:len(folders)-1] // the last is a file, or "" after a folder's /
-	return slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(rebuiltFolders(), f) })
+	folder, ok := strings.CutSuffix(p, "/")
+	return ok && slices.Contains(rebuiltFolders(), path.Base(folder))
 }
 
 // Analyze is the slot of a stack's analyzers; Suggest adds them to lint.

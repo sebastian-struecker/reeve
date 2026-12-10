@@ -75,8 +75,8 @@ func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, remo
 // keepReason says why a worktree must stay, or "": changes, or ignored files
 // that git worktree remove would delete (.env, local configs). The settings
 // file reeve start copied in counts only when it differs from main's, and
-// build output a stack rebuilds (node_modules/) not at all. An ignored folder
-// is one entry, so git never walks node_modules.
+// build output a stack rebuilds (node_modules/) not at all. A folder ignored
+// as a whole is one entry, so git doesn't walk node_modules.
 func keepReason(repo, wt string) (string, error) {
 	list, err := ignoredStatus(wt)
 	if err != nil {

@@ -38,7 +38,7 @@ func TestHoldsLocalFile(t *testing.T) {
 func TestKeepReasonFrom(t *testing.T) {
 	t.Parallel()
 	unchanged := func(p string) bool { return p == ".claude/settings.local.json" }
-	rebuilt := func(p string) bool { return strings.HasPrefix(p, "node_modules/") }
+	rebuilt := func(p string) bool { return p == "node_modules/" }
 	tests := []struct {
 		name string
 		list []gitx.Change
@@ -246,7 +246,7 @@ func TestCleanRemovesWorktreeWithOnlyBuildOutput(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
 	repo := reeveRepo(t, "app")
-	testenv.Write(t, filepath.Join(repo, ".gitignore"), "node_modules/\ndist/\n")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), "node_modules\ndist/\n")
 	testenv.Git(t, repo, "add", ".gitignore")
 	testenv.Git(t, repo, "commit", "-q", "-m", "ignore")
 
@@ -260,5 +260,23 @@ func TestCleanRemovesWorktreeWithOnlyBuildOutput(t *testing.T) {
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Errorf("worktree left: %v", err)
+	}
+}
+
+// Boundary: git lists an ignored file in a tracked dist/ alone, not dist/.
+func TestCleanKeepsIgnoredFileInTrackedBuildFolder(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), ".env\n")
+	testenv.Write(t, filepath.Join(repo, "dist", "index.js"), "x")
+	testenv.Git(t, repo, "add", ".gitignore", "dist")
+	testenv.Git(t, repo, "commit", "-q", "-m", "dist")
+
+	mergedSession(t, repo, "secret")
+	wt := WorktreePath(repo, "secret")
+	testenv.Write(t, filepath.Join(wt, "dist", ".env"), "SECRET=1\n")
+	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "kept chore/secret: its worktree "+wt+" has 1 ignored path (dist/.env)") {
+		t.Fatalf("%q, %v", out, err)
 	}
 }

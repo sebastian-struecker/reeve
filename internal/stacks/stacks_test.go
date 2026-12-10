@@ -59,7 +59,10 @@ func TestIsRebuilt(t *testing.T) {
 		want bool
 	}{
 		{"node_modules/", true},
-		{"node_modules/a/x.js", true},
+		{"node_modules/a/x.js", false}, // listed alone: the folder isn't ignored as a whole
+		{"dist/.env", false},
+		{"src/build/.env", false},
+		{"node_modules/a/", false},
 		{"packages/web/node_modules/", true},
 		{"target/", true},
 		{"dist", false}, // a file named like a folder

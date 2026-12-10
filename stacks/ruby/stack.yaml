@@ -1,6 +1,6 @@
 name: Ruby
 order: 90
 files: [Gemfile, Gemfile.lock]
-rebuilt: [vendor, .bundle]
+rebuilt: [vendor]
 tests: ["**/*_spec.rb", "**/*_test.rb"]
 detect: Gemfile

@@ -10,8 +10,9 @@ versions, and each such change is listed here.
   remote branch is gone but that isn't merged, such as "merging it into
   main conflicts in x.ts" when the pull request merged a newer version
   than this clone's branch, and how to delete it yourself. `reeve remove`
-  says why each session it waits for is unmerged, and no longer claims
-  that reeve can't see squash or rebase merges.
+  says the same for each session it waits for, with the commands to
+  delete it, and no longer claims that reeve can't see squash or rebase
+  merges.
 
 ## 0.17.0
 

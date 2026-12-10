@@ -79,7 +79,7 @@ func TestOpenSessionsError(t *testing.T) {
 	for _, want := range []string{
 		"\n  fix/a (unmerged: merging it into main would change a.go)",
 		"\n  chore/b (merged, but its worktree has changes or ignored files)",
-		"git branch -D fix/a",
+		"\n    if main has its work (its pull request merged a newer version), delete it yourself: git branch -D fix/a",
 		"\nNothing removed.",
 	} {
 		if !strings.Contains(msg, want) {
@@ -99,7 +99,7 @@ func TestOpenReason(t *testing.T) {
 		{"no reason", state.Session{}, "unmerged"},
 		{"a reason", state.Session{NotMerged: "it changes no file"}, "unmerged: it changes no file"},
 		{"remote branch gone", state.Session{Gone: true, NotMerged: "merging it into main conflicts in a.go"},
-			"unmerged, its remote branch gone: merging it into main conflicts in a.go"},
+			"its remote branch is gone, but it isn't merged: merging it into main conflicts in a.go"},
 	} {
 		if got := openReason(tc.s); got != tc.want {
 			t.Errorf("%s: %q", tc.name, got)

@@ -13,7 +13,7 @@ import (
 
 // A format check that runs longer is stopped and logged, not reported to the
 // agent; the user hears of it once, and the session skips it from then on.
-const formatTimeout = 5 * time.Second
+const defaultFormatTimeout = 5 * time.Second
 
 var errStopped = errors.New("stopped")
 

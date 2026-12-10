@@ -74,6 +74,15 @@ func TreeOf(dir, ref string) (string, error) {
 	return runLine(dir, "rev-parse", "--verify", ref+"^{tree}")
 }
 
+// TreesSince lists the trees of the commits in from..to, newest first.
+func TreesSince(dir, from, to string) ([]string, error) {
+	out, err := run(dir, "log", "--format=%T", from+".."+to, "--")
+	if err != nil {
+		return nil, err
+	}
+	return nonEmptyLines(out), nil
+}
+
 // ReflogSubjects returns subjects ("commit: msg", "merge main:
 // Fast-forward", …), newest first; a branch without a reflog gives none.
 func ReflogSubjects(dir, branch string) ([]string, error) {

@@ -102,6 +102,36 @@ func TestWhyNotMergedSquashed(t *testing.T) {
 	notMerged(t, repo, "feature/x", "merging it into main would change b.txt")
 }
 
+// Main merged a commit with the branch's exact files, not the branch's own
+// commits, then changed the same file: merging the branch again would undo
+// that, yet main once held all of it.
+func TestWhyNotMergedSameTreeOnMain(t *testing.T) {
+	testenv.Integration(t) // git
+	t.Parallel()
+	repo := testenv.Repo(t, nil)
+	wt := startSession(t, repo, "feature/x")
+	for _, step := range []string{"a\n", "a\nb\n"} {
+		testenv.Write(t, filepath.Join(wt, "a.txt"), step)
+		testenv.Git(t, wt, "add", "a.txt")
+		testenv.Git(t, wt, "commit", "-q", "-m", "work")
+	}
+	testenv.Write(t, filepath.Join(repo, "a.txt"), "a\nb\n")
+	testenv.Git(t, repo, "add", "a.txt")
+	testenv.Git(t, repo, "commit", "-q", "-m", "the work, as one commit")
+	testenv.Write(t, filepath.Join(repo, "a.txt"), "a\nc\n")
+	testenv.Git(t, repo, "commit", "-q", "-am", "a later fix")
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why != "" {
+		t.Fatalf("same tree on main: why=%q err=%v", why, err)
+	}
+	// One more change on the branch: main never held that.
+	testenv.Write(t, filepath.Join(wt, "d.txt"), "d")
+	testenv.Git(t, wt, "add", "d.txt")
+	testenv.Git(t, wt, "commit", "-q", "-m", "more work")
+	if why, err := WhyNotMerged(repo, "feature/x"); err != nil || why == "" {
+		t.Fatalf("new work: why=%q err=%v, want not merged", why, err)
+	}
+}
+
 // A conflict git names no file for (a split directory rename) still keeps
 // the branch unmerged: main lacks the file the branch adds.
 func TestWhyNotMergedConflictNamingNoFile(t *testing.T) {

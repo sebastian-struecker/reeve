@@ -38,6 +38,7 @@ func TestHoldsLocalFile(t *testing.T) {
 func TestKeepReasonFrom(t *testing.T) {
 	t.Parallel()
 	unchanged := func(p string) bool { return p == ".claude/settings.local.json" }
+	rebuilt := func(p string) bool { return strings.HasPrefix(p, "node_modules/") }
 	tests := []struct {
 		name string
 		list []gitx.Change
@@ -51,6 +52,9 @@ func TestKeepReasonFrom(t *testing.T) {
 			"its worktree /w has 1 ignored path (.env); move or delete it, then run reeve clean again"},
 		{"an edited settings copy counts as ignored", []gitx.Change{{Code: "!!", Path: ".env"}, {Code: "!!", Path: ".faketool/settings.json"}},
 			"its worktree /w has 2 ignored paths (.env, .faketool/settings.json); move or delete them, then run reeve clean again"},
+		{"build output goes", []gitx.Change{{Code: "!!", Path: "node_modules/"}}, ""},
+		{"build output beside .env: only .env is named", []gitx.Change{{Code: "!!", Path: ".env"}, {Code: "!!", Path: "node_modules/"}},
+			"its worktree /w has 1 ignored path (.env); move or delete it, then run reeve clean again"},
 		{"an ignored folder is one path", []gitx.Change{{Code: "!!", Path: "cache/"}},
 			"its worktree /w has 1 ignored path (cache/); move or delete it, then run reeve clean again"},
 		{"past five paths, the rest is counted", []gitx.Change{
@@ -61,7 +65,7 @@ func TestKeepReasonFrom(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := keepReasonFrom("/w", tt.list, unchanged); got != tt.want {
+			if got := keepReasonFrom("/w", tt.list, unchanged, rebuilt); got != tt.want {
 				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
 		})
@@ -233,5 +237,28 @@ func TestCleanKeepsIgnoredFilesAndEditedSettings(t *testing.T) {
 	}
 	if _, err := os.Stat(report); err != nil {
 		t.Errorf(".git/reeve was touched: %v", err)
+	}
+}
+
+// Boundary: git lists ignored build folders as one entry each, and git
+// worktree remove deletes them with the worktree.
+func TestCleanRemovesWorktreeWithOnlyBuildOutput(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := reeveRepo(t, "app")
+	testenv.Write(t, filepath.Join(repo, ".gitignore"), "node_modules/\ndist/\n")
+	testenv.Git(t, repo, "add", ".gitignore")
+	testenv.Git(t, repo, "commit", "-q", "-m", "ignore")
+
+	mergedSession(t, repo, "built")
+	wt := WorktreePath(repo, "built")
+	testenv.Write(t, filepath.Join(wt, "node_modules", "a", "index.js"), "x")
+	testenv.Write(t, filepath.Join(wt, "web", "node_modules", "b", "index.js"), "x")
+	testenv.Write(t, filepath.Join(wt, "dist", "app.js"), "x")
+	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "removed chore/built") {
+		t.Fatalf("%q, %v", out, err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("worktree left: %v", err)
 	}
 }

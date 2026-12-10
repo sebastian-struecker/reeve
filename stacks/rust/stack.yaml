@@ -1,5 +1,6 @@
 name: Rust
 order: 100
 files: [Cargo.toml, Cargo.lock]
+rebuilt: [target]
 tests: ["**/tests/**/*.rs"]
 detect: Cargo.toml

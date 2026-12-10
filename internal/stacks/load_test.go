@@ -90,6 +90,9 @@ func TestLoadRejects(t *testing.T) {
 		{"an unknown reader", "name: X\norder: 1\ndetect: a\nreads: cargo-toml\n", `reads: "cargo-toml" is not package-json`},
 		{"a test pattern matching every file", "name: X\norder: 1\ntests: ['**']\n", `tests: "**" matches nearly every file`},
 		{"a test pattern that isn't a glob", "name: X\norder: 1\ntests: ['[']\n", `tests: "[" is not a valid glob`},
+		{"a rebuilt path", "name: X\norder: 1\nrebuilt: [vendor/bundle]\n", `rebuilt: "vendor/bundle" is not a folder name`},
+		{"a rebuilt glob", "name: X\norder: 1\nrebuilt: ['*']\n", `rebuilt: "*" is not a folder name`},
+		{"a rebuilt parent", "name: X\norder: 1\nrebuilt: [..]\n", `rebuilt: ".." is not a folder name`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

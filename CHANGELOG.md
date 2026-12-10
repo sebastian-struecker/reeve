@@ -6,6 +6,11 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve clean` removes a merged session's worktree when its only ignored
+  files are build output the stack's tools can make again
+  (`node_modules`, `dist`, `target`, `.venv`, …): they go with the
+  worktree instead of keeping it. Other ignored files, such as `.env`,
+  still keep it.
 - `reeve clean` no longer reads every file in an ignored folder such as
   `node_modules/`: a kept worktree's message names the folder once, and
   lists at most five paths, then how many more.

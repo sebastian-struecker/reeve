@@ -12,6 +12,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/stacks"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
@@ -23,7 +24,8 @@ type CleanOptions struct {
 
 // Clean brings main up to the remote's main, then removes the worktree and
 // local branch of every reeve branch merged into main. Dirty worktrees, the
-// one it runs in, unmerged branches and .git/reeve/ stay.
+// one it runs in, unmerged branches and .git/reeve/ stay. Ignored build
+// output (node_modules/) goes with its worktree.
 func Clean(o CleanOptions) error {
 	repo, err := gitx.MainWorktree(o.Dir)
 	if err != nil {
@@ -72,8 +74,9 @@ func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, remo
 
 // keepReason says why a worktree must stay, or "": changes, or ignored files
 // that git worktree remove would delete (.env, local configs). The settings
-// file reeve start copied in counts only when it differs from main's. An
-// ignored folder is one entry, so git never walks node_modules.
+// file reeve start copied in counts only when it differs from main's, and
+// build output a stack rebuilds (node_modules/) not at all. An ignored folder
+// is one entry, so git never walks node_modules.
 func keepReason(repo, wt string) (string, error) {
 	list, err := ignoredStatus(wt)
 	if err != nil {
@@ -82,7 +85,7 @@ func keepReason(repo, wt string) (string, error) {
 	sameLocal := func(path string) bool {
 		return slices.Contains(allLocalFiles(), path) && sameContent(filepath.Join(wt, path), filepath.Join(repo, path))
 	}
-	return keepReasonFrom(wt, list, sameLocal), nil
+	return keepReasonFrom(wt, list, sameLocal, stacks.IsRebuilt), nil
 }
 
 // ignoredStatus lists wt's changes with each ignored folder as one entry,
@@ -116,14 +119,14 @@ func holdsLocalFile(path string, locals []string) bool {
 }
 
 // keepReasonFrom: sameLocal says whether path is a local file the same as
-// main's copy.
-func keepReasonFrom(wt string, list []gitx.Change, sameLocal func(path string) bool) string {
+// main's copy; rebuilt whether a stack's tools can make path again.
+func keepReasonFrom(wt string, list []gitx.Change, sameLocal, rebuilt func(path string) bool) string {
 	var ignored []string
 	for _, c := range list {
 		if c.Code != "!!" {
 			return fmt.Sprintf("its worktree %s has uncommitted changes", wt)
 		}
-		if !sameLocal(c.Path) {
+		if !sameLocal(c.Path) && !rebuilt(c.Path) {
 			ignored = append(ignored, c.Path)
 		}
 	}

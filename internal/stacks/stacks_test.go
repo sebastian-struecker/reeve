@@ -52,6 +52,31 @@ func TestFixtures(t *testing.T) {
 	}
 }
 
+func TestIsRebuilt(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"node_modules/", true},
+		{"node_modules/a/x.js", true},
+		{"packages/web/node_modules/", true},
+		{"target/", true},
+		{"dist", false}, // a file named like a folder
+		{"distro/", false},
+		{".env", false},
+		{"config/local.yaml", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			t.Parallel()
+			if got := IsRebuilt(tt.path); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestDependencyFiles(t *testing.T) {
 	t.Parallel()
 	got := dependencyFiles()

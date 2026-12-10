@@ -1,6 +1,7 @@
 name: Swift
 order: 50
 files: [Package.swift, Package.resolved, Podfile, Podfile.lock]
+rebuilt: [.build, Pods]
 tests: ["**/Tests/**/*.swift"]
 detect: Package.swift
 

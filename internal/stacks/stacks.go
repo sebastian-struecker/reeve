@@ -32,6 +32,22 @@ func IsDependencyFile(p string) bool {
 	return slices.Contains(dependencyFiles(), path.Base(p))
 }
 
+func rebuiltFolders() []string {
+	var out []string
+	for _, s := range All() {
+		out = append(out, s.Rebuilt...)
+	}
+	return out
+}
+
+// IsRebuilt: p, as git status lists it ("node_modules/" for a folder), is
+// in or is a folder a stack names as rebuilt, at any depth.
+func IsRebuilt(p string) bool {
+	folders := strings.Split(p, "/")
+	folders = folders[:len(folders)-1] // the last is a file, or "" after a folder's /
+	return slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(rebuiltFolders(), f) })
+}
+
 // Analyze is the slot of a stack's analyzers; Suggest adds them to lint.
 const Analyze = "analyze"
 

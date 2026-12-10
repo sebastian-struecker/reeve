@@ -100,6 +100,7 @@ func TestOpenReason(t *testing.T) {
 		{"a reason", state.Session{NotMerged: "it changes no file"}, "unmerged: it changes no file"},
 		{"remote branch gone", state.Session{Gone: true, NotMerged: "merging it into main conflicts in a.go"},
 			"its remote branch is gone, but it isn't merged: merging it into main conflicts in a.go"},
+		{"remote branch gone, no reason", state.Session{Gone: true}, "its remote branch is gone, but it isn't merged"},
 	} {
 		if got := openReason(tc.s); got != tc.want {
 			t.Errorf("%s: %q", tc.name, got)

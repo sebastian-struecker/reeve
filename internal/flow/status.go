@@ -96,7 +96,15 @@ func goneNotMerged(s state.Session) string {
 	if s.Merged || !s.Gone {
 		return ""
 	}
-	return "its remote branch is gone, but it isn't merged: " + s.NotMerged
+	return withWhy("its remote branch is gone, but it isn't merged", s.NotMerged)
+}
+
+// withWhy adds why, when there is one, to what.
+func withWhy(what, why string) string {
+	if why == "" {
+		return what
+	}
+	return what + ": " + why
 }
 
 // deleteHint is how to delete a session reeve won't call merged.

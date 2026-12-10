@@ -161,13 +161,10 @@ func openReason(s state.Session) string {
 	if why := goneNotMerged(s); why != "" {
 		return why
 	}
-	switch {
-	case s.Merged:
+	if s.Merged {
 		return "merged, but its worktree has changes or ignored files"
-	case s.NotMerged == "":
-		return "unmerged"
 	}
-	return "unmerged: " + s.NotMerged
+	return withWhy("unmerged", s.NotMerged)
 }
 
 type removal struct {

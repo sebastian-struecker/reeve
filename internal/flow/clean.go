@@ -72,9 +72,10 @@ func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, remo
 
 // keepReason says why a worktree must stay, or "": changes, or ignored files
 // that git worktree remove would delete (.env, local configs). The settings
-// file reeve start copied in counts only when it differs from main's.
+// file reeve start copied in counts only when it differs from main's. An
+// ignored folder is one entry, so git never walks node_modules.
 func keepReason(repo, wt string) (string, error) {
-	list, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true})
+	list, err := ignoredStatus(wt)
 	if err != nil {
 		return "", err
 	}
@@ -82,6 +83,36 @@ func keepReason(repo, wt string) (string, error) {
 		return slices.Contains(allLocalFiles(), path) && sameContent(filepath.Join(wt, path), filepath.Join(repo, path))
 	}
 	return keepReasonFrom(wt, list, sameLocal), nil
+}
+
+// ignoredStatus lists wt's changes with each ignored folder as one entry,
+// except a folder holding a local file: it is listed file by file, so
+// keepReasonFrom can compare the settings copy (a repo may ignore .claude/).
+func ignoredStatus(wt string) ([]gitx.Change, error) {
+	list, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true, IgnoredFolders: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []gitx.Change
+	for _, c := range list {
+		if c.Code != "!!" || !holdsLocalFile(c.Path, allLocalFiles()) {
+			out = append(out, c)
+			continue
+		}
+		files, err := gitx.Status(wt, gitx.StatusOpts{AllUntracked: true, Ignored: true}, c.Path)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, files...)
+	}
+	return out, nil
+}
+
+// holdsLocalFile: path is a folder ("dir/", as git lists one) with one of
+// locals inside.
+func holdsLocalFile(path string, locals []string) bool {
+	return strings.HasSuffix(path, "/") &&
+		slices.ContainsFunc(locals, func(f string) bool { return strings.HasPrefix(f, path) })
 }
 
 // keepReasonFrom: sameLocal says whether path is a local file the same as
@@ -100,7 +131,17 @@ func keepReasonFrom(wt string, list []gitx.Change, sameLocal func(path string) b
 		return ""
 	}
 	return fmt.Sprintf("its worktree %s has %d ignored %s (%s); move or delete %s, then run reeve clean again",
-		wt, len(ignored), textx.Plural(len(ignored), "file", "files"), strings.Join(ignored, ", "), textx.Plural(len(ignored), "it", "them"))
+		wt, len(ignored), textx.Plural(len(ignored), "path", "paths"), shortList(ignored), textx.Plural(len(ignored), "it", "them"))
+}
+
+// maxListed paths a kept worktree's reason names before "and N more".
+const maxListed = 5
+
+func shortList(paths []string) string {
+	if len(paths) <= maxListed {
+		return strings.Join(paths, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(paths[:maxListed], ", "), len(paths)-maxListed)
 }
 
 func sameContent(a, b string) bool {

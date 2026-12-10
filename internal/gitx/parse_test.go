@@ -16,6 +16,7 @@ func TestStatusArgs(t *testing.T) {
 	}{
 		{"plain", StatusOpts{}, nil, []string{"status", "--porcelain"}},
 		{"ignored files", StatusOpts{Ignored: true}, nil, []string{"status", "--porcelain", "--ignored"}},
+		{"ignored folders as one entry", StatusOpts{Ignored: true, IgnoredFolders: true}, nil, []string{"status", "--porcelain", "--ignored=matching"}},
 		{"files in untracked folders", StatusOpts{AllUntracked: true}, nil, []string{"status", "--porcelain", "--untracked-files=all"}},
 		{"limited to paths", StatusOpts{}, []string{".reeve", "a b"}, []string{"status", "--porcelain", "--", ".reeve", "a b"}},
 	} {

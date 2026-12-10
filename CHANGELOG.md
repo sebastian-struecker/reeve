@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve clean` no longer reads every file in an ignored folder such as
+  `node_modules/`: a kept worktree's message names the folder once, and
+  lists at most five paths, then how many more.
+
 ## 0.18.0
 
 - `reeve status` and `reeve clean` say why they keep a session whose

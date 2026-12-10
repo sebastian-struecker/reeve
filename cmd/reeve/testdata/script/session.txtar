@@ -67,7 +67,7 @@ env CLAUDECODE=1
 cd ../app-worktrees/ship
 reeve clean
 stdout '^main updated to origin''s main \([0-9a-f]{7}\)$'
-stdout '^kept feature/ship: you are in its worktree '$WORKREAL'/repos/app-worktrees/ship; move to '$WORKREAL'/repos/app and run reeve clean again$'
+stdout '^kept feature/ship: you are in its worktree '$WORKREAL'/repos/app-worktrees/ship; leave it with the ExitWorktree tool \(`action: keep`\).*, then run reeve clean again from '$WORKREAL'/repos/app$'
 cd ../../app
 exists shipped.txt
 reeve clean

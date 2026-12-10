@@ -205,12 +205,13 @@ func runRemove(h host, dir string, args []string, stdout, stderr io.Writer) int 
 	return fail(stderr, "remove", err)
 }
 
-func runClean(_ host, dir string, args []string, stdout, stderr io.Writer) int {
+func runClean(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	fs := newFlags("clean", stderr)
 	if code, ok := parseNone(fs, args, "usage: reeve clean", stdout, stderr); !ok {
 		return code
 	}
-	if err := flow.Clean(flow.CleanOptions{Dir: dir, Stdout: stdout}); err != nil {
+	if err := flow.Clean(flow.CleanOptions{Dir: dir, Agent: h.inAgent(),
+		AgentTools: agentTools(os.Getenv, provider.All()), Stdout: stdout}); err != nil {
 		return fail(stderr, "clean", err)
 	}
 	return exitOK

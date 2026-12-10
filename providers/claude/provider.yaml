@@ -11,6 +11,9 @@ long_timeout: 10m
 # EnterWorktree is often a deferred tool: an agent that doesn't know to load
 # it falls back to cd before every command.
 enter_worktree: "Switch this session into the worktree with the EnterWorktree tool (`path: {path}`); if it is deferred, load it with ToolSearch first. If it refuses, run every command in {path} (cd there first). Work only there."
+# A session left in a worktree stays tied to it, even once reeve clean has
+# removed it: then Claude Code refuses every command.
+leave_worktree: "with the ExitWorktree tool (`action: keep`), loading it with ToolSearch first if it is deferred"
 local_files: [.claude/settings.local.json]
 # A bare `reeve hook <event>`, with no --provider, is Claude Code's.
 bare_hook: true

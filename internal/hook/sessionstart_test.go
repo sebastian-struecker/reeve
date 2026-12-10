@@ -62,6 +62,35 @@ func TestRulesSayHowToFinish(t *testing.T) {
 	}
 }
 
+func TestLeaveRule(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, how, want string
+	}{
+		{"a tool that can't leave: no rule", "", ""},
+		{"a tool that can: how, as a rule line", "with the X tool",
+			"- Before this session moves on from a worktree, to start another session or to run `reeve clean` from the main checkout, leave it with the X tool.\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := leaveRule(tt.how); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRulesSayHowToLeaveAWorktree(t *testing.T) {
+	t.Parallel()
+	if r := claudeRules(); !strings.Contains(r, "Report what it kept, and why.\n- Before this session moves on from a worktree") || !strings.Contains(r, "ExitWorktree tool (`action: keep`)") {
+		t.Errorf("claude rules:\n%s", r)
+	}
+	if r := Rules(nil); strings.Contains(r, "moves on from a worktree") || !strings.Contains(r, "Report what it kept, and why.\n- Work ends") {
+		t.Errorf("neutral rules:\n%s", r)
+	}
+}
+
 // A new command is added here and to the rules.
 func TestRulesNameOnlyExistingCommands(t *testing.T) {
 	t.Parallel()

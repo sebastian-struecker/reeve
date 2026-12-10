@@ -41,6 +41,7 @@ type Provider struct {
 	LongCommand   string        `yaml:"long_command"`
 	LongTimeout   time.Duration `yaml:"long_timeout"`
 	EnterWorktree string        `yaml:"enter_worktree"`
+	LeaveWorktree string        `yaml:"leave_worktree"`
 	LocalFiles    []string      `yaml:"local_files"`
 	Reviewers     []Reviewer    `yaml:"reviewers"`
 	BareHook      bool          `yaml:"bare_hook"`

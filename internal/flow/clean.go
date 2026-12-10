@@ -12,14 +12,19 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/stacks"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 type CleanOptions struct {
-	Dir    string
-	Stdout io.Writer
+	Dir string
+	// Agent and AgentTools as in StartOptions: an agent in a session's
+	// worktree is told how its tool leaves it.
+	Agent      bool
+	AgentTools []string
+	Stdout     io.Writer
 }
 
 // Clean brings main up to the remote's main, then removes the worktree and
@@ -34,7 +39,11 @@ func Clean(o CleanOptions) error {
 	if line, _ := syncMain(repo); line != "" {
 		fmt.Fprintln(o.Stdout, line)
 	}
-	n, _, err := cleanRepo(repo, o.Dir, o.Stdout, true)
+	var leave string
+	if o.Agent {
+		leave = leaveHow(ownTools(provider.All(), o.AgentTools))
+	}
+	n, _, err := cleanRepo(repo, here{o.Dir, leave}, o.Stdout, true)
 	if n == 0 && err == nil {
 		fmt.Fprintln(o.Stdout, "nothing to clean: no merged reeve branches")
 	}
@@ -45,7 +54,7 @@ func Clean(o CleanOptions) error {
 // and removed. A failing session doesn't stop the rest. The worktree holding
 // here stays: removing it pulls the folder from under the shell in it.
 // explainGone says why an unmerged session whose remote branch is gone stays.
-func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, removed int, err error) {
+func cleanRepo(repo string, at here, w io.Writer, explainGone bool) (reported, removed int, err error) {
 	sessions, err := state.ListSessions(repo)
 	if err != nil {
 		return 0, 0, err
@@ -59,7 +68,7 @@ func cleanRepo(repo, here string, w io.Writer, explainGone bool) (reported, remo
 			continue
 		}
 		reported++
-		if reason, err := cleanSession(repo, here, s); err != nil {
+		if reason, err := cleanSession(repo, at, s); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", s.Branch, err))
 			continue
 		} else if reason != "" {
@@ -153,10 +162,39 @@ func sameContent(a, b string) bool {
 	return errA == nil && errB == nil && bytes.Equal(da, db)
 }
 
-func cleanSession(repo, here string, s state.Session) (string, error) {
+// here is where reeve clean runs, and how the agent running it leaves a
+// worktree ("" for a human, or a tool that only needs a cd).
+type here struct {
+	dir, leave string
+}
+
+// leaveHow is the tools' one way to leave a worktree, or "" when they have
+// none or differ.
+func leaveHow(ps []*provider.Provider) string {
+	how := ""
+	for _, p := range ps {
+		switch {
+		case p.LeaveWorktree == "":
+		case how == "":
+			how = p.LeaveWorktree
+		case how != p.LeaveWorktree:
+			return ""
+		}
+	}
+	return how
+}
+
+func inWorktreeReason(wt, repo, leave string) string {
+	if leave == "" {
+		return fmt.Sprintf("you are in its worktree %s; move to %s and run reeve clean again", wt, repo)
+	}
+	return fmt.Sprintf("you are in its worktree %s; leave it %s, then run reeve clean again from %s", wt, leave, repo)
+}
+
+func cleanSession(repo string, at here, s state.Session) (string, error) {
 	if s.Worktree != "" {
-		if within(here, s.Worktree) {
-			return fmt.Sprintf("you are in its worktree %s; move to %s and run reeve clean again", s.Worktree, repo), nil
+		if within(at.dir, s.Worktree) {
+			return inWorktreeReason(s.Worktree, repo, at.leave), nil
 		}
 		if reason, err := cleanWorktree(repo, s.Worktree); err != nil || reason != "" {
 			return reason, err

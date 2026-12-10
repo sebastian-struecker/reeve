@@ -157,7 +157,7 @@ func TestMoveInLines(t *testing.T) {
 	}{
 		{"no provider: work there", nil, []string{"Run every command in /w (cd there first), and work only there."}},
 		{"claude: its EnterWorktree tool", []*provider.Provider{claude},
-			[]string{"Switch this session into the worktree with the EnterWorktree tool (`path: /w`); if it is deferred, load it with ToolSearch first. If it refuses, run every command in /w (cd there first). Work only there."}},
+			[]string{"If this session is still in another worktree, leave it with the ExitWorktree tool (`action: keep`), loading it with ToolSearch first if it is deferred. Switch this session into the worktree with the EnterWorktree tool (`path: /w`); if it is deferred, load it with ToolSearch first. If it refuses, run every command in /w (cd there first). Work only there."}},
 		{"a tool that can't move: work there", []*provider.Provider{bare}, []string{"Run every command in /w (cd there first), and work only there."}},
 		{"several: a line each, named", []*provider.Provider{fake, bare},
 			[]string{"Run faketool's chdir /w, and work only there.    (Fake Tool)", "Run every command in /w (cd there first), and work only there.    (Bare)"}},
@@ -203,7 +203,7 @@ func TestStartReportForAnAgent(t *testing.T) {
 	}
 	r.agent = true
 	got := startReport(r)
-	if strings.Contains(got, "cd /w && claude") || !strings.Contains(got, "  Switch this session into the worktree with the EnterWorktree tool (`path: /w`)") {
+	if strings.Contains(got, "cd /w && claude") || !strings.Contains(got, " Switch this session into the worktree with the EnterWorktree tool (`path: /w`)") {
 		t.Errorf("an agent is told to move in, not to launch another:\n%s", got)
 	}
 }

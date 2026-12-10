@@ -122,7 +122,7 @@ func removableRefusal(branch string, initErr error, reeve []gitx.Change) error {
 // returns the "nothing removed" line to print when the user says no.
 func cleanSessions(root string, w io.Writer) (string, error) {
 	// openSessionsError explains the sessions left, gone ones too.
-	_, cleaned, err := cleanRepo(root, "", w, false)
+	_, cleaned, err := cleanRepo(root, here{}, w, false)
 	if err != nil {
 		return "", err
 	}

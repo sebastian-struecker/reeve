@@ -214,8 +214,9 @@ func option(a string, withValue map[string]bool) (opt, val string, inWord bool) 
 		return a, "", false
 	}
 	if strings.HasPrefix(a, "--") {
-		if o, v, ok := strings.Cut(a, "="); ok && withValue[o] {
-			return o, v, true
+		name, v, inWord := strings.Cut(a, "=")
+		if o := longOpt(name, withValue); withValue[o] {
+			return o, v, inWord
 		}
 		return "", "", false
 	}
@@ -225,6 +226,27 @@ func option(a string, withValue map[string]bool) (opt, val string, inWord bool) 
 		}
 	}
 	return "", "", false
+}
+
+// longOpt is the long option name is, or the one it is a prefix of, as
+// getopt_long reads an abbreviation; "" when it names none or several.
+func longOpt(name string, known map[string]bool) string {
+	if name == "--" {
+		return "" // the end of the options, not a prefix of each
+	}
+	if _, ok := known[name]; ok {
+		return name
+	}
+	found := ""
+	for k := range known {
+		if strings.HasPrefix(k, "--") && strings.HasPrefix(k, name) {
+			if found != "" {
+				return ""
+			}
+			found = k
+		}
+	}
+	return found
 }
 
 // targetDir is the folder -t or --target-directory names, "" without one.

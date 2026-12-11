@@ -109,6 +109,18 @@ func TestStripWrappers(t *testing.T) {
 		{"a value inside the bundle", []string{"xargs", "-0n1", "git", "push"}, []string{"git", "push"}},
 		{"a value after =", []string{"env", "--unset=X", "git", "push"}, []string{"git", "push"}},
 		{"a bundle without a value option", []string{"sudo", "-iE", "git", "push"}, []string{"git", "push"}},
+		{"env -S's command line", []string{"env", "-S", "git push"}, []string{"git", "push"}},
+		{"env -S in its word", []string{"env", "-Sgit push"}, []string{"git", "push"}},
+		{"env --split-string=", []string{"env", "--split-string=git push", "x"}, []string{"git", "push", "x"}},
+		{"env -S in a bundle", []string{"env", "-iS", "git push"}, []string{"git", "push"}},
+		{"env -S with options of its own", []string{"env", "-S", "-u X sudo git push"}, []string{"git", "push"}},
+		{"a long value option", []string{"sudo", "--user", "root", "git", "push"}, []string{"git", "push"}},
+		{"an abbreviated one", []string{"env", "--uns", "X", "git", "push"}, []string{"git", "push"}},
+		{"an abbreviated flag", []string{"timeout", "--pres", "5", "git", "push"}, []string{"git", "push"}},
+		{"xargs --max-args", []string{"xargs", "--max-args", "1", "git", "push"}, []string{"git", "push"}},
+		{"time -o", []string{"time", "-o", "out", "git", "push"}, []string{"git", "push"}},
+		{"nice's old form", []string{"nice", "-10", "git", "push"}, []string{"git", "push"}},
+		{"timeout -k in its word", []string{"timeout", "-k5", "5", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -117,5 +129,18 @@ func TestStripWrappers(t *testing.T) {
 				t.Errorf("stripWrappers(%q) = %q, want %q", tc.words, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestLongOpt(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{"--unset": true, "--user": true, "--null": false, "-u": true}
+	for name, want := range map[string]string{
+		"--unset": "--unset", "--uns": "--unset", "--un": "--unset", "--u": "", "--n": "--null",
+		"--x": "", "--": "", "-u": "-u",
+	} {
+		if got := longOpt(name, known); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
 	}
 }

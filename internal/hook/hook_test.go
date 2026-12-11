@@ -259,7 +259,24 @@ func init() {
 	handlers[panicEvent] = func(*call, *Repo) outcome { panic("boom") }
 }
 
-// A panic in a handler, after the repo is open, still never blocks.
+// A panic in a handler after the repo is open blocks nothing but a tool call
+// the guards couldn't check, and is logged.
+func TestHandlePanic(t *testing.T) {
+	t.Parallel()
+	boom := func(*call, *Repo) outcome { panic("boom") }
+	for _, tc := range []struct {
+		name string
+		deny bool
+	}{{PreToolUse, true}, {PostToolUse, false}, {SessionStart, false}} {
+		o := (&call{}).handle(tc.name, nil, boom)
+		if denied(o.res) != tc.deny || o.err == nil || !strings.Contains(o.err.Error(), "boom") {
+			t.Errorf("%s: %+v", tc.name, o)
+		}
+	}
+}
+
+// A panic in a handler for another event, after the repo is open, never
+// blocks.
 func TestHandlerPanicNeverBlocks(t *testing.T) {
 	testenv.Integration(t)
 	repo := newRepo(t, map[string]string{".reeve/config.yaml": goodConfig})

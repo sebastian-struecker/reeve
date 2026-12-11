@@ -59,8 +59,9 @@ var handlers = map[string]handler{
 }
 
 // Run is `reeve hook <name>`. It never fails, so a reeve bug never blocks a tool
-// call; it stays silent outside reeve repos and for reeve's own reviewers. An
-// unreadable config on main warns once per session.
+// call, except one that stops the guards checking it in a reeve repo; it stays
+// silent outside reeve repos and for reeve's own reviewers. An unreadable
+// config on main warns once per session.
 func Run(name string, o Options, read func() (*event.Call, error)) (res *event.Result) {
 	defer func() {
 		if recover() != nil {
@@ -112,7 +113,7 @@ func (c *call) answer(name string, r *Repo, h handler) *event.Result {
 	if r.ReadErr != nil {
 		r.logError(name, r.ReadErr, c.at)
 	}
-	o := h(c, r)
+	o := c.handle(name, r, h)
 	if o.err != nil {
 		r.logError(name, o.err, c.at)
 	}
@@ -125,6 +126,20 @@ func (c *call) answer(name string, r *Repo, h handler) *event.Result {
 	}
 	out.Message = strings.TrimSpace(configWarning(r.ConfigErr) + "\n" + out.Message)
 	return out
+}
+
+// handle runs h. A panic is logged, and denies a tool call it stopped the
+// guards checking, as an unreadable call is denied: it could be anything.
+func (c *call) handle(name string, r *Repo, h handler) (o outcome) {
+	defer func() {
+		if p := recover(); p != nil {
+			o = outcome{err: fmt.Errorf("panic: %v", p)}
+			if name == PreToolUse {
+				o.res = deny("reeve: an internal error kept the guards from checking this tool call. Retry it in a simpler form." + reportAndStop)
+			}
+		}
+	}()
+	return h(c, r)
 }
 
 func configWarning(err error) string {

@@ -25,7 +25,8 @@ sequenceDiagram
 
 The plugin calls reeve only if it is on PATH. Outside a reeve repo, and
 for reeve's own reviewers, the hook stays silent; a reeve bug never
-blocks a tool call.
+blocks a tool call, except one that keeps the guards from checking it:
+that call is denied, as one reeve can't read is.
 
 - **Guards** block `git push` (work ends with `reeve done`), skipping git
   hooks, the human-only flags and commands, and any command the repo

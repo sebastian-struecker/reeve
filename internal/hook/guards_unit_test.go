@@ -131,7 +131,7 @@ func TestStripWrappers(t *testing.T) {
 	}
 }
 
-func TestStripWrappersUnchecked(t *testing.T) {
+func TestStripWrappersEnvSplit(t *testing.T) {
 	t.Parallel()
 	for _, words := range [][]string{
 		{"env", "-S", "git push"},

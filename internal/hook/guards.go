@@ -37,12 +37,12 @@ func reasonBare(cmd, redirect string) string {
 }
 
 func reasonEnvSplit() string {
-	return "reeve: `env -S` is blocked: reeve doesn't read its value as env does. Run the command without `env -S`."
+	return "reeve: `env -S` is blocked: reeve doesn't read its value as env does. Run the command without `env -S`." + reportAndStop
 }
 
 func commandGuards(c *call, cmds []Cmd) string {
 	for _, cmd := range cmds {
-		if cmd.Unchecked {
+		if cmd.EnvSplit {
 			return reasonEnvSplit()
 		}
 		if key, ok := gitConfigTamper(cmd); ok {
@@ -194,7 +194,7 @@ func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 		all := c.Words
 		var ok bool
 		c.Words, ok = stripWrappers(all)
-		c.Stripped, c.Unchecked = all[:len(all)-len(c.Words)], !ok
+		c.Stripped, c.EnvSplit = all[:len(all)-len(c.Words)], !ok
 		out = append(out, c)
 		if depth >= 3 || len(c.Words) == 0 {
 			continue
@@ -288,7 +288,7 @@ func stripWrappers(w []string) (rest []string, ok bool) {
 			return w, true
 		}
 		if w, ok = skipOptions(w[1:], opts); !ok {
-			return w[len(w):], false
+			return nil, false
 		}
 		if filepath.Base(head) == "timeout" && len(w) > 0 {
 			w = w[1:] // the duration

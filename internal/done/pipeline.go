@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/review"
@@ -260,18 +259,9 @@ func failureLines(steps []Step) []string {
 			what = "failed, not blocking (" + slots.NotBlockingWhy + ")"
 		}
 		out = append(out, fmt.Sprintf("reeve done: %s %s: %s", s.Name, what, s.Note))
-		if t := tail(s.Output, maxOutputLines); t != "" {
+		if t := textx.Tail(s.Output, maxOutputLines); t != "" {
 			out = append(out, t)
 		}
 	}
 	return out
-}
-
-// tail returns the last n lines of s, marking a cut.
-func tail(s string, n int) string {
-	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
-	if len(lines) <= n {
-		return strings.Join(lines, "\n")
-	}
-	return fmt.Sprintf("… (%d lines cut)\n%s", len(lines)-n, strings.Join(lines[len(lines)-n:], "\n"))
 }

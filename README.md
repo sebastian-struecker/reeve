@@ -130,6 +130,7 @@ behaviour for a chore.
 | `reeve status`, `reeve report [branch]`   | List sessions and how `reeve done` last ended; print its report.  |
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |
+| `reeve setup`                             | Prepare this worktree, such as installing dependencies.           |
 | `reeve rules`                             | Print the rules the hooks inject, for agents without a plugin.    |
 | `reeve clean`                             | Update main from the remote; remove the merged sessions.          |
 | `reeve remove`                            | Take reeve out of this repo.                                      |

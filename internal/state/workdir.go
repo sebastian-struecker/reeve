@@ -39,6 +39,9 @@ func (w *WorkDir) branchFile(prefix, branch, ext string) string {
 
 func (w *WorkDir) Report(branch string) string { return w.branchFile("report", branch, ".md") }
 
+// SetupLog holds reeve start's full setup output; the agent sees only its end.
+func (w *WorkDir) SetupLog(branch string) string { return w.branchFile("setup", branch, ".log") }
+
 // Outcome holds how the last reeve done ended, for reeve status.
 func (w *WorkDir) Outcome(branch string) string { return w.branchFile("outcome", branch, ".json") }
 

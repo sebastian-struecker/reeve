@@ -30,6 +30,42 @@ func (s *Stack) detect(repoRoot, dir string) map[string]string {
 	return r.commands(s.slots(), r.vars(s.Vars))
 }
 
+// setup gives s's setup command at dir. A member whose lockfile is the
+// root's installs there (atRoot) only when the root is a workspace; else its
+// options are tried in its own folder alone.
+func (s *Stack) setup(repoRoot, dir string) (cmd string, atRoot, ok bool) {
+	r, _, ok := s.open(repoRoot, dir)
+	if !ok {
+		return "", false, false
+	}
+	pick := r
+	pick.here = !s.isWorkspace(repoRoot)
+	o, fromRoot, ok := pick.choose(s.Setup)
+	if !ok {
+		return "", false, false
+	}
+	return expand(o.Cmd, r.vars(s.Vars)), fromRoot, true
+}
+
+// isWorkspace: one of s's workspace options holds at the repo root, read
+// raw when s doesn't recognise it there (no package.json, or one that
+// doesn't parse).
+func (s *Stack) isWorkspace(repoRoot string) bool {
+	r, _, ok := s.open(repoRoot, "")
+	if !ok {
+		r = repo{root: repoRoot, repoRoot: repoRoot}
+		for _, f := range s.Detect {
+			if r.content = readFile(filepath.Join(repoRoot, f)); r.content != "" {
+				break
+			}
+		}
+	}
+	return slices.ContainsFunc(s.Workspace, func(o Option) bool {
+		ok, _ := r.holds(o)
+		return ok
+	})
+}
+
 // open reads the first detect file at dir; false when there is none.
 func (s *Stack) open(repoRoot, dir string) (repo, string, bool) {
 	root := filepath.Join(repoRoot, filepath.FromSlash(dir))

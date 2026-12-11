@@ -13,7 +13,9 @@ A stack definition does three things:
   dependencies;
 - names its test files, which a branch may not delete without the human;
 - names the folders its tools rebuild, which don't keep a merged
-  worktree from `reeve clean`.
+  worktree from `reeve clean`;
+- gives the command that prepares a new worktree (`setup`), such as
+  installing its dependencies.
 
 reeve embeds the stacks when it is built, so adding one means adding a
 folder and rebuilding; no Go change. The id is the folder's name,
@@ -92,6 +94,8 @@ reused: `matches: &ruff '…'`, then `matches: *ruff`.
 | `lint` | The lint command: the first option that holds. |
 | `audit` | The dependency audit: the first option that holds. It checks the dependencies against advisory data outside the repo, so `reeve done` blocks on it only when the branch changed one of the stack's `files`. |
 | `analyze` | Analyzers: **every** option that holds, joined with ` && `, each command once. They join `lint`. List an analyzer behind a condition that shows the repo uses it (a config file, a dependency). |
+| `setup` | What prepares a new worktree, such as installing the dependencies from the lockfile without rewriting it: the first option that holds. File conditions look at the location, then the root; a member that holds by the root's file alone installs at the root when the root is a `workspace` (offered once, on its own), and otherwise takes the first option that holds in its own folder, if any. Not the project's own setup targets: they may do more than install. |
+| `workspace` | Conditions only, no `cmd`: any option that holds at the repo root makes it a workspace whose members install there (`pnpm-workspace.yaml`, `"workspaces"` in package.json). |
 | `standalone` | `true`: a stack that checks something other than the code (Docker). `reeve init` offers only its own commands, not the folder's Makefile or justfile targets. |
 
 ### Option keys

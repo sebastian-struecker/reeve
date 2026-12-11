@@ -18,6 +18,20 @@ var entryNames = map[string][]string{
 	"audit": {"audit"},
 }
 
+// SetupLine is r's setup line, at the root when its lockfile is the root
+// workspace's. A project's own entry points aren't offered: a setup target
+// may do more than install, and setup runs in every new worktree.
+func SetupLine(r Recognition) (config.Line, bool) {
+	cmd, atRoot, ok := r.Stack.setup(r.root, r.Dir)
+	switch {
+	case !ok:
+		return config.Line{}, false
+	case atRoot:
+		return config.Line{Run: cmd}, true
+	}
+	return config.Line{Dir: r.Dir, Run: cmd}, true
+}
+
 // Suggest prefers the project's own entry points to the stack's command,
 // except for a stack like Docker: they check the languages, not it.
 func Suggest(r Recognition) Suggestions {

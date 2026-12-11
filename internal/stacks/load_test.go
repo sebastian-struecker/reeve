@@ -86,6 +86,8 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown reader", "name: X\norder: 1\ndetect: a\nreads: toml\n", "reads:"},
 		{"placeholder in a value", "name: X\norder: 1\ndetect: a\nvars:\n  v:\n    - {value: \"{pm} x\"}\n", "unknown placeholder {pm}"},
 		{"a var as a plain string", "name: X\norder: 1\ndetect: a\nvars:\n  v: x\n", "write a list of options"},
+		{"a workspace option without a condition", "name: X\norder: 1\ndetect: a\nworkspace:\n  - {}\n", "workspace[0]: no condition"},
+		{"a workspace option with a cmd", "name: X\norder: 1\ndetect: a\nworkspace:\n  - {file: a, cmd: x}\n", "workspace[0]: cmd doesn't belong here"},
 		{"empty file", "", "empty file"},
 		{"an unknown reader", "name: X\norder: 1\ndetect: a\nreads: cargo-toml\n", `reads: "cargo-toml" is not package-json`},
 		{"a test pattern matching every file", "name: X\norder: 1\ntests: ['**']\n", `tests: "**" matches nearly every file`},

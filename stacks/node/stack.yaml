@@ -19,6 +19,9 @@ vars:
     - {file: yarn.lock, value: "yarn "}
     - {any_file: *bun, value: "bun run "}
     - {value: "npx --no-install "}
+  yarn_frozen: # Berry's .yarnrc.yml may be the root's alone
+    - {file: .yarnrc.yml, value: --immutable}
+    - {value: --frozen-lockfile}
   audit: # needs a lockfile; none for Yarn 1 and bun
     - {file: pnpm-lock.yaml, value: pnpm audit --audit-level high}
     - {file: [yarn.lock, .yarnrc.yml], value: yarn npm audit --all --severity high}
@@ -36,3 +39,13 @@ analyze:
   - any_file: [eslint.config.js, eslint.config.mjs, eslint.config.cjs, eslint.config.ts,
                .eslintrc, .eslintrc.js, .eslintrc.cjs, .eslintrc.json, .eslintrc.yml, .eslintrc.yaml]
     cmd: "{exec}eslint ."
+# From the lockfile, never rewriting it.
+setup:
+  - {file: pnpm-lock.yaml, cmd: pnpm install --frozen-lockfile}
+  - {file: yarn.lock, cmd: "yarn install {yarn_frozen}"}
+  - {any_file: *bun, cmd: bun install --frozen-lockfile}
+  - {any_file: [package-lock.json, npm-shrinkwrap.json], cmd: npm ci}
+  - {cmd: npm install --no-package-lock}
+workspace:
+  - {file: pnpm-workspace.yaml}
+  - {matches: '"workspaces"\s*:'}

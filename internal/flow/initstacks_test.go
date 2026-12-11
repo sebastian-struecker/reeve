@@ -16,21 +16,57 @@ import (
 
 // Boundary: the stacks recognised in a real tree, and their suggestions: a
 // folder's line in that folder, and a Makefile whose targets Go already
-// runs offers nothing.
+// runs offers nothing. A workspace's install comes first, on its own, and
+// not with the root's stack or a member; a folder with its own lockfile
+// installs there.
 func TestSuggestions(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
 	root := testenv.Repo(t, map[string]string{
-		"go.mod":           "module x\n",
-		"Makefile":         "test:\n\tgo test ./...\n",
-		"web/package.json": `{"scripts": {"test": "vitest run"}}`,
+		"go.mod":               "module x\n",
+		"Makefile":             "test:\n\tgo test ./...\n",
+		"package.json":         `{"workspaces": ["web"]}`,
+		"package-lock.json":    "",
+		"web/package.json":     `{"scripts": {"test": "vitest run"}}`,
+		"tools/package.json":   "{}",
+		"tools/pnpm-lock.yaml": "",
 	})
 	var got []string
 	for _, s := range suggestions(stacks.Recognise(root)) {
-		got = append(got, s.key+": "+s.lines["test"].String())
+		for _, sl := range []string{"test", config.SetupSlot} {
+			if line, ok := s.lines[sl]; ok {
+				got = append(got, s.key+" "+sl+": "+line.String())
+			}
+		}
 	}
-	if want := "go: make test|node@web: web: npm run test"; strings.Join(got, "|") != want {
+	want := "workspace setup: npm ci|go test: make test|node@tools setup: tools: pnpm install --frozen-lockfile|node@web test: web: npm run test"
+	if strings.Join(got, "|") != want {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Setup shows first; a folder's lines show without the folder, as the key
+// names it.
+func TestSuggestionText(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		s    suggestion
+		want string
+	}{
+		{"setup first", suggestion{key: "node@web", file: "web/package.json", lines: map[string]config.Line{
+			"test": {Dir: "web", Run: "npm test"}, "setup": {Dir: "web", Run: "npm ci"}}},
+			"node@web (web/package.json): setup: npm ci; test: npm test"},
+		{"a workspace's install", workspaceSuggestions([]config.Line{{Run: "pnpm install --frozen-lockfile"}})[0],
+			"workspace (the root's lockfile): setup: pnpm install --frozen-lockfile"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.s.text(); got != c.want {
+				t.Errorf("got  %q\nwant %q", got, c.want)
+			}
+		})
 	}
 }
 

@@ -115,8 +115,12 @@ func (e *Env) runSelected(slot string, steps []Step, args []string, st Streams) 
 		}
 		code, signaled, err := s.Run(e.Root, args, st)
 		switch {
-		case err != nil:
+		case err != nil && single:
 			return 0, fmt.Errorf("%s: %w", s.Name(), err)
+		case err != nil && s.NotBlocking:
+			notBlocking = append(notBlocking, fmt.Sprintf("%s (%v)", s.Name(), err))
+		case err != nil:
+			failed = append(failed, fmt.Sprintf("%s (%v)", s.Name(), err))
 		case signaled, code != 0 && single && !s.NotBlocking:
 			return code, nil
 		case code == 0:

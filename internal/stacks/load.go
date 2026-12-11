@@ -34,6 +34,8 @@ type Stack struct {
 	Lint       Options            `yaml:"lint"`
 	Audit      Options            `yaml:"audit"`
 	Analyze    Options            `yaml:"analyze"`
+	Setup      Options            `yaml:"setup"`
+	Workspace  Options            `yaml:"workspace"`
 	Standalone bool               `yaml:"standalone"`
 }
 
@@ -197,7 +199,7 @@ func (s *Stack) validateHead() []error {
 	default:
 		bad("reads: %q is not package-json, makefile or gradle-project", s.Reads)
 	}
-	hasOptions := len(s.Vars) > 0 ||
+	hasOptions := len(s.Vars) > 0 || len(s.Setup)+len(s.Workspace) > 0 ||
 		slices.ContainsFunc(s.slots(), func(sl slot) bool { return len(sl.opts) > 0 })
 	if len(s.Detect) == 0 && (s.Reads != "" || s.Standalone || hasOptions) {
 		bad("detect is missing: without it a stack has only files")
@@ -238,9 +240,15 @@ func (s *Stack) validateOptions(vars []string) []error {
 			errs = append(errs, s.validateOption(fmt.Sprintf("vars.%s[%d]", name, i), o, []string{"value"})...)
 		}
 	}
-	for _, sl := range s.slots() {
+	for _, sl := range append(s.slots(), slot{config.SetupSlot, s.Setup}) {
 		for i, o := range sl.opts {
 			errs = append(errs, s.validateOption(fmt.Sprintf("%s[%d]", sl.name, i), o, []string{"cmd"}, vars...)...)
+		}
+	}
+	for i, o := range s.Workspace {
+		errs = append(errs, s.validateOption(fmt.Sprintf("workspace[%d]", i), o, nil)...)
+		if !o.hasCondition() {
+			errs = append(errs, fmt.Errorf("workspace[%d]: no condition: it would hold in every repo", i))
 		}
 	}
 	return errs
@@ -261,7 +269,7 @@ func (s *Stack) validateOption(where string, o Option, gives []string, names ...
 			n++
 		}
 	}
-	if n != 1 {
+	if len(gives) > 0 && n != 1 {
 		bad("needs %s", strings.Join(gives, " or "))
 	}
 	if o.Script != "" && s.Reads != "package-json" {
@@ -276,6 +284,10 @@ func (s *Stack) validateOption(where string, o Option, gives []string, names ...
 		}
 	}
 	return errs
+}
+
+func (o Option) hasCondition() bool {
+	return len(o.File)+len(o.Dir)+len(o.AnyFile)+len(o.Target) > 0 || o.Contains != "" || o.Matches != "" || o.Script != ""
 }
 
 // placeholders are the names in {…} in what the option gives.

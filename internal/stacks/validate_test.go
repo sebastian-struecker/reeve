@@ -46,6 +46,8 @@ func TestValidateOption(t *testing.T) {
 		{"wrong key", Stack{}, Option{Value: &v}, []string{"cmd"}, nil, []string{"value doesn't belong here", "needs cmd"}},
 		{"script", Stack{Reads: "makefile"}, Option{Cmd: "a", Script: "t"}, []string{"cmd"}, nil, []string{"script needs reads: package-json"}},
 		{"target", Stack{Reads: "package-json"}, Option{Cmd: "a", Target: list{"t"}}, []string{"cmd"}, nil, []string{"target needs reads: makefile"}},
+		{"conditions only", Stack{}, Option{File: list{"pnpm-workspace.yaml"}}, nil, nil, nil},
+		{"conditions only, with a cmd", Stack{}, Option{Cmd: "x"}, nil, nil, []string{"cmd doesn't belong here"}},
 		{"placeholder", Stack{}, Option{Cmd: "{nope}"}, []string{"cmd"}, nil, []string{"w: unknown placeholder {nope}"}},
 	} {
 		errs := tc.s.validateOption("w", tc.o, tc.gives, tc.names...)

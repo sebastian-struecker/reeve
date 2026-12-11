@@ -76,5 +76,19 @@ stdout '^removed feature/ship \(merged into main\)$'
 ! exists ../app-worktrees
 env CLAUDECODE=
 
+# A worktree starts with main's commands.setup run; reeve setup runs it again.
+exec sh -c 'cat $WORK/setup.yaml >> .reeve/config.yaml'
+exec git commit -q -am 'set up dependencies'
+exec git push -q --no-verify origin main
+reeve start deps --type feature
+cd ../app-worktrees/deps
+exists installed
+rm installed
+reeve setup
+exists installed
+
+-- setup.yaml --
+commands:
+  setup: touch installed
 -- ignored.status --
 !! .claude/settings.local.json

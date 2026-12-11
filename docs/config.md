@@ -95,7 +95,11 @@ the repo already has something that does the same job.
 
 Each finding blocks the push until it has an answer:
 `reeve answer <id> fixed` or `reeve answer <id> "why not"`. The next
-review sees the reason and raises the finding again if it doesn't hold.
+review sees each earlier finding with its id and answer. When an answer
+doesn't hold, the reviewer raises that finding again by its id
+(`"again": "<id>"`): it keeps the id, takes the new text, loses its answer,
+and shows the answer it was raised against, so one problem stays one
+finding however often it comes back.
 
 After a push with declined findings, `reeve done` prints a Markdown list of
 them, each with its reason, for the pull request's description, and keeps it

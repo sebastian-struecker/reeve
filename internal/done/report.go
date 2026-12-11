@@ -107,6 +107,9 @@ func writeFindings(b *strings.Builder, title string, fs []review.Finding, answer
 		if a := answers[f.ID]; a != "" && a != Fixed {
 			fmt.Fprintf(b, "  - Not fixing: %s\n", a)
 		}
+		if f.Rejected != "" {
+			fmt.Fprintf(b, "  - Raised again against the answer: %s\n", f.Rejected)
+		}
 		if f.Detail != "" {
 			fmt.Fprintf(b, "  - %s\n", strings.ReplaceAll(f.Detail, "\n", "\n    "))
 		}

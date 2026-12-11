@@ -26,6 +26,11 @@ type Finding struct {
 	Line     int    `json:"line,omitempty"`
 	Title    string `json:"title"`
 	Detail   string `json:"detail,omitempty"`
+	// Again is the id of the earlier finding this one raises again, from
+	// the reviewer's output; storing the merged finding drops it.
+	Again string `json:"-"`
+	// Rejected is the builder's answer the reviewer last raised it against.
+	Rejected string `json:"rejected,omitempty"`
 }
 
 // NewID hashes reviewer, file and title, so a finding keeps its id across runs.

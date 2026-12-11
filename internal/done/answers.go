@@ -118,33 +118,52 @@ func applyAnswer(findings []review.Finding, answers map[string]string, id, text,
 	return "not fixing: " + a, nil
 }
 
-// mergeFindings keeps earlier findings and adds new ones by id. A re-raised
-// finding loses its answer: the reviewer rejected the "fixed" or the reason.
-// A stored "no usable review" finding goes once its reviewer is readable. It
-// returns the ids whose answers must go.
+// mergeFindings keeps earlier findings and adds new ones by id. A finding
+// raised again, by its id or by naming it in Again, takes the earlier one's
+// place and loses its answer: the reviewer rejected the "fixed" or the
+// reason. A stored "no usable review" finding goes once its reviewer is
+// readable. It returns the ids whose answers must go.
 func mergeFindings(st *store, answers map[string]string, reviewed []review.Finding, readable map[string]bool) (cleared []string) {
 	var keep []review.Finding
+	at := map[string]int{}
 	for _, f := range st.Findings {
 		if !(review.Unusable(f) && readable[f.Reviewer]) {
+			at[f.ID] = len(keep)
 			keep = append(keep, f)
 		}
 	}
-	old := map[string]bool{}
-	for _, f := range keep {
-		old[f.ID] = true
-	}
+	raised := map[string]bool{}
 	for _, f := range reviewed {
-		if old[f.ID] {
-			if answers[f.ID] != "" {
-				cleared = append(cleared, f.ID)
-			}
+		id := raisedAs(f, at, raised)
+		f.Again = ""
+		i, ok := at[id]
+		switch {
+		case !ok:
+			at[f.ID] = len(keep)
+			keep = append(keep, f)
 			continue
+		case raised[id]:
+			continue // raised twice in one review: the first stands
 		}
-		keep = append(keep, f)
-		old[f.ID] = true
+		raised[id] = true
+		f.ID, f.Rejected = id, keep[i].Rejected
+		if a := answers[id]; a != "" {
+			f.Rejected = a
+			cleared = append(cleared, id)
+		}
+		keep[i] = f
 	}
 	st.Findings = review.Merge(keep)
 	return cleared
+}
+
+// raisedAs is the earlier finding f raises again: the one Again names, if
+// it is stored and not raised yet in this review, else f's own id.
+func raisedAs(f review.Finding, at map[string]int, raised map[string]bool) string {
+	if _, ok := at[f.Again]; ok && f.Again != "" && !raised[f.Again] {
+		return f.Again
+	}
+	return f.ID
 }
 
 // clearAnswers re-reads the file, so a reeve answer given while the reviewers ran isn't lost.

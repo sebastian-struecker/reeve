@@ -6,6 +6,12 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- A finding the reviewer raises again keeps its id: the brief lists the
+  earlier findings with their ids, and a reviewer that finds an answer
+  doesn't hold names the finding (`"again": "<id>"`) instead of filing a new
+  one. The finding takes the new text, needs a new answer, and `reeve done`
+  and the report show the answer it was raised against.
+
 ## 0.20.0
 
 - `commands.setup` prepares a new worktree, such as installing its

@@ -15,6 +15,7 @@ type rawFinding struct {
 	Line     any    `json:"line"`
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
+	Again    string `json:"again"`
 }
 
 // UnreadableKind marks a finding carrying output with no findings array.
@@ -66,6 +67,7 @@ func fromRaw(reviewer string, r rawFinding) Finding {
 		Line:     lineOf(r.Line),
 		Title:    strings.TrimSpace(r.Title),
 		Detail:   strings.TrimSpace(r.Detail),
+		Again:    strings.TrimSpace(r.Again),
 	}
 	if f.Severity == "" {
 		f.Severity = "medium"

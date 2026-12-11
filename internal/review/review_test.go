@@ -103,6 +103,14 @@ func TestFromRaw(t *testing.T) {
 	}
 }
 
+func TestParseReadsAgain(t *testing.T) {
+	t.Parallel()
+	got := Parse("opus", `[{"title":"a","again":" aaaa1111 "},{"title":"b"}]`)
+	if len(got) != 2 || got[0].Again != "aaaa1111" || got[1].Again != "" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestParseKeepsSameTitledFindingsApart(t *testing.T) {
 	t.Parallel()
 	got := Parse("opus", `[{"file":"a.go","line":1,"title":"err ignored"},{"file":"a.go","line":9,"title":"err ignored"},{"file":"a.go","line":12,"title":"err ignored"}]`)

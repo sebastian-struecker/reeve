@@ -101,7 +101,8 @@ func TestBriefForADeltaListsEarlierFindingsAndAnswers(t *testing.T) {
 	text := b.Text()
 	for _, want := range []string{
 		"The diff below holds only what changed since the last review.",
-		"## Earlier findings and the builder's answers\n\n- a.go:3 err ignored: fixed\n- b.go slow: not fixing: it runs once\n- c.go:1 open: not answered yet\n\nDon't repeat these.",
+		"## Earlier findings and the builder's answers\n\n- aaaa1111 a.go:3 err ignored: fixed\n- bbbb2222 b.go slow: not fixing: it runs once\n- cccc3333 c.go:1 open: not answered yet\n\nDon't repeat these.",
+		`give its id in "again"`,
 		"## Diff since the last review\n\n+y\n",
 	} {
 		if !strings.Contains(text, want) {

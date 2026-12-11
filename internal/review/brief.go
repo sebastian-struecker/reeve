@@ -44,6 +44,7 @@ const breakerLens = `Try to break this change. Report only bugs you can prove: f
 
 const outputRules = `Reply with only a JSON array, no other text:
 [{"severity": "high|medium|low", "kind": "short-kebab-slug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
+Only when you report an earlier finding again, add "again": "<its id>".
 kind names the kind of problem (for example missing-error-check, timing-hack); use the same slug for the same kind every time. Reply [] when you find nothing worth fixing.`
 
 func (b Brief) Text() string {
@@ -89,9 +90,9 @@ func (b Brief) earlier(s *strings.Builder) {
 	}
 	s.WriteString("## Earlier findings and the builder's answers\n\n")
 	for _, a := range b.Earlier {
-		fmt.Fprintf(s, "- %s %s: %s\n", place(a.Finding), a.Title, answerText(a.Answer))
+		fmt.Fprintf(s, "- %s %s %s: %s\n", a.ID, place(a.Finding), a.Title, answerText(a.Answer))
 	}
-	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold; say why.\n\n")
+	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold: give its id in \"again\" and say why.\n\n")
 }
 
 func place(f Finding) string {

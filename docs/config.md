@@ -177,9 +177,9 @@ folder, a quoted glob or `.` for the whole repo, and the flag repeats, so
 moving a whole folder of tests takes one approval: `reeve approve
 --test-delete src/entry --test-delete 'lib/**/*.int.test.ts' <branch>`
 shows every test file main has there and asks once. A path with brackets,
-such as `app/[id]`, names that folder and is also read as a glob. Once you approve it, the
-guard lets the deletion through and `reeve done` doesn't ask about it
-again, unless main changes the file meanwhile.
+such as `app/[id]`, names that folder and is also read as a glob. Once you
+approve it, the guard lets the deletion through and `reeve done` doesn't
+ask about it again, unless main changes the file meanwhile.
 
 ## Secrets scan
 

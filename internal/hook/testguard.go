@@ -192,11 +192,11 @@ func quoteMeta(s string) string {
 		return s
 	}
 	var b strings.Builder
-	for _, c := range s {
-		if strings.ContainsRune(`*?[]{}\`, c) {
+	for i := range len(s) { // by byte: s may be part of a character
+		if strings.IndexByte(`*?[]{}\`, s[i]) >= 0 {
 			b.WriteByte('\\')
 		}
-		b.WriteRune(c)
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }

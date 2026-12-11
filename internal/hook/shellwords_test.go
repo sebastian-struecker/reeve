@@ -37,6 +37,8 @@ func TestParseCommandsWords(t *testing.T) {
 		{`echo ${HOME} $((1+2))`, [][]string{{"echo", "${HOME}", "$((1+2))"}}},
 		{"git \\\npush", [][]string{{"git", "push"}}},
 		{`echo "unterminated`, [][]string{{"echo", "unterminated"}}},
+		// Bytes stay bytes: a character of several is copied whole.
+		{`rm tëst_ü.go "dä ö" 'ß' x\é $'ñ'`, [][]string{{"rm", "tëst_ü.go", "dä ö", "ß", "xé", "ñ"}}},
 	}
 	for _, c := range cases {
 		got := words(ParseCommands(c.in))
@@ -97,6 +99,8 @@ func TestParseCommandsGlobs(t *testing.T) {
 		{`rm "app/[id]/"*`, map[string]string{"app/[id]/*": `app/\[id\]/*`}},
 		{`rm app/\[id\]/*`, map[string]string{"app/[id]/*": `app/\[id\]/*`}},
 		{`rm 'a*'`, map[string]string{"a*": `a\*`}},
+		{`rm 'ü[1]'/*`, map[string]string{"ü[1]/*": `ü\[1\]/*`}},
+		{`rm "ü"*`, nil},
 	} {
 		if got := ParseCommands(tc.in)[0].Globs; !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %q", tc.in, got)

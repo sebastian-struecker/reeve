@@ -78,7 +78,7 @@ func (p *parser) doubleQuoted() {
 				p.i += 2
 				continue
 			}
-			p.addQuoted(string(c))
+			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		case '`':
 			p.i++
@@ -91,7 +91,7 @@ func (p *parser) doubleQuoted() {
 			}
 			p.dollar()
 		default:
-			p.addQuoted(string(c))
+			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		}
 	}

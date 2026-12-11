@@ -212,7 +212,10 @@ func repoPaths(root string, typed []typedPath) ([]string, error) {
 	return out, nil
 }
 
-// escapeGlob makes s match itself as a doublestar pattern.
+// escapeGlob makes s match itself as a doublestar pattern. SplitPattern
+// unescapes only glob characters, so a folder typed as a\b reads as a\\b
+// here, a folder named a\b, where doublestar alone would read ab; only a
+// Linux file name with a backslash tells them apart.
 func escapeGlob(s string) string {
 	var b strings.Builder
 	for _, c := range s {

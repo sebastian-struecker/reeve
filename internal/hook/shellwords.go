@@ -117,7 +117,7 @@ func (p *parser) step(c byte) {
 		p.dollar()
 	default:
 		p.inWord = true
-		p.add(string(c))
+		p.add(p.src[p.i : p.i+1])
 		p.i++
 	}
 }
@@ -218,6 +218,8 @@ func (p *parser) endWord() {
 		return
 	}
 	p.cur.Words = append(p.cur.Words, w)
+	// Keyed by the word, so 'a*' and a* in one command share the escaped
+	// pattern; the guard also reads every word as a glob, so that only adds.
 	if pat != w {
 		if p.cur.Globs == nil {
 			p.cur.Globs = map[string]string{}

@@ -18,8 +18,8 @@ import (
 func testFacts(t *testing.T, cfg string) *memFacts {
 	t.Helper()
 	f := newFacts(t, cfg)
-	f.mainFiles = []string{"go.mod", "main.go", "main_test.go", "x/x.go", "x/x_test.go", "web/app.test.ts", "web/app.ts", "e2e/login.sh", "app/[id]/page.test.ts"}
-	for _, d := range []string{"x", "web", "e2e", "empty", "app", "app/[id]"} {
+	f.mainFiles = []string{"go.mod", "main.go", "main_test.go", "x/x.go", "x/x_test.go", "web/app.test.ts", "web/app.ts", "e2e/login.sh", "app/[id]/page.test.ts", "u/ü_test.go"}
+	for _, d := range []string{"x", "web", "e2e", "empty", "app", "app/[id]", "u"} {
 		f.dirs[filepath.Join(root, d)] = true
 	}
 	return f
@@ -66,6 +66,9 @@ func TestTestGuardBash(t *testing.T) {
 		{"rm -rf 'app/[id]'/*", true},
 		{`rm "app/[id]/"*`, true},
 		{`rm app/\[id\]/*.test.ts`, true},
+		{"rm u/ü_test.go", true}, // not ASCII
+		{`rm "u/ü_test.go"`, true},
+		{`rm u/\ü_test.go`, true},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
 			t.Parallel()

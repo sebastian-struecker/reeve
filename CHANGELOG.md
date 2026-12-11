@@ -6,6 +6,9 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- On a terminal without `--provider`, `reeve init` asks `[Y/n]` for each
+  provider's plugin instead of showing a multi-select list.
+
 ## 0.22.0
 
 - Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use

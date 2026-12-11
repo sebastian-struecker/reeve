@@ -106,14 +106,13 @@ type initAnswers struct {
 	taken, left []suggestion
 }
 
-// askInit: the plugin multi-select reads stdin unbuffered, so the questions
-// after it share one reader.
+// askInit: the questions share one reader, so none loses another's input.
 func askInit(o InitOptions, sugs []suggestion) (initAnswers, error) {
-	chosen, err := chooseProviders(o.Provider, o.TTY, o.Stdin, o.Stdout)
+	in := bufio.NewReader(o.Stdin)
+	chosen, err := chooseProviders(o.Provider, o.TTY, in, o.Stdout)
 	if err != nil {
 		return initAnswers{}, err
 	}
-	in := bufio.NewReader(o.Stdin)
 	a := initAnswers{chosen: chosen, noReview: askNoReview(o, in, chosen), left: sugs}
 	if o.TTY {
 		a.taken, a.left = askStacks(in, o.Stdout, sugs)

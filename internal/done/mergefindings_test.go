@@ -42,6 +42,22 @@ func TestMergeFindings(t *testing.T) {
 			stored: []review.Finding{old}, reviewed: []review.Finding{again("old"), {ID: "other", Again: "old", Title: "other"}},
 			wantIDs: []string{"old", "other"},
 		},
+		"again naming another reviewer's finding is new": {
+			stored: []review.Finding{{ID: "brk", Reviewer: "breaker", Title: "b"}}, reviewed: []review.Finding{again("brk")},
+			answers: map[string]string{"brk": "fixed"}, wantIDs: []string{"new", "brk"},
+		},
+		"again naming an unusable review leaves it alone": {
+			stored: []review.Finding{unusable}, reviewed: []review.Finding{again("un"), unusable},
+			wantIDs: []string{"new", "un"},
+		},
+		"again wins over a finding's own stored id": {
+			stored: []review.Finding{old, answered}, reviewed: []review.Finding{{ID: "old", Reviewer: "opus", Title: "x", Again: "ans"}},
+			answers: map[string]string{"old": "fixed", "ans": "fixed"}, wantIDs: []string{"old", "ans"}, wantCleared: []string{"ans"},
+		},
+		"again can't name a finding new in this review": {
+			reviewed: []review.Finding{fresh, {ID: "late", Reviewer: "opus", Title: "late", Again: "new"}},
+			wantIDs:  []string{"new", "late"},
+		},
 		"an unusable review goes once its reviewer is readable": {
 			stored: []review.Finding{unusable, old}, readable: map[string]bool{"opus": true}, wantIDs: []string{"old"},
 		},
@@ -65,18 +81,32 @@ func TestMergeFindings(t *testing.T) {
 	}
 }
 
+// A raised finding keeps its first id but takes the new title; a later
+// review repeating that title without again still finds it.
+func TestMergeFindingsMatchesARaisedFindingByItsNewTitle(t *testing.T) {
+	t.Parallel()
+	st := &store{Findings: []review.Finding{{ID: "ans", Reviewer: "opus", File: "a.go", Title: "races"}}}
+	raised := review.Finding{ID: "x", Reviewer: "opus", File: "a.go", Title: "still races", Again: "ans"}
+	mergeFindings(st, map[string]string{"ans": "fixed"}, []review.Finding{raised}, nil)
+	repeat := review.Finding{ID: review.NewID("opus", "a.go", "still races"), Reviewer: "opus", File: "a.go", Title: "still races"}
+	cleared := mergeFindings(st, map[string]string{"ans": "fixed again"}, []review.Finding{repeat}, nil)
+	if len(st.Findings) != 1 || st.Findings[0].ID != "ans" || len(cleared) != 1 || st.Findings[0].Rejected != "fixed again" {
+		t.Fatalf("findings %+v cleared %v", st.Findings, cleared)
+	}
+}
+
 // A finding raised again carries the new text and the answer it rejected.
 func TestMergeFindingsKeepsTheRejectedAnswer(t *testing.T) {
 	t.Parallel()
-	st := &store{Findings: []review.Finding{{ID: "ans", Title: "races", Detail: "first"}}}
-	raised := review.Finding{ID: "x", Title: "still races", Detail: "the fix only moved it", Again: "ans"}
+	st := &store{Findings: []review.Finding{{ID: "ans", Reviewer: "opus", Title: "races", Detail: "first"}}}
+	raised := review.Finding{ID: "x", Reviewer: "opus", Title: "still races", Detail: "the fix only moved it", Again: "ans"}
 	mergeFindings(st, map[string]string{"ans": "fixed"}, []review.Finding{raised}, nil)
-	want := review.Finding{ID: "ans", Title: "still races", Detail: "the fix only moved it", Rejected: "fixed"}
+	want := review.Finding{ID: "ans", Reviewer: "opus", Title: "still races", Detail: "the fix only moved it", Rejected: "fixed"}
 	if len(st.Findings) != 1 || st.Findings[0] != want {
 		t.Fatalf("got %+v, want %+v", st.Findings, want)
 	}
 	// Raised again while unanswered, it keeps the answer it last rejected.
-	mergeFindings(st, nil, []review.Finding{{ID: "ans", Title: "still races"}}, nil)
+	mergeFindings(st, nil, []review.Finding{{ID: "ans", Reviewer: "opus", Title: "still races"}}, nil)
 	if st.Findings[0].Rejected != "fixed" {
 		t.Errorf("rejected answer lost: %+v", st.Findings[0])
 	}

@@ -43,8 +43,7 @@ const breakerFix = "Start from the bug the fix targets: try variants of its inpu
 const breakerLens = `Try to break this change. Report only bugs you can prove: for each, describe the failing test that proves it (inputs, expected and actual result) and give the test code in the detail. You can't write files, so the test goes in the finding.`
 
 var outputRules = `Reply with only a JSON array, no other text:
-[{"severity": "high|medium|low", "kind": "bug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
-Only when you report an earlier finding again, add "again": "<its id>".
+[{"severity": "high|medium|low", "kind": "<a kind below>", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
 kind is one of these; pick the closest, and other only when none fits:
 ` + kindList() + `Reply [] when you find nothing worth fixing.`
 
@@ -93,7 +92,7 @@ func (b Brief) earlier(s *strings.Builder) {
 	for _, a := range b.Earlier {
 		fmt.Fprintf(s, "- %s %s %s: %s\n", a.ID, place(a.Finding), a.Title, answerText(a.Answer))
 	}
-	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold: give its id in \"again\" and say why.\n\n")
+	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold: say why, and add \"again\": \"<its id>\" to that finding.\n\n")
 }
 
 func place(f Finding) string {

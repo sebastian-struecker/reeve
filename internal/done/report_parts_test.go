@@ -68,9 +68,9 @@ func TestWriteFindings(t *testing.T) {
 		t.Errorf("none: %q", b.String())
 	}
 	b.Reset()
-	f := review.Finding{ID: "f1", File: "a.go", Title: "t", Detail: "one\ntwo", Rejected: "fixed"}
+	f := review.Finding{ID: "f1", File: "a.go", Title: "t", Detail: "one\ntwo", Rejected: "fixed\nfor now"}
 	writeFindings(&b, "Disagreements", []review.Finding{f}, map[string]string{"f1": "by design"})
-	want := "\n## Disagreements\n\n- " + f.String() + "\n  - Not fixing: by design\n  - Raised again against the answer: fixed\n  - one\n    two\n"
+	want := "\n## Disagreements\n\n- " + f.String() + "\n  - Raised again against the earlier answer: fixed for now\n  - Not fixing: by design\n  - one\n    two\n"
 	if b.String() != want {
 		t.Errorf("got %q\nwant %q", b.String(), want)
 	}

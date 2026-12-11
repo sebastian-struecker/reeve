@@ -118,38 +118,35 @@ func applyAnswer(findings []review.Finding, answers map[string]string, id, text,
 	return "not fixing: " + a, nil
 }
 
-// mergeFindings keeps earlier findings and adds new ones by id. A finding
-// raised again, by its id or by naming it in Again, takes the earlier one's
-// place and loses its answer: the reviewer rejected the "fixed" or the
-// reason. A stored "no usable review" finding goes once its reviewer is
-// readable. It returns the ids whose answers must go.
+// mergeFindings keeps earlier findings and adds new ones. A finding raised
+// again takes the earlier one's place, keeping its id, and loses its
+// answer: the reviewer rejected the "fixed" or the reason. A stored "no
+// usable review" finding goes once its reviewer is readable. It returns the
+// ids whose answers must go.
 func mergeFindings(st *store, answers map[string]string, reviewed []review.Finding, readable map[string]bool) (cleared []string) {
 	var keep []review.Finding
-	at := map[string]int{}
 	for _, f := range st.Findings {
 		if !(review.Unusable(f) && readable[f.Reviewer]) {
-			at[f.ID] = len(keep)
 			keep = append(keep, f)
 		}
 	}
-	raised := map[string]bool{}
+	stored := indexStored(keep)
+	raised := map[int]bool{}
 	for _, f := range reviewed {
-		id := raisedAs(f, at, raised)
+		i := stored.raisedAs(f, raised)
 		f.Again = ""
-		i, ok := at[id]
 		switch {
-		case !ok:
-			at[f.ID] = len(keep)
+		case i < 0:
 			keep = append(keep, f)
 			continue
-		case raised[id]:
+		case raised[i]:
 			continue // raised twice in one review: the first stands
 		}
-		raised[id] = true
-		f.ID, f.Rejected = id, keep[i].Rejected
-		if a := answers[id]; a != "" {
+		raised[i] = true
+		f.ID, f.Rejected = keep[i].ID, keep[i].Rejected
+		if a := answers[f.ID]; a != "" {
 			f.Rejected = a
-			cleared = append(cleared, id)
+			cleared = append(cleared, f.ID)
 		}
 		keep[i] = f
 	}
@@ -157,13 +154,39 @@ func mergeFindings(st *store, answers map[string]string, reviewed []review.Findi
 	return cleared
 }
 
-// raisedAs is the earlier finding f raises again: the one Again names, if
-// it is stored and not raised yet in this review, else f's own id.
-func raisedAs(f review.Finding, at map[string]int, raised map[string]bool) string {
-	if _, ok := at[f.Again]; ok && f.Again != "" && !raised[f.Again] {
-		return f.Again
+// storedIndex finds the stored findings, before this review adds any, by id
+// and by reviewer, file and title: a finding raised again keeps its first
+// id but takes the new title, which a later review may repeat.
+type storedIndex struct {
+	found       []review.Finding
+	byID, byKey map[string]int
+}
+
+func indexStored(fs []review.Finding) storedIndex {
+	x := storedIndex{found: fs, byID: map[string]int{}, byKey: map[string]int{}}
+	for i, f := range fs {
+		x.byID[f.ID], x.byKey[findingKey(f)] = i, i
 	}
-	return f.ID
+	return x
+}
+
+func findingKey(f review.Finding) string { return f.Reviewer + "\x00" + f.File + "\x00" + f.Title }
+
+// raisedAs is the index of the stored finding f raises again, -1 for none.
+// Again counts only for the same reviewer's usable finding not yet raised
+// in this review; else f matches by its id, then by its title.
+func (x storedIndex) raisedAs(f review.Finding, raised map[int]bool) int {
+	if i, ok := x.byID[f.Again]; f.Again != "" && ok && !raised[i] &&
+		x.found[i].Reviewer == f.Reviewer && !review.Unusable(x.found[i]) {
+		return i
+	}
+	if i, ok := x.byID[f.ID]; ok {
+		return i
+	}
+	if i, ok := x.byKey[findingKey(f)]; ok {
+		return i
+	}
+	return -1
 }
 
 // clearAnswers re-reads the file, so a reeve answer given while the reviewers ran isn't lost.

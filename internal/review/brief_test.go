@@ -28,7 +28,7 @@ func TestBriefHasTheParts(t *testing.T) {
 			t.Errorf("brief lacks %q:\n%s", want, text)
 		}
 	}
-	for _, absent := range []string{"Earlier findings", "reviewed before"} {
+	for _, absent := range []string{"Earlier findings", "reviewed before", `"again"`} {
 		if strings.Contains(text, absent) {
 			t.Errorf("a first review has %q", absent)
 		}
@@ -103,7 +103,7 @@ func TestBriefForADeltaListsEarlierFindingsAndAnswers(t *testing.T) {
 	for _, want := range []string{
 		"The diff below holds only what changed since the last review.",
 		"## Earlier findings and the builder's answers\n\n- aaaa1111 a.go:3 err ignored: fixed\n- bbbb2222 b.go slow: not fixing: it runs once\n- cccc3333 c.go:1 open: not answered yet\n\nDon't repeat these.",
-		`give its id in "again"`,
+		`add "again": "<its id>" to that finding`,
 		"## Diff since the last review\n\n+y\n",
 	} {
 		if !strings.Contains(text, want) {

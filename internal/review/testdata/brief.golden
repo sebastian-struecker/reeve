@@ -21,8 +21,7 @@ diff --git a/src/cov.go b/src/cov.go
 +grey()
 
 Reply with only a JSON array, no other text:
-[{"severity": "high|medium|low", "kind": "bug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
-Only when you report an earlier finding again, add "again": "<its id>".
+[{"severity": "high|medium|low", "kind": "<a kind below>", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
 kind is one of these; pick the closest, and other only when none fits:
 - bug: the code does the wrong thing
 - race-condition: an ordering or concurrency problem, such as one job running twice

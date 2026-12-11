@@ -35,7 +35,7 @@ var Kinds = []Kind{
 	{OtherKind, "none of the above"},
 }
 
-// kindAliases maps kinds reviewers used before the list to the list's.
+// kindAliases maps common variants reviewers give to the listed kind.
 var kindAliases = map[string]string{
 	"double-execution": "race-condition", "duplicate-execution": "race-condition", "shutdown-race": "race-condition",
 	"missing-error-check": "error-handling", "swallowed-error": "error-handling",

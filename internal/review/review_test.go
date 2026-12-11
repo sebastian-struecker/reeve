@@ -230,6 +230,8 @@ func TestKindOf(t *testing.T) {
 		"stale-docs":          "stale-doc",
 		"weakened-test":       "weak-test",
 		"naming":              OtherKind,
+		UnreadableKind:        OtherKind, // a reviewer can't fake a review that didn't happen
+		TimeoutKind:           OtherKind,
 		"":                    OtherKind,
 	}
 	for in, want := range cases {

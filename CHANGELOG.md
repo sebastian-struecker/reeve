@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.20.0
+
 - `commands.setup` prepares a new worktree, such as installing its
   dependencies: `reeve start` runs it in each new worktree, so a session no
   longer starts without `node_modules`, and `reeve setup` runs it again.

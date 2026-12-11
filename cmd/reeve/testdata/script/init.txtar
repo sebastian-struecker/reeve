@@ -31,14 +31,14 @@ exec git log --oneline
 stdout -count=2 '^[0-9a-f]+ '
 
 # After the commit on main the config loads; a second init points to
-# --upgrade.
+# reeve check.
 exec git add .reeve .gitignore
 exec git commit -q -m 'Set up reeve'
 reeveconfig
 ! stdout '^level:'
 ! reeve init --provider claude
 stderr 'already set up'
-stderr 'reeve init --upgrade'
+stderr 'reeve check shows what this clone is missing'
 
 # Once reeve's install has its plugin folder beside its bin folder, init
 # --plugins moves claude's marketplace there (claude reads a folder's plugin

@@ -23,10 +23,10 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"init", "--provider", "emacs"}, `reeve init: provider "emacs" is not one of claude`},
 		{[]string{"init", "--git-hooks", "--no-git-hooks"}, "reeve init: usage: reeve init [--provider"},
 		{[]string{"init", "extra"}, "reeve init: usage: reeve init"},
-		{[]string{"init", "--upgrade", "--git-hooks"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
-		{[]string{"init", "--upgrade", "extra"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
-		{[]string{"init", "--plugins", "--provider", "claude"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
-		{[]string{"init", "--plugins", "--upgrade"}, "[--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins\n"},
+		{[]string{"init", "--upgrade"}, "flag provided but not defined: -upgrade"},
+		{[]string{"init", "--plugins", "--git-hooks"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
+		{[]string{"init", "--plugins", "extra"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
+		{[]string{"init", "--plugins", "--provider", "claude"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
 		{[]string{"start", "x"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
 		{[]string{"start", "--type", "fix"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
 		{[]string{"start", "x", "--type", "bug"}, "reeve start: --type must be one of feature|fix|chore\nusage: reeve start <slug> --type feature|fix|chore\n"},
@@ -74,7 +74,7 @@ func TestHelpText(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{[]string{"init", "--help"}, []string{"\n  -provider string\n", "\n  -upgrade\n"}},
+		{[]string{"init", "--help"}, []string{"\n  -provider string\n", "\n  -plugins\n"}},
 		{[]string{"start", "--help"}, []string{"\n  -type string\n", "feature, fix or chore"}},
 		{[]string{"answer", "--help"}, []string{`usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"}},
 		{[]string{"test", "--help"}, []string{"Usage of reeve test:\n"}},

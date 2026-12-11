@@ -96,6 +96,8 @@ func TestStripWrappers(t *testing.T) {
 		{"no wrapper", []string{"git", "status"}, []string{"git", "status"}},
 		{"an assignment", []string{"FOO=1", "git", "push"}, []string{"git", "push"}},
 		{"a reserved word", []string{"!", "git", "push"}, []string{"git", "push"}},
+		{"a function's body", []string{"function", "f", "{", "git", "push"}, []string{"git", "push"}},
+		{"function alone", []string{"function"}, nil},
 		{"env with an option that takes a value", []string{"env", "-u", "X", "git", "push"}, []string{"git", "push"}},
 		{"a wrapper by path", []string{"/usr/bin/env", "git"}, []string{"git"}},
 		{"sudo -u", []string{"sudo", "-u", "root", "rm", "x"}, []string{"rm", "x"}},

@@ -37,6 +37,8 @@ versions, and each such change is listed here.
   for the command, or skipped the command, and let the real one through.
   An `env -S` value with a `$`, or one env refuses, is now blocked: what
   it runs depends on the variables, so reeve can't check it.
+- The guards decode `$'…'` as bash does (`git $'\x70ush'` is `git push`)
+  and read the body of `function f { …; }`; both hid a command from them.
 
 ## 0.21.0
 

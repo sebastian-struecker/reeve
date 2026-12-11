@@ -38,15 +38,7 @@ func (p *parser) dollar() {
 	rest := p.src[p.i:]
 	switch {
 	case strings.HasPrefix(rest, "$'"):
-		p.i += 2
-		for p.i < len(p.src) && p.src[p.i] != '\'' {
-			if p.src[p.i] == '\\' && p.i+1 < len(p.src) {
-				p.i++
-			}
-			p.addQuoted(p.src[p.i : p.i+1])
-			p.i++
-		}
-		p.i = min(p.i+1, len(p.src)) // past the closing quote, if there is one
+		p.ansiC()
 	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
 		p.i += 2
 		p.add("$(" + p.balanced(')') + ")")
@@ -58,6 +50,34 @@ func (p *parser) dollar() {
 	default:
 		p.add("$")
 		p.i++
+	}
+}
+
+// ansiC reads $'…' as bash does: a backslash hides the next character from
+// the closing quote, then the escapes inside are decoded; a NUL ends the text.
+func (p *parser) ansiC() {
+	p.inWord = true
+	p.i += 2
+	start := p.i
+	for p.i < len(p.src) && p.src[p.i] != '\'' {
+		if p.src[p.i] == '\\' {
+			p.i++
+		}
+		p.i++
+	}
+	body := p.src[start:min(p.i, len(p.src))]
+	p.i = min(p.i+1, len(p.src)) // past the closing quote, if there is one
+	for i := 0; i < len(body); {
+		text, next := body[i:i+1], i+1
+		if body[i] == '\\' && next < len(body) {
+			text, next = ansiCEscape(body, next)
+		}
+		if nul := strings.IndexByte(text, 0); nul >= 0 {
+			p.addQuoted(text[:nul])
+			return
+		}
+		p.addQuoted(text)
+		i = next
 	}
 }
 

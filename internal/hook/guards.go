@@ -279,6 +279,11 @@ func stripWrappers(w []string) (rest, dropped []string, ok bool) {
 			dropped, w = append(dropped, head), w[1:]
 			continue
 		}
+		if head == "function" { // function NAME { …; }: the body follows the name
+			n := min(2, len(w))
+			dropped, w = append(dropped, w[:n]...), w[n:]
+			continue
+		}
 		opts, wrapper := wrapperOpts[filepath.Base(head)]
 		if !wrapper {
 			return w, dropped, true

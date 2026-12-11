@@ -19,11 +19,14 @@ type Redirect struct {
 // their options (`CLAUDECODE= `, `env -u X`).
 // Bare names the words with an unquoted $(…), ${…}, $VAR or `…`: the shell
 // splits what those give into more words.
+// Globs gives, for a word with quoted glob characters, the pattern the shell
+// matches: 'app/[id]'/* is app/\[id\]/*.
 type Cmd struct {
 	Words     []string
 	Redirects []Redirect
 	Stripped  []string
 	Bare      map[string]bool
+	Globs     map[string]string
 }
 
 // ParseCommands lists commands from substitutions before the command holding
@@ -41,9 +44,10 @@ type parser struct {
 
 	cur      Cmd
 	word     strings.Builder
-	inWord   bool // a word has started (quotes can make an empty word)
-	bare     bool // the word has an unquoted expansion
-	pendRedi int  // index in cur.Redirects waiting for its target, or -1
+	pat      strings.Builder // the word as a glob: quoted glob characters escaped
+	inWord   bool            // a word has started (quotes can make an empty word)
+	bare     bool            // the word has an unquoted expansion
+	pendRedi int             // index in cur.Redirects waiting for its target, or -1
 	heredocs []heredocRef
 
 	inSub  bool // reading the inside of $(…) or <(…): a ')' at depth 0 ends it
@@ -113,9 +117,21 @@ func (p *parser) step(c byte) {
 		p.dollar()
 	default:
 		p.inWord = true
-		p.word.WriteByte(c)
+		p.add(string(c))
 		p.i++
 	}
+}
+
+// add is unquoted text, which the shell globs.
+func (p *parser) add(s string) {
+	p.word.WriteString(s)
+	p.pat.WriteString(s)
+}
+
+// addQuoted is quoted text, whose glob characters match themselves.
+func (p *parser) addQuoted(s string) {
+	p.word.WriteString(s)
+	p.pat.WriteString(quoteMeta(s))
 }
 
 func (p *parser) operator(c byte) {
@@ -154,12 +170,13 @@ func (p *parser) angle() {
 		p.endWord()
 	} else {
 		p.word.Reset() // an fd number like 2>
+		p.pat.Reset()
 		p.inWord = false
 	}
 	if p.i+1 < len(p.src) && p.src[p.i+1] == '(' { // process substitution
 		p.sub(p.i + 2)
 		p.inWord = true
-		p.word.WriteString("<(…)")
+		p.add("<(…)")
 		return
 	}
 	p.redirect()
@@ -190,8 +207,9 @@ func (p *parser) endWord() {
 	if !p.inWord {
 		return
 	}
-	w := p.word.String()
+	w, pat := p.word.String(), p.pat.String()
 	p.word.Reset()
+	p.pat.Reset()
 	bare := p.bare
 	p.inWord, p.bare = false, false
 	if p.pendRedi >= 0 {
@@ -200,6 +218,12 @@ func (p *parser) endWord() {
 		return
 	}
 	p.cur.Words = append(p.cur.Words, w)
+	if pat != w {
+		if p.cur.Globs == nil {
+			p.cur.Globs = map[string]string{}
+		}
+		p.cur.Globs[w] = pat
+	}
 	if bare {
 		if p.cur.Bare == nil {
 			p.cur.Bare = map[string]bool{}

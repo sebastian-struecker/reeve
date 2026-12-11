@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -143,7 +144,8 @@ func testsUnder(files, targets []string, isTest func(string) bool) ([]string, er
 }
 
 // under: target is file or one of its folders, as a plain path, which may
-// hold brackets (app/[id]), or as a glob.
+// hold brackets (app/[id]), or as a glob. Both readings count, so app/[id]
+// also covers app/i/…; the human sees every file before saying yes.
 func under(target, file string) bool {
 	return file == target || strings.HasPrefix(file, target+"/") || config.Covers(target, file)
 }
@@ -158,45 +160,68 @@ func coversNone(target string, files []string) error {
 	return fmt.Errorf("%s isn't a test file on %s, nor a folder or glob that holds one", target, gitx.DefaultBranch)
 }
 
+// typedPath is a --test-delete path made absolute: a file or folder, and
+// for a glob the pattern below that folder.
+type typedPath struct{ abs, glob string }
+
 // absPaths makes the paths absolute from dir, with symlinks resolved as git
 // resolves the repo's root, as far as the folders still exist; the files may
-// be gone already. A glob is resolved up to its first pattern, which is
-// looked for only in what was typed, not in dir.
-func absPaths(dir string, ps []string) []string {
-	out := make([]string, len(ps))
+// be gone already. A glob is split at its first pattern, which is looked for
+// only in what was typed, not in dir.
+func absPaths(dir string, ps []string) []typedPath {
+	out := make([]typedPath, len(ps))
 	for i, p := range ps {
-		fixed, glob := p, ""
+		fixed, glob := filepath.Clean(p), ""
 		if hasGlob(p) {
-			fixed, glob = doublestar.SplitPattern(filepath.ToSlash(p))
+			fixed, glob = doublestar.SplitPattern(filepath.ToSlash(p)) // unescapes fixed
 			fixed = filepath.FromSlash(fixed)
 		}
+		// A named file may itself be a link, which names it; "." and ".."
+		// name a folder, which resolves whole, as dir may be a link.
+		whole := glob != "" || fixed == "." || filepath.Base(fixed) == ".."
 		if !filepath.IsAbs(fixed) {
 			fixed = filepath.Join(dir, fixed)
 		}
-		if glob == "" { // the file itself may be a link, which names it
-			fixed, glob = filepath.Dir(fixed), filepath.Base(fixed)
+		if whole {
+			out[i] = typedPath{fsx.RealPrefix(fixed), glob}
+		} else {
+			out[i] = typedPath{filepath.Join(fsx.RealPrefix(filepath.Dir(fixed)), filepath.Base(fixed)), ""}
 		}
-		out[i] = filepath.Join(fsx.RealPrefix(fixed), glob)
 	}
 	return out
 }
 
 func hasGlob(s string) bool { return strings.ContainsAny(s, "*?[{") }
 
-// repoPaths: the absolute paths as slash paths from root, each once; the
-// root itself is ".".
-func repoPaths(root string, abs []string) ([]string, error) {
+// repoPaths: the paths as slash paths from root, each once; the root itself
+// is ".". A glob's folder is escaped again, so app/\[id\]/* stays literal.
+func repoPaths(root string, typed []typedPath) ([]string, error) {
 	var out []string
-	for _, p := range abs {
-		rel, err := filepath.Rel(root, p)
+	for _, p := range typed {
+		rel, err := filepath.Rel(root, p.abs)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p, root)
+			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p.abs, root)
 		}
-		if rel = filepath.ToSlash(rel); !slices.Contains(out, rel) {
+		if rel = filepath.ToSlash(rel); p.glob != "" {
+			rel = path.Join(escapeGlob(rel), p.glob)
+		}
+		if !slices.Contains(out, rel) {
 			out = append(out, rel)
 		}
 	}
 	return out, nil
+}
+
+// escapeGlob makes s match itself as a doublestar pattern.
+func escapeGlob(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		if strings.ContainsRune(`*?[]{}\`, c) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.

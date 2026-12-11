@@ -145,6 +145,7 @@ func TestTestsUnder(t *testing.T) {
 		{"each once", []string{"x/y", "x"}, []string{"x/y/d_test.go", "x/b_test.go", "x/c_test.go"}, ""},
 		{"brackets in a file's name", []string{"app/[id]/e_test.go"}, []string{"app/[id]/e_test.go"}, ""},
 		{"brackets in a folder's name", []string{"app/[id]"}, []string{"app/[id]/e_test.go"}, ""},
+		{"escaped brackets in a glob", []string{`app/\[id\]/*_test.go`}, []string{"app/[id]/e_test.go"}, ""},
 		{"the whole repo", []string{"."}, []string{"a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "app/[id]/e_test.go"}, ""},
 		{"a bad glob", []string{"x/["}, nil, "isn't a valid glob"},
 		{"not a test", []string{"a.go"}, nil, "isn't a test file by main's tests: globs"},
@@ -161,18 +162,21 @@ func TestTestsUnder(t *testing.T) {
 func TestRepoPaths(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		abs  []string
-		want []string
-		err  bool
+		name  string
+		typed []typedPath
+		want  []string
+		err   bool
 	}{
-		{"in the repo", []string{"/r/a_test.go", "/r/x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}, false},
-		{"each once", []string{"/r/a_test.go", "/r/a_test.go"}, []string{"a_test.go"}, false},
-		{"outside", []string{"/other/a_test.go"}, nil, true},
-		{"the root", []string{"/r"}, []string{"."}, false},
-		{"a sibling with the root's prefix", []string{"/rr/a_test.go"}, nil, true},
+		{"in the repo", []typedPath{{abs: "/r/a_test.go"}, {abs: "/r/x/b_test.go"}}, []string{"a_test.go", "x/b_test.go"}, false},
+		{"each once", []typedPath{{abs: "/r/a_test.go"}, {abs: "/r/a_test.go"}}, []string{"a_test.go"}, false},
+		{"outside", []typedPath{{abs: "/other/a_test.go"}}, nil, true},
+		{"the root", []typedPath{{abs: "/r"}}, []string{"."}, false},
+		{"a sibling with the root's prefix", []typedPath{{abs: "/rr/a_test.go"}}, nil, true},
+		{"a glob", []typedPath{{abs: "/r/x", glob: "*_test.go"}}, []string{"x/*_test.go"}, false},
+		{"a glob at the root", []typedPath{{abs: "/r", glob: "*_test.go"}}, []string{"*_test.go"}, false},
+		{"a glob's folder stays literal", []typedPath{{abs: "/r/app/[id]", glob: "*.test.ts"}}, []string{`app/\[id\]/*.test.ts`}, false},
 	} {
-		got, err := repoPaths("/r", tc.abs)
+		got, err := repoPaths("/r", tc.typed)
 		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v %v", tc.name, got, err)
 		}
@@ -196,15 +200,6 @@ func TestAbsPaths(t *testing.T) {
 	if err := os.Symlink("x", filepath.Join(dst, "l_test.go")); err != nil {
 		t.Fatal(err)
 	}
-	if got := absPaths(link, []string{"l_test.go"}); got[0] != filepath.Join(dst, "l_test.go") {
-		t.Errorf("a linked test file: %q", got)
-	}
-	got := absPaths(link, []string{"a_test.go", "x/*_test.go", "x/**/b/*.go", "app/[id]/c.test.ts"})
-	want := []string{filepath.Join(dst, "a_test.go"), filepath.Join(dst, "x/*_test.go"), filepath.Join(dst, "x/**/b/*.go"),
-		filepath.Join(dst, "app/[id]/c.test.ts")}
-	if !slices.Equal(got, want) {
-		t.Errorf("%q", got)
-	}
 	// A glob character in the folder reeve runs in is part of a name.
 	odd := filepath.Join(base, "p[1]")
 	if err := os.MkdirAll(odd, 0o755); err != nil {
@@ -213,7 +208,23 @@ func TestAbsPaths(t *testing.T) {
 	if err := os.Symlink(dst, filepath.Join(odd, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if got := absPaths(filepath.Join(odd, "link"), []string{"x/*_test.go", "a_test.go"}); !slices.Equal(got, []string{want[1], want[0]}) {
-		t.Errorf("under p[1]: %q", got)
+	for _, tc := range []struct {
+		name, dir, typed, want string
+	}{
+		{"a file", link, "a_test.go", "a_test.go"},
+		{"a linked test file keeps its name", link, "l_test.go", "l_test.go"},
+		{"a glob", link, "x/*_test.go", "x/*_test.go"},
+		{"a glob below a pattern", link, "x/**/b/*.go", "x/**/b/*.go"},
+		{"a folder that is gone", link, "app/[id]/c.test.ts", "app/[id]/c.test.ts"},
+		{"escaped brackets stay escaped", link, `app/\[id\]/*.test.ts`, `app/\[id\]/*.test.ts`},
+		{"the root, from a link", link, ".", "."},
+		{"the root, from below", filepath.Join(link, "x"), "..", "."},
+		{"a glob under p[1]", filepath.Join(odd, "link"), "x/*_test.go", "x/*_test.go"},
+		{"a file under p[1]", filepath.Join(odd, "link"), "a_test.go", "a_test.go"},
+	} {
+		got, err := repoPaths(dst, absPaths(tc.dir, []string{tc.typed}))
+		if err != nil || !slices.Equal(got, []string{tc.want}) {
+			t.Errorf("%s: %q %v", tc.name, got, err)
+		}
 	}
 }

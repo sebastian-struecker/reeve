@@ -12,7 +12,7 @@ func (p *parser) backslash() {
 	// Backslash-newline joins lines; it starts no word.
 	if p.src[p.i+1] != '\n' {
 		p.inWord = true
-		p.word.WriteByte(p.src[p.i+1])
+		p.addQuoted(p.src[p.i+1 : p.i+2])
 	}
 	p.i += 2
 }
@@ -24,14 +24,14 @@ func (p *parser) singleQuoted() {
 	if end < 0 {
 		end = len(p.src) - p.i
 	}
-	p.word.WriteString(p.src[p.i : p.i+end])
+	p.addQuoted(p.src[p.i : p.i+end])
 	p.i += end + 1
 }
 
 func (p *parser) backquoted() {
 	body := p.until('`')
 	p.nested(body)
-	p.word.WriteString("`" + body + "`")
+	p.add("`" + body + "`")
 }
 
 func (p *parser) dollar() {
@@ -43,20 +43,20 @@ func (p *parser) dollar() {
 			if p.src[p.i] == '\\' && p.i+1 < len(p.src) {
 				p.i++
 			}
-			p.word.WriteByte(p.src[p.i])
+			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		}
 		p.i++
 	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
 		p.i += 2
-		p.word.WriteString("$(" + p.balanced(')') + ")")
+		p.add("$(" + p.balanced(')') + ")")
 	case strings.HasPrefix(rest, "$("):
-		p.word.WriteString("$(" + p.sub(p.i+2) + ")")
+		p.add("$(" + p.sub(p.i+2) + ")")
 	case strings.HasPrefix(rest, "${"):
 		p.i += 2
-		p.word.WriteString("${" + p.balanced('}') + "}")
+		p.add("${" + p.balanced('}') + "}")
 	default:
-		p.word.WriteByte('$')
+		p.add("$")
 		p.i++
 	}
 }
@@ -73,25 +73,25 @@ func (p *parser) doubleQuoted() {
 		case '\\':
 			if p.i+1 < len(p.src) && strings.IndexByte("\"\\$`\n", p.src[p.i+1]) >= 0 {
 				if p.src[p.i+1] != '\n' {
-					p.word.WriteByte(p.src[p.i+1])
+					p.addQuoted(p.src[p.i+1 : p.i+2])
 				}
 				p.i += 2
 				continue
 			}
-			p.word.WriteByte(c)
+			p.addQuoted(string(c))
 			p.i++
 		case '`':
 			p.i++
 			p.backquoted()
 		case '$':
 			if strings.HasPrefix(p.src[p.i:], "$'") { // not special inside "…"
-				p.word.WriteByte('$')
+				p.addQuoted("$")
 				p.i++
 				continue
 			}
 			p.dollar()
 		default:
-			p.word.WriteByte(c)
+			p.addQuoted(string(c))
 			p.i++
 		}
 	}

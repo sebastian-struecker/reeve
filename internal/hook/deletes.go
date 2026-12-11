@@ -33,9 +33,36 @@ func deleteTargets(f facts, cwd string, cmds []Cmd) []gone {
 			if lit, ok := literalGone(f, dir, g); ok {
 				out = append(out, lit)
 			}
+			if pat, ok := patternGone(f, dir, c.Globs[g.from], to, g.into); ok {
+				out = append(out, pat)
+			}
 		}
 	})
 	return out
+}
+
+// patternGone: a word that mixes quoted glob characters with unquoted ones,
+// such as 'app/[id]'/*, as the shell globs it. A word quoted whole is a
+// plain path, which literalGone covers.
+func patternGone(f facts, dir, pat, to string, into bool) (gone, bool) {
+	if !hasGlobMeta(pat) {
+		return gone{}, false
+	}
+	from, ok := target(f, dir, pat)
+	return gone{from: from, to: to, into: into && to != ""}, ok
+}
+
+// hasGlobMeta: pat has a glob character that isn't escaped.
+func hasGlobMeta(pat string) bool {
+	for i := 0; i < len(pat); i++ {
+		switch pat[i] {
+		case '\\':
+			i++
+		case '*', '?', '[', '{':
+			return true
+		}
+	}
+	return false
 }
 
 // literalGone: a word with glob characters may have been quoted, so it also

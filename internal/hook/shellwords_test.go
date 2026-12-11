@@ -82,3 +82,24 @@ func TestParseCommandsTabHeredoc(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Quoted glob characters match themselves, so the glob the shell matches
+// escapes them; a word with none quoted has no entry.
+func TestParseCommandsGlobs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want map[string]string
+	}{
+		{`rm a*`, nil},
+		{`rm "git push"`, nil},
+		{`rm 'app/[id]'/*.test.ts`, map[string]string{"app/[id]/*.test.ts": `app/\[id\]/*.test.ts`}},
+		{`rm "app/[id]/"*`, map[string]string{"app/[id]/*": `app/\[id\]/*`}},
+		{`rm app/\[id\]/*`, map[string]string{"app/[id]/*": `app/\[id\]/*`}},
+		{`rm 'a*'`, map[string]string{"a*": `a\*`}},
+	} {
+		if got := ParseCommands(tc.in)[0].Globs; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %q", tc.in, got)
+		}
+	}
+}

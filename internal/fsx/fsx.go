@@ -42,8 +42,8 @@ func Real(p string) string {
 func RealPrefix(p string) string {
 	rest := ""
 	for d := filepath.Clean(p); ; d = filepath.Dir(d) {
-		if real, err := filepath.EvalSymlinks(d); err == nil {
-			return filepath.Join(real, rest)
+		if resolved, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(resolved, rest)
 		}
 		if filepath.Dir(d) == d {
 			return p

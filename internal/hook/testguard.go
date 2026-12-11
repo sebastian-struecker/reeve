@@ -188,7 +188,7 @@ func (r *Repo) mainTestFiles() ([]string, error) {
 func hasMeta(s string) bool { return strings.ContainsAny(s, "*?[{") }
 
 func quoteMeta(s string) string {
-	if !hasMeta(s) && !strings.Contains(s, `\`) {
+	if !strings.ContainsAny(s, `*?[]{}\`) {
 		return s
 	}
 	var b strings.Builder

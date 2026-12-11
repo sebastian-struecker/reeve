@@ -62,6 +62,10 @@ func TestTestGuardBash(t *testing.T) {
 		{"rm -rf 'app/[id]'", true},
 		{"git mv 'app/[id]/page.test.ts' 'app/[id]/page.ts'", true},
 		{"mv 'app/[id]' 'lib/[id]'", false}, // the folder keeps its tests' names
+		{"rm 'app/[id]'/*.test.ts", true},   // quoted in part: the rest still globs
+		{"rm -rf 'app/[id]'/*", true},
+		{`rm "app/[id]/"*`, true},
+		{`rm app/\[id\]/*.test.ts`, true},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
 			t.Parallel()

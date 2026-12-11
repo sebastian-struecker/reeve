@@ -155,28 +155,6 @@ func TestStripWrappersDropped(t *testing.T) {
 	}
 }
 
-func TestEnvEscapes(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		in, want string
-	}{
-		{`git\_push`, "git push"},
-		{`"a\_b"`, `"a b"`},
-		{`'a\_b'`, `'a\_b'`},
-		{`a\\_b`, `a\\_b`},
-		{`"it's"\_x`, `"it's" x`},
-		{`a\`, `a\`},
-		{"", ""},
-	} {
-		t.Run(tc.in, func(t *testing.T) {
-			t.Parallel()
-			if got := envEscapes(tc.in); got != tc.want {
-				t.Errorf("envEscapes(%q) = %q, want %q", tc.in, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestLongOpt(t *testing.T) {
 	t.Parallel()
 	known := map[string]bool{"--unset": true, "--user": true, "--null": false, "-u": true}

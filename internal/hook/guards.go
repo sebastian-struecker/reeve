@@ -306,43 +306,14 @@ func skipOptions(w []string, opts map[string]bool) (rest, dropped []string) {
 			dropped = append(dropped, v)
 		}
 		if o == "-S" || o == "--split-string" {
-			w = append(splitWords(envEscapes(v)), w...)
+			split, ok := envSplit(v)
+			if !ok {
+				return nil, dropped // env refuses the value and runs nothing
+			}
+			w = append(split, w...)
 		}
 	}
 	return w, dropped
-}
-
-// envEscapes turns env -S's \_ into a space: outside quotes env splits words
-// there, inside double quotes it stands for a space. In single quotes it stays.
-func envEscapes(s string) string {
-	var b strings.Builder
-	var quote byte
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case quote == 0 && (c == '\'' || c == '"'), quote == c:
-			quote ^= c
-		case quote != '\'' && c == '\\' && i+1 < len(s):
-			if s[i+1] == '_' {
-				b.WriteByte(' ')
-			} else {
-				b.WriteString(s[i : i+2])
-			}
-			i++
-			continue
-		}
-		b.WriteByte(c)
-	}
-	return b.String()
-}
-
-// splitWords reads s as the shell would split it into words.
-func splitWords(s string) []string {
-	var out []string
-	for _, c := range ParseCommands(s) {
-		out = append(out, c.Words...)
-	}
-	return out
 }
 
 func isAssignment(w string) bool {

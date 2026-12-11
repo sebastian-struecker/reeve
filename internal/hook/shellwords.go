@@ -21,8 +21,7 @@ type Redirect struct {
 // splits what those give into more words.
 // Globs gives, for a word with quoted glob characters, the pattern the shell
 // matches: 'app/[id]'/* is app/\[id\]/*.
-// Unchecked marks an env -S value effective can't read: one with a $, or
-// one env refuses.
+// Unchecked marks a command under env -S, which the guards block.
 type Cmd struct {
 	Words     []string
 	Redirects []Redirect

@@ -12,6 +12,9 @@ versions, and each such change is listed here.
   missing or out of date, `reeve check` and `reeve done`'s report now name
   the files to ignore (`add .claude/settings.local.json to .gitignore`);
   any line of the repo's own that ignores them fixes it.
+- The guards block every `env -S` (`--split-string`), whatever its value,
+  instead of reading the value by env's rules: run the command without
+  it.
 
 ## 0.22.0
 

@@ -90,7 +90,7 @@ func gitignoreDrift(plan gitignorePlan) []Drift {
 	case !plan.stale():
 		return nil
 	case len(plan.need) == 0:
-		return []Drift{{"reeve's .gitignore block lists files no provider needs", "delete the block from .gitignore" + onBranch}}
+		return []Drift{{"reeve's .gitignore block isn't needed: no provider needs its files, or the repo ignores them itself", "delete the block from .gitignore" + onBranch}}
 	case !plan.hasBlock:
 		return []Drift{{"reeve's .gitignore block is missing", "add " + strings.Join(plan.need, ", ") + " to .gitignore" + onBranch}}
 	}

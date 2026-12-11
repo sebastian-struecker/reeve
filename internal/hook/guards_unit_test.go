@@ -102,6 +102,8 @@ func TestStripWrappers(t *testing.T) {
 		{"-- ends the options", []string{"nohup", "--", "git"}, []string{"git"}},
 		{"wrappers inside wrappers", []string{"A=1", "nice", "-n", "5", "env", "git"}, []string{"git"}},
 		{"a wrapper alone", []string{"env"}, nil},
+		{"an option's value missing", []string{"env", "-u"}, nil},
+		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

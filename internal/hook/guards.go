@@ -265,7 +265,7 @@ func stripWrappers(w []string) []string {
 				w = w[1:]
 				break
 			}
-			if opts[w[0]] {
+			if opts[w[0]] && len(w) > 1 { // its value; none when it ends the command
 				w = w[1:]
 			}
 			w = w[1:]

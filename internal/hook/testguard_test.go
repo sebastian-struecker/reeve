@@ -68,6 +68,8 @@ func TestTestGuardBash(t *testing.T) {
 		{`rm app/\[id\]/*.test.ts`, true},
 		{"rm u/ü_test.go", true},            // not ASCII
 		{"rm main_test.go\necho $('", true}, // bash runs line 1 before it fails on line 2
+		{"rm main_test.go; env -u", true},
+		{"rm main_test.go\nexec -a", true},
 		{`rm "u/ü_test.go"`, true},
 		{`rm u/\ü_test.go`, true},
 	} {

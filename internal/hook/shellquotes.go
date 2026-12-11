@@ -46,7 +46,7 @@ func (p *parser) dollar() {
 			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		}
-		p.i++
+		p.i = min(p.i+1, len(p.src)) // past the closing quote, if there is one
 	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
 		p.i += 2
 		p.add("$(" + p.balanced(')') + ")")

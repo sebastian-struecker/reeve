@@ -113,7 +113,7 @@ func TestParseCommandsGlobs(t *testing.T) {
 // let a call it can't read through.
 func TestParseCommandsUnfinished(t *testing.T) {
 	t.Parallel()
-	for _, in := range []string{"$(`", "<(`", "echo $(echo `x", "$('", "$($'", "$(\"", "$(${", "$((", "$(\\", "rm a_test.go\necho $('"} {
+	for _, in := range []string{"$(`", "<(`", "echo $(echo `x", "$('", "$($'", "$(\"", "$(${", "$((", "$(\\", "rm a_test.go\necho $('", "echo $'x"} {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {

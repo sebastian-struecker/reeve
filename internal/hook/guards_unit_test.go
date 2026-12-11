@@ -122,6 +122,7 @@ func TestStripWrappers(t *testing.T) {
 		{"nice's old form", []string{"nice", "-10", "git", "push"}, []string{"git", "push"}},
 		{"timeout -k in its word", []string{"timeout", "-k5", "5", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
+		{"a value env refuses, with words after it", []string{"env", "-S", `a\q`, "git", "push"}, []string{"git", "push"}},
 		{"env -S giving more words than it takes", []string{"env", "-S", "echo a b c d"}, []string{"echo", "a", "b", "c", "d"}},
 		{"env -S's \\_ separating words", []string{"env", "-S", `git\_push`}, []string{"git", "push"}},
 	} {

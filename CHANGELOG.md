@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.23.0
+
 - On a terminal without `--provider`, `reeve init` asks `[Y/n]` for each
   provider's plugin instead of showing a multi-select list.
 - `reeve init --upgrade` is gone. When reeve's `.gitignore` block is

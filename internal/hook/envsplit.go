@@ -13,7 +13,9 @@ type envSplitter struct {
 }
 
 // envSplit splits an env -S value into words; ok is false where env refuses
-// the value and runs nothing. ${VAR} stays as written, as $VAR does in the shell.
+// the value and runs nothing. It reads each ${VAR} as empty: then a # after
+// it starts a comment, which can hide nothing from the guards, and a value
+// refused this way is refused whatever the variables hold.
 func envSplit(s string) (words []string, ok bool) {
 	var e envSplitter
 	for i := 0; i < len(s); i++ {
@@ -22,16 +24,9 @@ func envSplit(s string) (words []string, ok bool) {
 		case e.quote == '\'':
 			i = e.singleQuoted(s, i)
 		case c == '\\':
-			if i+1 == len(s) {
-				return nil, false
-			}
 			i++
-			stop, ok := e.escape(s[i])
-			if !ok {
-				return nil, false
-			}
-			if stop {
-				return e.end(), true
+			if stop, ok := e.escape(s, i); !ok || stop {
+				return e.finish(ok)
 			}
 		case e.quote == 0 && (c == '\'' || c == '"'), e.quote == c:
 			e.quote ^= c
@@ -40,16 +35,27 @@ func envSplit(s string) (words []string, ok bool) {
 			e.flush()
 		case e.quote == 0 && c == '#' && !e.inWord:
 			return e.end(), true
-		case c == '$' && !strings.HasPrefix(s[i:], "${"):
-			return nil, false
+		case c == '$':
+			end, ok := expansionEnd(s[i:])
+			if !ok {
+				return nil, false
+			}
+			i += end
 		default:
 			e.add(c)
 		}
 	}
-	if e.quote != 0 {
-		return nil, false
+	return e.finish(e.quote == 0)
+}
+
+// expansionEnd is the index of the } that ends the ${VAR} s starts with;
+// env refuses any other $.
+func expansionEnd(s string) (int, bool) {
+	end := strings.IndexByte(s, '}')
+	if !strings.HasPrefix(s, "${") || end < 0 || !isAssignment(s[2:end]+"=") {
+		return 0, false
 	}
-	return e.end(), true
+	return end, true
 }
 
 // singleQuoted reads s[i] inside single quotes and returns the index read up to.
@@ -67,9 +73,13 @@ func (e *envSplitter) singleQuoted(s string, i int) int {
 }
 
 // escape reads the character after a backslash outside single quotes: stop
-// for \c, which ends the value; !ok for one env refuses.
-func (e *envSplitter) escape(c byte) (stop, ok bool) {
-	switch c {
+// for \c, which ends the value; !ok for one env refuses or a backslash at
+// the end.
+func (e *envSplitter) escape(s string, i int) (stop, ok bool) {
+	if i == len(s) {
+		return false, false
+	}
+	switch c := s[i]; c {
 	case 'c':
 		return true, e.quote == 0
 	case '_':
@@ -104,4 +114,12 @@ func (e *envSplitter) flush() {
 func (e *envSplitter) end() []string {
 	e.flush()
 	return e.words
+}
+
+// finish gives the words, or none where env refuses the value.
+func (e *envSplitter) finish(ok bool) ([]string, bool) {
+	if !ok {
+		return nil, false
+	}
+	return e.end(), true
 }

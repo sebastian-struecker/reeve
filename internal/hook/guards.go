@@ -306,8 +306,8 @@ func skipOptions(w []string, opts map[string]bool) (rest, dropped []string) {
 			dropped = append(dropped, v)
 		}
 		if o == "-S" || o == "--split-string" {
-			// A value env refuses runs nothing, but the words after it are
-			// still checked: where envSplit misreads ${VAR}, env may run them.
+			// A value env refuses runs nothing; the words after it are checked
+			// all the same, which can only block more.
 			if split, ok := envSplit(v); ok {
 				w = append(split, w...)
 			}

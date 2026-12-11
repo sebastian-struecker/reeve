@@ -33,7 +33,15 @@ func TestEnvSplit(t *testing.T) {
 		{"a;b|c&d", []string{"a;b|c&d"}, true},
 		{"''", []string{""}, true},
 		{"a''b", []string{"ab"}, true},
-		{"${HOME}/x", []string{"${HOME}/x"}, true},
+		// ${VAR} reads as empty.
+		{"${HOME}/x", []string{"/x"}, true},
+		{"a${X}b c", []string{"ab", "c"}, true},
+		{"${X} b", []string{"b"}, true},
+		{`"${X}" b`, []string{"", "b"}, true},
+		{"${_a1}x", []string{"x"}, true},
+		{`git push ${U}#\q`, []string{"git", "push"}, true},
+		{`${U}#a b\q`, nil, true},
+		{"${X}x#y z", []string{"x#y", "z"}, true},
 		{"", nil, true},
 		// env refuses these and runs nothing.
 		{`a\qb`, nil, false},
@@ -42,6 +50,13 @@ func TestEnvSplit(t *testing.T) {
 		{`a "b`, nil, false},
 		{`"a\cb"`, nil, false},
 		{"$HOME", nil, false},
+		{"${1}", nil, false},
+		{"${X", nil, false},
+		{"${X-y}", nil, false},
+		{"$", nil, false},
+		{"${}", nil, false},
+		{"a$}", nil, false},
+		{"}${X", nil, false},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()

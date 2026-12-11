@@ -2,12 +2,24 @@ package config
 
 import (
 	"fmt"
+	"path"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
 
 // IsTestFile: one of the tests: globs matches path, from the repo root.
 func (c *Config) IsTestFile(path string) bool { return MatchesAny(c.Tests, path) }
+
+// Covers reports whether target, a path or doublestar glob from the repo
+// root, is file or one of its folders; "." covers every file.
+func Covers(target, file string) bool {
+	for f := file; f != "." && f != "/"; f = path.Dir(f) {
+		if ok, _ := doublestar.Match(target, f); ok {
+			return true
+		}
+	}
+	return target == "."
+}
 
 // MatchesAny: one of the doublestar patterns matches path.
 func MatchesAny(patterns []string, path string) bool {

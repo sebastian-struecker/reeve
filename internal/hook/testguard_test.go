@@ -91,6 +91,7 @@ func TestTestGuardLetsApprovedDeletes(t *testing.T) {
 		{"git rm -q main_test.go", ""},
 		{"rm x/x_test.go", "x/x_test.go"},
 		{"rm main_test.go x/x_test.go", "x/x_test.go"},
+		{"rm -rf x", "x"},
 	} {
 		f := testFacts(t, goodConfig)
 		f.approved = map[string]bool{"main_test.go": true}
@@ -243,15 +244,41 @@ func TestTestFileListCached(t *testing.T) {
 }
 
 // The hint is a command the human can paste, so odd paths are quoted.
-func TestReasonTestDeleteQuotes(t *testing.T) {
+func TestReasonTestDelete(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ rel, branch, want string }{
-		{"a_test.go", "fix/x", "`reeve approve --test-delete a_test.go fix/x`"},
-		{"my dir/a_test.go", "fix/x", "`reeve approve --test-delete 'my dir/a_test.go' fix/x`"},
-		{"a_test.go", "", "`reeve approve --test-delete a_test.go`"},
+	for _, tc := range []struct {
+		open, targets []string
+		branch, want  string
+	}{
+		{[]string{"a_test.go"}, []string{"a_test.go"}, "fix/x", "`a_test.go` is a test file on main"},
+		{[]string{"a_test.go"}, []string{"a_test.go"}, "fix/x", "`reeve approve --test-delete a_test.go fix/x`"},
+		{[]string{"my dir/a_test.go"}, []string{"my dir/a_test.go"}, "fix/x", "`reeve approve --test-delete 'my dir/a_test.go' fix/x`"},
+		{[]string{"a_test.go"}, []string{"a_test.go"}, "", "`reeve approve --test-delete a_test.go`"},
+		{[]string{"x/a_test.go", "x/b_test.go"}, []string{"x/*_test.go"}, "fix/x", "`reeve approve --test-delete 'x/*_test.go' fix/x`"},
+		{[]string{"x/a_test.go", "x/b_test.go"}, []string{"x"}, "fix/x", "takes away 2 test files main has: `x/a_test.go`, `x/b_test.go`"},
+		{[]string{"a_test.go", "b_test.go"}, []string{"a_test.go", "b_test.go"}, "fix/x", "`reeve approve --test-delete a_test.go --test-delete b_test.go fix/x`"},
 	} {
-		if got := reasonTestDelete(tc.rel, tc.branch); !strings.Contains(got, tc.want) {
-			t.Errorf("%q %q: %s", tc.rel, tc.branch, got)
+		if got := reasonTestDelete(tc.open, tc.targets, tc.branch); !strings.Contains(got, tc.want) {
+			t.Errorf("%q %q: %s", tc.targets, tc.branch, got)
+		}
+	}
+}
+
+func TestApproveTargets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		gones []gone
+		open  []string
+		want  []string
+	}{
+		{"a folder, once", []gone{{from: "x"}, {from: "x"}}, []string{"x/a_test.go", "x/b_test.go"}, []string{"x"}},
+		{"a glob", []gone{{from: "x/*_test.go"}}, []string{"x/a_test.go"}, []string{"x/*_test.go"}},
+		{"only what takes an open file", []gone{{from: "a_test.go"}, {from: "b_test.go"}}, []string{"b_test.go"}, []string{"b_test.go"}},
+		{"the whole repo: each file", []gone{{from: "."}}, []string{"a_test.go", "x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}},
+	} {
+		if got := approveTargets(tc.gones, tc.open); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %q", tc.name, got)
 		}
 	}
 }

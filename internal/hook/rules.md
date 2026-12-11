@@ -18,7 +18,7 @@ How to work:
 {blocked}, and why:
 - `git push`: `reeve done` pushes, after the checks pass.
 - `--no-verify`: git hooks must run.
-- Deleting a test file that exists on main, or renaming it to a path that isn't a test: say why it should go and stop; the human decides. Adding and editing tests is fine.
+- Deleting a test file that exists on main, or renaming it to a path that isn't a test: say why it should go and stop; the human decides. Ask once for every test file you mean to remove or move away: `reeve approve --test-delete` takes a folder or a quoted glob and repeats, so name the folders or globs rather than a command per file. Adding and editing tests is fine.
 - Human-only flags (`--skip-review`, `--force`, `--no-git-hooks`, …) and `reeve remove`: only the human skips a step.
 - Git settings that skip hooks or redefine commands (`core.hooksPath`, `alias.*`, reeve's own `reeve.*`), and writes to git's hooks, settings or `.git/reeve/`.
 

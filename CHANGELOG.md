@@ -8,6 +8,13 @@ versions, and each such change is listed here.
 
 - Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use
   when decoding JSON).
+- One `reeve approve --test-delete` covers many test files: it takes a
+  folder or a quoted glob as well as a file (`--test-delete src/entry`,
+  `--test-delete 'src/**/*.test.ts'`) and asks once for every test file
+  main has there. When the guard blocks a command that takes several test
+  files away, it names them all and one command for them, by the folder or
+  glob the agent used, instead of the first file alone, and tells the
+  agent to ask for all the tests it means to move at once.
 
 ## 0.21.0
 

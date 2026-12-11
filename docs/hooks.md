@@ -46,7 +46,10 @@ blocks a tool call.
   unless main's config sets `approvals: off`; the agent says why and
   stops. You can approve the deletion beforehand with
   `reeve approve --test-delete <path> <branch>`, and the agent may then
-  delete it; otherwise `reeve done` waits for `reeve approve`. The guard reads `rm`, `unlink`,
+  delete it; otherwise `reeve done` waits for `reeve approve`. The path
+  may be a folder or a quoted glob (`'src/**/*.test.ts'`), and the flag
+  repeats, so one approval covers a whole move of tests; a blocked command
+  that takes several away names them all in one command. The guard reads `rm`, `unlink`,
   `rmdir`, `shred`, `git rm`, `mv`, `git mv` and `find` with `-delete` or
   `-exec rm`; paths the shell must work out (`$VAR`, `cd "$D" && rm …`)
   and programs it doesn't know (`xargs rm`, a script) aren't seen.

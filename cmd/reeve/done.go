@@ -24,7 +24,7 @@ func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int
 	const use = "usage: reeve approve [--test-delete <path>]... [branch]"
 	fs := newFlags("approve", stderr)
 	var deletes paths
-	fs.Var(&deletes, "test-delete", "approve deleting this test file main has, before the agent does (repeatable)")
+	fs.Var(&deletes, "test-delete", "approve deleting the test files main has at this file, folder or quoted glob, before the agent does (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return parseExit(fs, err, stdout)
 	}

@@ -172,7 +172,11 @@ will also need, so you can approve it while the agent works.
 
 A test file the agent wants to delete can be approved before it does:
 the guard stops the agent and names
-`reeve approve --test-delete <path> <branch>`. Once you approve it, the
+`reeve approve --test-delete <path> <branch>`. The path may also be a
+folder or a quoted glob, and the flag repeats, so moving a whole folder of
+tests takes one approval: `reeve approve --test-delete src/entry
+--test-delete 'lib/**/*.int.test.ts' <branch>` shows every test file main
+has there and asks once. Once you approve it, the
 guard lets the deletion through and `reeve done` doesn't ask about it
 again, unless main changes the file meanwhile.
 

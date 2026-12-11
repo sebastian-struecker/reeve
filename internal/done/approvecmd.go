@@ -83,45 +83,84 @@ func pendingAsking(t target) (asking, error) {
 	}, nil
 }
 
-// testDeletesAsking: each path must be a test file main has; the approval
-// holds for it as main has it now.
-func testDeletesAsking(t target, paths []string) (asking, error) {
+// testDeletesAsking: each target is a test file main has, or a folder or
+// glob that holds some; the approval holds for each as main has it now.
+func testDeletesAsking(t target, targets []string) (asking, error) {
 	settings, err := config.Load(t.root)
 	if err != nil {
 		return asking{}, err
 	}
-	a := asking{
-		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
-		after:  "The agent may delete them now; reeve done won't ask about them again.",
+	files, err := gitx.ListFiles(t.root, gitx.BranchRef(gitx.DefaultBranch))
+	if err != nil {
+		return asking{}, err
+	}
+	paths, err := testsUnder(files, targets, settings.IsTestFile)
+	if err != nil {
+		return asking{}, err
+	}
+	specs := make([]string, len(paths))
+	for i, p := range paths {
+		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + p
+	}
+	objs, err := gitx.Objects(t.root, specs...)
+	if err != nil {
+		return asking{}, err
 	}
 	onMain := map[string][]byte{}
-	for _, p := range paths {
-		objs, err := gitx.Objects(t.root, gitx.BranchRef(gitx.DefaultBranch)+":"+p)
-		if err != nil || len(objs) != 1 || objs[0].Type != "blob" {
-			return asking{}, fmt.Errorf("%s isn't a file on %s", p, gitx.DefaultBranch)
-		}
-		if !settings.IsTestFile(p) {
-			return asking{}, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", p)
-		}
-		onMain[p] = objs[0].Data
+	for i, p := range paths {
+		onMain[p] = objs[i].Data
 	}
-	a.items = testItems(paths, onMain)
-	return a, nil
+	return asking{
+		items:  testItems(paths, onMain),
+		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
+		after:  "The agent may delete them now; reeve done won't ask about them again.",
+	}, nil
+}
+
+// testsUnder: main's test files the targets cover, each once; a target that
+// covers none is an error.
+func testsUnder(files, targets []string, isTest func(string) bool) ([]string, error) {
+	var out []string
+	for _, tg := range targets {
+		found := false
+		for _, f := range files {
+			if isTest(f) && config.Covers(tg, f) {
+				found = true
+				if !slices.Contains(out, f) {
+					out = append(out, f)
+				}
+			}
+		}
+		switch {
+		case found:
+		case slices.Contains(files, tg):
+			return nil, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", tg)
+		default:
+			return nil, fmt.Errorf("%s isn't a test file on %s, nor a folder or glob that holds one", tg, gitx.DefaultBranch)
+		}
+	}
+	return out, nil
 }
 
 // absPaths makes the paths absolute from dir, with symlinks in their
 // folders resolved as git resolves the repo's root; the files themselves may
-// be gone already.
+// be gone already. A glob's folders are resolved up to its first pattern.
 func absPaths(dir string, ps []string) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(dir, p)
 		}
-		out[i] = filepath.Join(fsx.Real(filepath.Dir(p)), filepath.Base(p))
+		lit, rest := filepath.Dir(p), filepath.Base(p)
+		for hasGlob(lit) {
+			lit, rest = filepath.Dir(lit), filepath.Join(filepath.Base(lit), rest)
+		}
+		out[i] = filepath.Join(fsx.Real(lit), rest)
 	}
 	return out
 }
+
+func hasGlob(s string) bool { return strings.ContainsAny(s, "*?[{") }
 
 // repoPaths: the absolute paths as slash paths from root, each once.
 func repoPaths(root string, abs []string) ([]string, error) {

@@ -104,6 +104,9 @@ func writeFindings(b *strings.Builder, title string, fs []review.Finding, answer
 	}
 	for _, f := range fs {
 		fmt.Fprintf(b, "- %s\n", f)
+		if f.Rejected != "" {
+			fmt.Fprintf(b, "  - Raised again against the earlier answer: %s\n", oneLine(f.Rejected))
+		}
 		if a := answers[f.ID]; a != "" && a != Fixed {
 			fmt.Fprintf(b, "  - Not fixing: %s\n", a)
 		}

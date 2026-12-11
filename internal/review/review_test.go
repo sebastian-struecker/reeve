@@ -21,7 +21,7 @@ func TestParseReadsAJSONArray(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %+v", got)
 	}
-	want := Finding{ID: NewID("opus", "a.go", "err ignored"), Reviewer: "opus", Severity: "high", Kind: "missing-error-check", File: "a.go", Line: 12, Title: "err ignored", Detail: "check it"}
+	want := Finding{ID: NewID("opus", "a.go", "err ignored"), Reviewer: "opus", Severity: "high", Kind: "error-handling", File: "a.go", Line: 12, Title: "err ignored", Detail: "check it"}
 	if got[0] != want || len(got[0].ID) != 8 {
 		t.Fatalf("first %+v", got[0])
 	}
@@ -82,13 +82,13 @@ func TestFromRaw(t *testing.T) {
 		raw  rawFinding
 		want Finding
 	}{
-		"severity lowered and trimmed":           {rawFinding{Severity: " HIGH ", Title: "t"}, Finding{Severity: "high", Kind: "unspecified", Title: "t"}},
-		"no severity is medium":                  {rawFinding{Title: "t"}, Finding{Severity: "medium", Kind: "unspecified", Title: "t"}},
-		"no title takes the detail's first line": {rawFinding{Detail: "first\nsecond"}, Finding{Severity: "medium", Kind: "unspecified", Title: "first", Detail: "first\nsecond"}},
-		"line as a number":                       {rawFinding{Title: "t", Line: float64(3)}, Finding{Severity: "medium", Kind: "unspecified", Title: "t", Line: 3}},
-		"line as text":                           {rawFinding{Title: "t", Line: " 9 "}, Finding{Severity: "medium", Kind: "unspecified", Title: "t", Line: 9}},
-		"line unreadable is none":                {rawFinding{Title: "t", Line: "nine"}, Finding{Severity: "medium", Kind: "unspecified", Title: "t"}},
-		"file and title trimmed":                 {rawFinding{File: " a.go ", Title: " t "}, Finding{Severity: "medium", Kind: "unspecified", File: "a.go", Title: "t"}},
+		"severity lowered and trimmed":           {rawFinding{Severity: " HIGH ", Title: "t"}, Finding{Severity: "high", Kind: OtherKind, Title: "t"}},
+		"no severity is medium":                  {rawFinding{Title: "t"}, Finding{Severity: "medium", Kind: OtherKind, Title: "t"}},
+		"no title takes the detail's first line": {rawFinding{Detail: "first\nsecond"}, Finding{Severity: "medium", Kind: OtherKind, Title: "first", Detail: "first\nsecond"}},
+		"line as a number":                       {rawFinding{Title: "t", Line: float64(3)}, Finding{Severity: "medium", Kind: OtherKind, Title: "t", Line: 3}},
+		"line as text":                           {rawFinding{Title: "t", Line: " 9 "}, Finding{Severity: "medium", Kind: OtherKind, Title: "t", Line: 9}},
+		"line unreadable is none":                {rawFinding{Title: "t", Line: "nine"}, Finding{Severity: "medium", Kind: OtherKind, Title: "t"}},
+		"file and title trimmed":                 {rawFinding{File: " a.go ", Title: " t "}, Finding{Severity: "medium", Kind: OtherKind, File: "a.go", Title: "t"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -100,6 +100,14 @@ func TestFromRaw(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, want)
 			}
 		})
+	}
+}
+
+func TestParseReadsAgain(t *testing.T) {
+	t.Parallel()
+	got := Parse("opus", `[{"title":"a","again":" aaaa1111 "},{"title":"b"}]`)
+	if len(got) != 2 || got[0].Again != "aaaa1111" || got[1].Again != "" {
+		t.Fatalf("got %+v", got)
 	}
 }
 
@@ -166,7 +174,7 @@ func TestOutcome(t *testing.T) {
 		kind    string
 		wantErr string
 	}{
-		"exit 0 parses stdout":         {x: exit{}, stdout: `[{"title":"t","file":"f"}]`, kind: "unspecified"},
+		"exit 0 parses stdout":         {x: exit{}, stdout: `[{"title":"t","file":"f"}]`, kind: OtherKind},
 		"timeout is a finding":         {x: exit{err: runx.ErrTimeout}, kind: TimeoutKind},
 		"other error passes through":   {x: exit{err: boom}, wantErr: "boom"},
 		"signal is interrupted":        {x: exit{signaled: true}, wantErr: "reviewer fake was interrupted"},
@@ -199,18 +207,53 @@ func TestTimeoutFindingIsUnusable(t *testing.T) {
 	}
 }
 
-func TestKindIsCappedAt40(t *testing.T) {
+func TestSlug(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"Missing Error Check":     "missing-error-check",
-		"  --odd__chars!! ":       "odd-chars",
-		strings.Repeat("ab ", 30): strings.Repeat("ab-", 12) + "ab", // 38: the next word would pass 40
-		strings.Repeat("x", 60):   strings.Repeat("x", 40),
-		"   ":                     "unspecified",
+		"Missing Error Check": "missing-error-check",
+		"  --odd__chars!! ":   "odd-chars",
+		"   ":                 "",
 	}
 	for in, want := range cases {
 		if got := slug(in); got != want {
 			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestKindOf(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"timing-hack":         "timing-hack",
+		"other":               OtherKind,
+		"missing-error-check": "error-handling",
+		"stale-docs":          "stale-doc",
+		"weakened-test":       "weak-test",
+		"naming":              OtherKind,
+		UnreadableKind:        OtherKind, // a reviewer can't fake a review that didn't happen
+		TimeoutKind:           OtherKind,
+		"":                    OtherKind,
+	}
+	for in, want := range cases {
+		if got := kindOf(in); got != want {
+			t.Errorf("kindOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Every alias leads to a listed kind, and no kind is listed twice.
+func TestKindsAreClosed(t *testing.T) {
+	t.Parallel()
+	listed := map[string]bool{}
+	for _, k := range Kinds {
+		if listed[k.Slug] || slug(k.Slug) != k.Slug {
+			t.Errorf("kind %q listed twice or not a slug", k.Slug)
+		}
+		listed[k.Slug] = true
+	}
+	for from, to := range kindAliases {
+		if !listed[to] || listed[from] {
+			t.Errorf("alias %s -> %s", from, to)
 		}
 	}
 }

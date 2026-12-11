@@ -223,6 +223,9 @@ func printOpen(w io.Writer, open []review.Finding) {
 	fmt.Fprintf(w, "\n%d %s to answer:\n", len(open), textx.Plural(len(open), "finding", "findings"))
 	for _, f := range open {
 		fmt.Fprintf(w, "  %s\n", f)
+		if f.Rejected != "" {
+			fmt.Fprintf(w, "    raised again; your answer was: %s\n", oneLine(f.Rejected))
+		}
 	}
 	fmt.Fprintln(w, `Answer each: reeve answer <id> fixed|"reason for not fixing"`)
 }

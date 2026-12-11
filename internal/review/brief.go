@@ -34,7 +34,7 @@ Flag comment noise, at low severity (comment-noise): comments that restate what 
 var typeAsks = map[string]string{
 	"feature": "This is a feature. Check that tests cover the new behaviour: at least one would fail without this change (untested-behaviour). Check that the change does what the task name and commits say, and no more (out-of-scope-change).",
 	"fix":     "This is a fix. Check that a test reproduces the bug: it fails without the fix and passes with it. Name it, or report missing-regression-test. Check that the fix addresses the cause, not the symptom (symptom-fix), and look for the same bug elsewhere in the change's files.",
-	"chore":   "This is a chore (refactor, dependencies, tooling, docs). It should not change behaviour; report any change in behaviour (behaviour-change). Tests should change only where the refactor needs it; a weakened or removed assertion is a finding (weakened-test).",
+	"chore":   "This is a chore (refactor, dependencies, tooling, docs). It should not change behaviour; report any change in behaviour (behaviour-change). Tests should change only where the refactor needs it; a weakened or removed assertion is a finding (weak-test).",
 }
 
 // breakerFix is the breaker's extra line on a fix.
@@ -42,9 +42,10 @@ const breakerFix = "Start from the bug the fix targets: try variants of its inpu
 
 const breakerLens = `Try to break this change. Report only bugs you can prove: for each, describe the failing test that proves it (inputs, expected and actual result) and give the test code in the detail. You can't write files, so the test goes in the finding.`
 
-const outputRules = `Reply with only a JSON array, no other text:
-[{"severity": "high|medium|low", "kind": "short-kebab-slug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
-kind names the kind of problem (for example missing-error-check, timing-hack); use the same slug for the same kind every time. Reply [] when you find nothing worth fixing.`
+var outputRules = `Reply with only a JSON array, no other text:
+[{"severity": "high|medium|low", "kind": "<a kind below>", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
+kind is one of these; pick the closest, and other only when none fits:
+` + kindList() + `Reply [] when you find nothing worth fixing.`
 
 func (b Brief) Text() string {
 	var s strings.Builder
@@ -89,9 +90,9 @@ func (b Brief) earlier(s *strings.Builder) {
 	}
 	s.WriteString("## Earlier findings and the builder's answers\n\n")
 	for _, a := range b.Earlier {
-		fmt.Fprintf(s, "- %s %s: %s\n", place(a.Finding), a.Title, answerText(a.Answer))
+		fmt.Fprintf(s, "- %s %s %s: %s\n", a.ID, place(a.Finding), a.Title, answerText(a.Answer))
 	}
-	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold; say why.\n\n")
+	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold: say why, and add \"again\": \"<its id>\" to that finding.\n\n")
 }
 
 func place(f Finding) string {

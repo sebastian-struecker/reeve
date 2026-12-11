@@ -15,6 +15,7 @@ type rawFinding struct {
 	Line     any    `json:"line"`
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
+	Again    string `json:"again"`
 }
 
 // UnreadableKind marks a finding carrying output with no findings array.
@@ -61,11 +62,12 @@ func fromRaw(reviewer string, r rawFinding) Finding {
 	f := Finding{
 		Reviewer: reviewer,
 		Severity: strings.ToLower(strings.TrimSpace(r.Severity)),
-		Kind:     slug(r.Kind),
+		Kind:     kindOf(slug(r.Kind)),
 		File:     strings.TrimSpace(r.File),
 		Line:     lineOf(r.Line),
 		Title:    strings.TrimSpace(r.Title),
 		Detail:   strings.TrimSpace(r.Detail),
+		Again:    strings.TrimSpace(r.Again),
 	}
 	if f.Severity == "" {
 		f.Severity = "medium"
@@ -102,11 +104,8 @@ func findArray(out string) ([]rawFinding, bool) {
 	return nil, false
 }
 
-// maxKind caps a kind's length: a kind is printed in every finding's line,
-// so a reviewer can't fill it with an essay.
-const maxKind = 40
-
-// slug cuts at a dash where there is one; empty becomes "unspecified".
+// slug lowers a kind and joins its words with dashes, so "Missing Error
+// Check" finds its alias.
 func slug(kind string) string {
 	var b strings.Builder
 	dash := false
@@ -120,20 +119,7 @@ func slug(kind string) string {
 			dash = true
 		}
 	}
-	s := b.String()
-	if len(s) > maxKind {
-		s = s[:maxKind+1]
-		if i := strings.LastIndexByte(s, '-'); i > 0 {
-			s = s[:i]
-		} else {
-			s = s[:maxKind]
-		}
-	}
-	s = strings.TrimSuffix(s, "-")
-	if s == "" {
-		return "unspecified"
-	}
-	return s
+	return strings.TrimSuffix(b.String(), "-")
 }
 
 func lineOf(v any) int {

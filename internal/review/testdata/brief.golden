@@ -21,5 +21,28 @@ diff --git a/src/cov.go b/src/cov.go
 +grey()
 
 Reply with only a JSON array, no other text:
-[{"severity": "high|medium|low", "kind": "short-kebab-slug", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
-kind names the kind of problem (for example missing-error-check, timing-hack); use the same slug for the same kind every time. Reply [] when you find nothing worth fixing.
+[{"severity": "high|medium|low", "kind": "<a kind below>", "file": "path/from/repo/root", "line": 12, "title": "one line", "detail": "what is wrong, why it matters, how to fix it"}]
+kind is one of these; pick the closest, and other only when none fits:
+- bug: the code does the wrong thing
+- race-condition: an ordering or concurrency problem, such as one job running twice
+- error-handling: an error ignored, swallowed or treated as the wrong kind
+- security: a secret, injection, data exposure or weakened safeguard
+- performance: needless work, a slow query or a missing index
+- resource-leak: something opened, held or grown without a limit
+- untested-behaviour: new or changed behaviour no test would catch
+- weak-test: a test that would still pass with the bug, or a weakened or removed assertion
+- missing-regression-test: a fix without a test that fails before it
+- flaky-test: a test that depends on timing, order or the machine
+- timing-hack: a sleep, timeout, retry or animation-frame trick that hides an ordering problem
+- workaround: a workaround justified only by a comment, or a new copy of a deprecated pattern
+- unclear-code: code that is hard to follow
+- comment-noise: a comment that restates the code, narrates the change or speaks to the reviewer
+- stale-doc: a doc or comment that no longer matches the code
+- convention: goes against the repo's own conventions
+- out-of-scope-change: more than the task asks for
+- spec-drift: the change and the task, plan or spec disagree
+- behaviour-change: a chore that changes behaviour
+- symptom-fix: a fix for the symptom, not the cause
+- new-dependency: a dependency the change doesn't need, or one the repo already has
+- other: none of the above
+Reply [] when you find nothing worth fixing.

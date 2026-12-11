@@ -100,6 +100,7 @@ func TestHooksDrift(t *testing.T) {
 
 func TestGitignoreDrift(t *testing.T) {
 	t.Parallel()
+	need := []string{".claude/settings.local.json"}
 	for _, tc := range []struct {
 		name string
 		plan gitignorePlan
@@ -107,8 +108,12 @@ func TestGitignoreDrift(t *testing.T) {
 	}{
 		{"in step", gitignorePlan{content: wantBlock, want: wantBlock, exists: true, hasBlock: true}, nil},
 		{"no block needed, none there", gitignorePlan{}, nil},
-		{"missing", gitignorePlan{want: wantBlock}, []Drift{{"reeve's .gitignore block is missing", FixUpgrade}}},
-		{"out of date", gitignorePlan{content: "old", want: wantBlock, exists: true, hasBlock: true}, []Drift{{"reeve's .gitignore block is out of date", FixUpgrade}}},
+		{"missing", gitignorePlan{want: wantBlock, need: need}, []Drift{{"reeve's .gitignore block is missing",
+			"add .claude/settings.local.json to .gitignore (on a branch, then reeve done)"}}},
+		{"out of date", gitignorePlan{content: "old", want: wantBlock, exists: true, hasBlock: true, need: need}, []Drift{{"reeve's .gitignore block is out of date",
+			"make the block in .gitignore list .claude/settings.local.json (on a branch, then reeve done)"}}},
+		{"no longer needed", gitignorePlan{content: wantBlock, exists: true, hasBlock: true}, []Drift{{"reeve's .gitignore block isn't needed: no provider needs its files, or the repo ignores them itself",
+			"delete the block from .gitignore (on a branch, then reeve done)"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

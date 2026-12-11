@@ -41,9 +41,9 @@ that call is denied, as one reeve can't read is.
   `chmod`. The guards read the common ways; a sandbox
   ([SECURITY.md](../SECURITY.md#running-reeve-in-a-sandbox)) keeps the
   rest out of reach. A tool call reeve can't read is denied, and so is
-  an `env -S` value with a `$` or one env refuses: what it runs depends on
-  the variables. The guards read the shell, file and
-  search tools; another tool, such as an MCP server's, passes unchecked.
+  `env -S`, whose value env splits by its own rules. The guards read the
+  shell, file and search tools; another tool, such as an MCP server's,
+  passes unchecked.
 - **Test files:** deleting a test file `main` has, or renaming it to a
   path that isn't a test ([stacks.md](stacks.md#test-files)), is blocked
   unless main's config sets `approvals: off`; the agent says why and

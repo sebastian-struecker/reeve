@@ -1,3 +1,5 @@
+// Package sync keeps a repo's reeve files in step with this reeve: the .gitignore
+// block, the git hooks and the drift check.
 package sync
 
 import (
@@ -18,7 +20,6 @@ type Drift struct {
 func (d Drift) String() string { return d.Problem + "; fix: " + d.Fix }
 
 const (
-	FixUpgrade = "reeve init --upgrade"
 	FixPlugins = "reeve init --plugins"
 )
 
@@ -81,15 +82,19 @@ func hooksDrift(installed, stale, wanted bool) []Drift {
 	return nil
 }
 
+// gitignoreDrift names the files to ignore; an edit by hand fixes it, as
+// any line of the repo's own that ignores them counts.
 func gitignoreDrift(plan gitignorePlan) []Drift {
-	if !plan.stale() {
+	const onBranch = " (on a branch, then reeve done)"
+	switch {
+	case !plan.stale():
 		return nil
+	case len(plan.need) == 0:
+		return []Drift{{"reeve's .gitignore block isn't needed: no provider needs its files, or the repo ignores them itself", "delete the block from .gitignore" + onBranch}}
+	case !plan.hasBlock:
+		return []Drift{{"reeve's .gitignore block is missing", "add " + strings.Join(plan.need, ", ") + " to .gitignore" + onBranch}}
 	}
-	what := "out of date"
-	if !plan.hasBlock {
-		what = "missing"
-	}
-	return []Drift{{"reeve's .gitignore block is " + what, FixUpgrade}}
+	return []Drift{{"reeve's .gitignore block is out of date", "make the block in .gitignore list " + strings.Join(plan.need, ", ") + onBranch}}
 }
 
 // ReviewerDrift: no reviewer fails reeve done's reviewers step, unless

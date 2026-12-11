@@ -6,6 +6,16 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- On a terminal without `--provider`, `reeve init` asks `[Y/n]` for each
+  provider's plugin instead of showing a multi-select list.
+- `reeve init --upgrade` is gone. When reeve's `.gitignore` block is
+  missing or out of date, `reeve check` and `reeve done`'s report now name
+  the files to ignore (`add .claude/settings.local.json to .gitignore`);
+  any line of the repo's own that ignores them fixes it.
+- The guards block every `env -S` (`--split-string`), whatever its value,
+  instead of reading the value by env's rules: run the command without
+  it.
+
 ## 0.22.0
 
 - Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use

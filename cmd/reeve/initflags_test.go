@@ -49,22 +49,20 @@ func TestInitFlagsClash(t *testing.T) {
 	}{
 		{nil, false},
 		{[]string{"--provider", "claude", "--git-hooks"}, false},
-		{[]string{"--upgrade"}, false},
 		{[]string{"--plugins"}, false},
-		{[]string{"--upgrade", "--git-hooks"}, true},
+		{[]string{"--plugins", "--git-hooks"}, true},
 		{[]string{"--plugins", "--provider", "claude"}, true},
-		{[]string{"--plugins", "--upgrade"}, true},
 		{[]string{"--git-hooks", "--no-git-hooks"}, true},
 	} {
 		fs := flag.NewFlagSet("init", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		fs.String("provider", "", "")
-		upgrade, plugins := fs.Bool("upgrade", false, ""), fs.Bool("plugins", false, "")
+		plugins := fs.Bool("plugins", false, "")
 		gitHooks, noGitHooks := fs.Bool("git-hooks", false, ""), fs.Bool("no-git-hooks", false, "")
 		if err := fs.Parse(tc.args); err != nil {
 			t.Fatal(err)
 		}
-		if got := initFlagsClash(fs, *upgrade, *plugins, *gitHooks, *noGitHooks); got != tc.want {
+		if got := initFlagsClash(fs, *plugins, *gitHooks, *noGitHooks); got != tc.want {
 			t.Errorf("%v: clash = %v, want %v", tc.args, got, tc.want)
 		}
 	}

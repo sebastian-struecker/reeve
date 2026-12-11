@@ -106,14 +106,13 @@ type initAnswers struct {
 	taken, left []suggestion
 }
 
-// askInit: the plugin multi-select reads stdin unbuffered, so the questions
-// after it share one reader.
+// askInit: the questions share one reader, so none loses another's input.
 func askInit(o InitOptions, sugs []suggestion) (initAnswers, error) {
-	chosen, err := chooseProviders(o.Provider, o.TTY, o.Stdin, o.Stdout)
+	in := bufio.NewReader(o.Stdin)
+	chosen, err := chooseProviders(o.Provider, o.TTY, in, o.Stdout)
 	if err != nil {
 		return initAnswers{}, err
 	}
-	in := bufio.NewReader(o.Stdin)
 	a := initAnswers{chosen: chosen, noReview: askNoReview(o, in, chosen), left: sugs}
 	if o.TTY {
 		a.taken, a.left = askStacks(in, o.Stdout, sugs)
@@ -267,7 +266,7 @@ func initRefusal(f refusalFacts) error {
 	}
 	switch {
 	case f.initErr == nil:
-		return fmt.Errorf("reeve is already set up in this repo (%s has %s); to refresh reeve's .gitignore block for a newer reeve, use `reeve init --upgrade` on a branch (%s)", main, config.ConfigPath, reevesync.UpgradeHint)
+		return fmt.Errorf("reeve is already set up in this repo (%s has %s); reeve check shows what this clone is missing", main, config.ConfigPath)
 	case errors.Is(f.initErr, gitx.ErrNoRef):
 		return fmt.Errorf("%s has no commits yet; make the first one (git commit --allow-empty -m %q), then run reeve init", main,
 			gitx.Message{Type: "chore", Subject: "initial commit"}.Text(defaultConventional()))

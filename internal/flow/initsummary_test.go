@@ -30,7 +30,7 @@ func TestInitRefusal(t *testing.T) {
 		{"a detached HEAD", refusalFacts{branchErr: errors.New("detached"), initErr: notInit},
 			"switch to main first (you are on a detached HEAD)"},
 		{"already set up", refusalFacts{branch: "main"},
-			"reeve is already set up in this repo (main has .reeve/config.yaml); to refresh reeve's .gitignore block for a newer reeve, use `reeve init --upgrade` on a branch (" + reevesync.UpgradeHint + ")"},
+			"reeve is already set up in this repo (main has .reeve/config.yaml); reeve check shows what this clone is missing"},
 		{"main has no commits", refusalFacts{branch: "main", initErr: fmt.Errorf("x: %w", gitx.ErrNoRef)},
 			"main has no commits yet; make the first one (git commit --allow-empty -m"},
 		{"a config that doesn't load", refusalFacts{branch: "main", initErr: broken}, broken.Error()},

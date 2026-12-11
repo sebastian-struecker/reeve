@@ -348,6 +348,25 @@ func TestDecideGitignore(t *testing.T) {
 	}
 }
 
+// A block as reeve writes it is in step without a final newline or with
+// CRLF line endings: no edit by hand could clear it otherwise.
+func TestBlockInStepWithOtherLineEndings(t *testing.T) {
+	t.Parallel()
+	inBlock := &gitx.IgnoreMatch{Source: ".gitignore", Line: 2, Pattern: settingsLine[0]}
+	for name, content := range map[string]string{
+		"no final newline": strings.TrimSuffix(wantBlock, "\n"),
+		"CRLF":             strings.ReplaceAll(wantBlock, "\n", "\r\n"),
+	} {
+		p, err := splitGitignore(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan := decideGitignore(content, true, p, []ignoreFact{{settingsLine[0], true, inBlock}}); plan.stale() {
+			t.Errorf("%s: stale, want %q", name, plan.want)
+		}
+	}
+}
+
 // Without a provider no line is needed, so a block left from one is out of
 // date and no file is none.
 func TestDecideGitignoreWithoutLines(t *testing.T) {

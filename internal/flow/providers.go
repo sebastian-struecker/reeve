@@ -38,9 +38,9 @@ func ParseProviderFlag(flag string) ([]string, error) {
 	return out, nil
 }
 
-// chooseProviders: the flag's providers when given, else the multi-select's
-// on a terminal, else none.
-func chooseProviders(flag string, tty bool, in io.Reader, out io.Writer) ([]string, error) {
+// chooseProviders: the flag's providers when given, else on a terminal a
+// [Y/n] for each provider, else none.
+func chooseProviders(flag string, tty bool, in *bufio.Reader, out io.Writer) ([]string, error) {
 	switch {
 	case flag == ProviderNone:
 		return []string{}, nil
@@ -49,17 +49,15 @@ func chooseProviders(flag string, tty bool, in io.Reader, out io.Writer) ([]stri
 	case !tty:
 		return []string{}, nil
 	}
-	providers := provider.All()
-	ticked := make([]bool, len(providers))
-	for i := range ticked {
-		ticked[i] = true
-	}
-	if err := multiSelect(in, out, "Install the reeve plugin for (space toggles, Enter confirms):", providers, ticked); err != nil {
-		return nil, err
-	}
 	ids := []string{}
-	for i, p := range providers {
-		if ticked[i] {
+	for _, p := range provider.All() {
+		fmt.Fprintf(out, "Install the reeve plugin for %s? [Y/n] ", p.Name)
+		answer, ended := runx.ReadAnswer(in)
+		if !ended {
+			fmt.Fprintln(out)
+			return nil, fmt.Errorf("%w: no answer to the plugin question", ErrAborted)
+		}
+		if answer == "" || runx.Yes(answer) {
 			ids = append(ids, p.ID)
 		}
 	}

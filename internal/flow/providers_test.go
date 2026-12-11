@@ -64,7 +64,7 @@ func TestChooseProviders(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			got, err := chooseProviders(tt.flag, tt.tty, noRead{t}, &out)
+			got, err := chooseProviders(tt.flag, tt.tty, bufio.NewReader(noRead{t}), &out)
 			if err != nil || !slices.Equal(got, tt.want) || got == nil {
 				t.Errorf("got %#v, %v; want %q", got, err, tt.want)
 			}
@@ -77,13 +77,34 @@ func TestChooseProviders(t *testing.T) {
 
 func TestChooseProvidersAsksOnATerminal(t *testing.T) {
 	t.Parallel()
-	var out bytes.Buffer
-	got, err := chooseProviders("", true, strings.NewReader("j \n"), &out)
-	if err != nil || !slices.Equal(got, []string{"claude"}) {
-		t.Errorf("unticking the second: %q, %v", got, err)
+	tests := []struct {
+		name, answers string
+		want          []string
+		wantErr       string
+	}{
+		{"Enter says yes, n says no", "\nn\n", []string{"claude"}, ""},
+		{"yes to both", "y\nYES\n", []string{"claude", providertest.ID}, ""},
+		{"no to both", "no\nN\n", []string{}, ""},
+		{"end of input aborts", "\n", nil, "aborted: no answer to the plugin question"},
 	}
-	if !strings.HasPrefix(out.String(), "Install the reeve plugin for (space toggles, Enter confirms):\n") {
-		t.Errorf("question %q", out.String())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			got, err := chooseProviders("", true, bufio.NewReader(strings.NewReader(tt.answers)), &out)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr || !errors.Is(err, ErrAborted) {
+					t.Fatalf("error %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, %v; want %q", got, err, tt.want)
+			}
+			if !strings.HasPrefix(out.String(), "Install the reeve plugin for Claude Code? [Y/n] ") {
+				t.Errorf("question %q", out.String())
+			}
+		})
 	}
 }
 

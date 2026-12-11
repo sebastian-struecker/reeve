@@ -175,8 +175,15 @@ type Block struct {
 	Present bool // the block is there now
 }
 
+// stale ignores line endings and the final newline: an edit by hand that
+// leaves the block as reeve writes it counts as in step.
 func (p gitignorePlan) stale() bool {
-	return p.want != p.content || (!p.exists && p.want != "")
+	return !sameText(p.want, p.content) || (!p.exists && p.want != "")
+}
+
+func sameText(a, b string) bool {
+	norm := func(s string) string { return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\n") }
+	return norm(a) == norm(b)
 }
 
 func (p gitignorePlan) write(root string) (Block, error) {

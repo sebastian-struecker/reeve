@@ -13,7 +13,6 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/runx"
-	reevesync "github.com/sebastian-struecker/reeve/internal/sync"
 )
 
 func init() {
@@ -74,12 +73,12 @@ func self() string {
 	return exe
 }
 
-// initFlagsClash: --upgrade and --plugins each stand alone, and the git
-// hooks are either wanted or not.
-func initFlagsClash(fs *flag.FlagSet, upgrade, plugins, gitHooks, noGitHooks bool) bool {
+// initFlagsClash: --plugins stands alone, and the git hooks are either
+// wanted or not.
+func initFlagsClash(fs *flag.FlagSet, plugins, gitHooks, noGitHooks bool) bool {
 	n := 0
 	fs.Visit(func(*flag.Flag) { n++ })
-	return (upgrade || plugins) && n > 1 || gitHooks && noGitHooks
+	return plugins && n > 1 || gitHooks && noGitHooks
 }
 
 // shareDir is the folder reeve's install keeps its plugins in: share/reeve
@@ -165,19 +164,12 @@ func runInit(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	provider := fs.String("provider", "", "install the plugin for these providers ("+strings.Join(flow.ProviderFlagValues(), ", ")+"; several joined with commas); asked on a terminal when not given")
 	gitHooks := fs.Bool("git-hooks", false, "install git hooks in this clone, which a first init does anyway: pre-commit runs reeve check, pre-push lets only reeve done push a session branch or an agent's push, reference-transaction keeps an agent from moving main (alone, in a repo already set up: only the hooks)")
 	noGitHooks := fs.Bool("no-git-hooks", false, "no git hooks in this clone (alone, in a repo already set up: removes them)")
-	upgrade := fs.Bool("upgrade", false, "rewrite reeve's .gitignore block for this reeve and the providers in .reeve/config.yaml (on a branch)")
 	plugins := fs.Bool("plugins", false, "in a repo already set up: only enable the plugins of the providers in .reeve/config.yaml for this clone, read from this reeve's install")
 	if err := fs.Parse(args); err != nil {
 		return parseExit(fs, err, stdout)
 	}
-	if fs.NArg() > 0 || initFlagsClash(fs, *upgrade, *plugins, *gitHooks, *noGitHooks) {
-		return usageErr(stderr, "init", "usage: reeve init [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --upgrade | reeve init --plugins")
-	}
-	if *upgrade {
-		if err := reevesync.Upgrade(reevesync.UpgradeOptions{Dir: dir, Stdout: stdout, Stderr: stderr}); err != nil {
-			return fail(stderr, "init", err)
-		}
-		return exitOK
+	if fs.NArg() > 0 || initFlagsClash(fs, *plugins, *gitHooks, *noGitHooks) {
+		return usageErr(stderr, "init", "usage: reeve init [--provider "+strings.Join(flow.ProviderFlagValues(), "|")+"[,…]] [--git-hooks|--no-git-hooks] | reeve init --plugins")
 	}
 	if _, err := flow.ParseProviderFlag(*provider); err != nil {
 		return usageErr(stderr, "init", err.Error())

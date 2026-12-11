@@ -112,11 +112,6 @@ func TestStripWrappers(t *testing.T) {
 		{"a value inside the bundle", []string{"xargs", "-0n1", "git", "push"}, []string{"git", "push"}},
 		{"a value after =", []string{"env", "--unset=X", "git", "push"}, []string{"git", "push"}},
 		{"a bundle without a value option", []string{"sudo", "-iE", "git", "push"}, []string{"git", "push"}},
-		{"env -S's command line", []string{"env", "-S", "git push"}, []string{"git", "push"}},
-		{"env -S in its word", []string{"env", "-Sgit push"}, []string{"git", "push"}},
-		{"env --split-string=", []string{"env", "--split-string=git push", "x"}, []string{"git", "push", "x"}},
-		{"env -S in a bundle", []string{"env", "-iS", "git push"}, []string{"git", "push"}},
-		{"env -S with options of its own", []string{"env", "-S", "-u X sudo git push"}, []string{"git", "push"}},
 		{"a long value option", []string{"sudo", "--user", "root", "git", "push"}, []string{"git", "push"}},
 		{"an abbreviated one", []string{"env", "--uns", "X", "git", "push"}, []string{"git", "push"}},
 		{"an abbreviated flag", []string{"timeout", "--pres", "5", "git", "push"}, []string{"git", "push"}},
@@ -125,12 +120,10 @@ func TestStripWrappers(t *testing.T) {
 		{"nice's old form", []string{"nice", "-10", "git", "push"}, []string{"git", "push"}},
 		{"timeout -k in its word", []string{"timeout", "-k5", "5", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
-		{"env -S giving more words than it takes", []string{"env", "-S", "echo a b c d"}, []string{"echo", "a", "b", "c", "d"}},
-		{"env -S's \\_ separating words", []string{"env", "-S", `git\_push`}, []string{"git", "push"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, _, ok := stripWrappers(tc.words)
+			got, ok := stripWrappers(tc.words)
 			if !ok || !slices.Equal(got, tc.want) {
 				t.Errorf("stripWrappers(%q) = %q, %v; want %q, true", tc.words, got, ok, tc.want)
 			}
@@ -138,23 +131,20 @@ func TestStripWrappers(t *testing.T) {
 	}
 }
 
-func TestStripWrappersUnchecked(t *testing.T) {
+func TestStripWrappersEnvSplit(t *testing.T) {
 	t.Parallel()
 	for _, words := range [][]string{
-		{"env", "-S", "${X} git", "push"},
-		{"env", "-S", "a $b"},
-		{"env", "-S", `\$x`},
-		{"env", "-S", "'$x'"},
-		{"env", "-S", `a\q`, "git", "push"},
-		{"env", "-S", "a 'b"},
-		{"env", "--split-string=$X"},
-		{"sudo", "env", "-iS", "${X}"},
-		{"env", "-S", "env -S '${X}'"},
+		{"env", "-S", "git push"},
+		{"env", "-Sgit push"},
+		{"env", "--split-string=git push"},
+		{"env", "--spl", "git push"},
+		{"sudo", "env", "-iS", "echo"},
+		{"env", "-u", "X", "-S", "echo"},
 	} {
 		t.Run(strings.Join(words, " "), func(t *testing.T) {
 			t.Parallel()
-			if got, _, ok := stripWrappers(words); ok {
-				t.Errorf("stripWrappers(%q) = %q, true; want false", words, got)
+			if got, ok := stripWrappers(words); ok || len(got) > 0 {
+				t.Errorf("stripWrappers(%q) = %q, %v; want none, false", words, got, ok)
 			}
 		})
 	}
@@ -169,12 +159,11 @@ func TestStripWrappersDropped(t *testing.T) {
 	}{
 		{"nothing", []string{"git", "push"}, nil},
 		{"assignments and wrappers", []string{"A=1", "sudo", "-u", "root", "timeout", "5", "git"}, []string{"A=1", "sudo", "-u", "root", "timeout", "5"}},
-		{"env -S's words", []string{"env", "-S", "A=1 B=2 git", "x"}, []string{"env", "-S", "A=1 B=2 git", "A=1", "B=2"}},
 		{"-- and a missing value", []string{"nohup", "--", "env", "-u"}, []string{"nohup", "--", "env", "-u"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, got, _ := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
+			if got := effective([]Cmd{{Words: tc.words}})[0].Stripped; !slices.Equal(got, tc.want) {
 				t.Errorf("stripWrappers(%q) dropped %q, want %q", tc.words, got, tc.want)
 			}
 		})

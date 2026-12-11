@@ -37,12 +37,12 @@ func reasonBare(cmd, redirect string) string {
 }
 
 func reasonEnvSplit() string {
-	return "reeve: reeve can't check what `env -S` runs here: its value expands a variable or isn't one env accepts. Run the command without `env -S`." + reportAndStop
+	return "reeve: `env -S` is blocked: reeve doesn't read its value as env does. Run the command without `env -S`." + reportAndStop
 }
 
 func commandGuards(c *call, cmds []Cmd) string {
 	for _, cmd := range cmds {
-		if cmd.Unchecked {
+		if cmd.EnvSplit {
 			return reasonEnvSplit()
 		}
 		if key, ok := gitConfigTamper(cmd); ok {
@@ -191,9 +191,10 @@ func effective(cmds []Cmd) []Cmd {
 func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 	var out []Cmd
 	for _, c := range cmds {
+		all := c.Words
 		var ok bool
-		c.Words, c.Stripped, ok = stripWrappers(c.Words)
-		c.Unchecked = !ok
+		c.Words, ok = stripWrappers(all)
+		c.Stripped, c.EnvSplit = all[:len(all)-len(c.Words)], !ok
 		out = append(out, c)
 		if depth >= 3 || len(c.Words) == 0 {
 			continue
@@ -269,69 +270,50 @@ var wrapperOpts = map[string]map[string]bool{
 		"--show-limits": false, "--no-run-if-empty": false, "--exit": false, "--open-tty": false, "--help": false, "--version": false},
 }
 
-// stripWrappers returns the command under the wrappers and the words it
-// dropped. They are listed, not counted, as an -S value can split into more
-// words than it replaces. ok is false for an -S value it can't read.
-func stripWrappers(w []string) (rest, dropped []string, ok bool) {
+// stripWrappers returns the command under the wrappers, a tail of w. ok is
+// false for env -S, which the guards don't read: rest is then empty.
+func stripWrappers(w []string) (rest []string, ok bool) {
 	for len(w) > 0 {
 		head := w[0]
-		if reserved[head] || isAssignment(head) {
-			dropped, w = append(dropped, head), w[1:]
+		switch {
+		case reserved[head] || isAssignment(head):
+			w = w[1:]
 			continue
-		}
-		if head == "function" { // function NAME { …; }: the body follows the name
-			n := min(2, len(w))
-			dropped, w = append(dropped, w[:n]...), w[n:]
+		case head == "function": // function NAME { …; }: the body follows the name
+			w = w[min(2, len(w)):]
 			continue
 		}
 		opts, wrapper := wrapperOpts[filepath.Base(head)]
 		if !wrapper {
-			return w, dropped, true
+			return w, true
 		}
-		var opt []string
-		w, opt, ok = skipOptions(w[1:], opts)
-		dropped = append(append(dropped, head), opt...)
-		if !ok {
-			return nil, dropped, false
+		if w, ok = skipOptions(w[1:], opts); !ok {
+			return nil, false
 		}
 		if filepath.Base(head) == "timeout" && len(w) > 0 {
-			dropped, w = append(dropped, w[0]), w[1:] // the duration
+			w = w[1:] // the duration
 		}
 	}
-	return w, dropped, true
+	return w, true
 }
 
-// skipOptions drops a wrapper's options and their values. env's -S value
-// is a command line: its words take its place, options first, as env reads
-// them (env -S 'git push'). ok is false for a value with a $, whose words
-// depend on the variables, or one env refuses.
-func skipOptions(w []string, opts map[string]bool) (rest, dropped []string, ok bool) {
+// skipOptions drops a wrapper's options and their values; ok is false at
+// env's -S, whose value is a command line split by env's own rules.
+func skipOptions(w []string, opts map[string]bool) (rest []string, ok bool) {
 	for len(w) > 0 && strings.HasPrefix(w[0], "-") {
-		dropped = append(dropped, w[0])
 		if w[0] == "--" {
-			return w[1:], dropped, true
+			return w[1:], true
 		}
-		o, v, inWord := option(w[0], opts)
+		o, _, inWord := option(w[0], opts)
 		w = w[1:]
-		if o == "" {
-			continue
-		}
-		if !inWord {
-			if len(w) == 0 {
-				return nil, dropped, true // the option ends the command
-			}
-			v, w = w[0], w[1:]
-			dropped = append(dropped, v)
-		}
-		if o == "-S" || o == "--split-string" {
-			split, ok := envSplit(v)
-			if !ok || strings.Contains(v, "$") {
-				return nil, dropped, false
-			}
-			w = append(split, w...)
+		switch {
+		case o == "-S" || o == "--split-string":
+			return w, false
+		case o != "" && !inWord && len(w) > 0:
+			w = w[1:]
 		}
 	}
-	return w, dropped, true
+	return w, true
 }
 
 func isAssignment(w string) bool {

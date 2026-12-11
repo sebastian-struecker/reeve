@@ -4,6 +4,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestLensText(t *testing.T) {
 	}{
 		{"general", "feature", []string{"untested-behaviour", "out-of-scope-change"}, []string{"missing-regression-test", "behaviour-change"}},
 		{"general", "fix", []string{"missing-regression-test", "symptom-fix"}, []string{"untested-behaviour", breakerFix}},
-		{"general", "chore", []string{"behaviour-change", "weakened-test"}, []string{"untested-behaviour"}},
+		{"general", "chore", []string{"behaviour-change", "weak-test"}, []string{"untested-behaviour"}},
 		{"general", "", []string{generalLens}, []string{"This is a"}},
 		{"general", "spike", []string{generalLens}, []string{"This is a"}},
 		{"breaker", "fix", []string{breakerLens, breakerFix}, []string{"missing-regression-test"}},
@@ -152,6 +153,23 @@ func TestEveryTaskTypeHasAnAsk(t *testing.T) {
 	for _, typ := range state.TaskTypes {
 		if typeAsks[typ] == "" {
 			t.Errorf("type %s has no ask", typ)
+		}
+	}
+}
+
+// A kind the brief's texts name in parentheses is one the reviewers may give.
+func TestBriefNamesListedKinds(t *testing.T) {
+	t.Parallel()
+	texts := []string{generalLens, breakerLens, breakerFix, Brief{Lens: "general", Dependencies: []string{"go.mod"}}.Text()}
+	for _, ask := range typeAsks {
+		texts = append(texts, ask)
+	}
+	named := regexp.MustCompile(`\(([a-z]+(?:-[a-z]+)+)\)`)
+	for _, text := range texts {
+		for _, m := range named.FindAllStringSubmatch(text, -1) {
+			if kindOf(m[1]) != m[1] {
+				t.Errorf("the brief names %q, which isn't a listed kind", m[1])
+			}
 		}
 	}
 }

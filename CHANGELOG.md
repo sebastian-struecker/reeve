@@ -11,6 +11,10 @@ versions, and each such change is listed here.
   doesn't hold names the finding (`"again": "<id>"`) instead of filing a new
   one. The finding takes the new text, needs a new answer, and `reeve done`
   and the report show the answer it was raised against.
+- A finding's kind comes from a fixed list of 22 (`docs/config.md` names
+  them), instead of whatever slug the reviewer picked: a few common
+  variants map to their kind, anything else is `other`. A chore's weakened
+  test is now `weak-test`, not `weakened-test`.
 
 ## 0.20.0
 

@@ -60,7 +60,7 @@ brief says what changed and ends with the answer it expects: a JSON array
 on stdout, `[]` for none.
 
 ```json
-[{"severity": "high", "kind": "missing-error-check", "file": "api/save.go",
+[{"severity": "high", "kind": "error-handling", "file": "api/save.go",
   "line": 12, "title": "one line", "detail": "what, why, how to fix"}]
 ```
 
@@ -86,12 +86,22 @@ kind:
 |---|---|
 | `feature` | tests cover the new behaviour (`untested-behaviour`); the change stays in scope (`out-of-scope-change`) |
 | `fix` | a test reproduces the bug (`missing-regression-test`); the fix addresses the cause (`symptom-fix`) |
-| `chore` | behaviour stays the same (`behaviour-change`); no test is weakened (`weakened-test`) |
+| `chore` | behaviour stays the same (`behaviour-change`); no test is weakened (`weak-test`) |
 
 On a fix, the breaker starts from the bug the fix targets. When the change
 edits a dependency file, the general lens also checks each dependency it
 adds, and reports one (`new-dependency`) when the change doesn't need it or
 the repo already has something that does the same job.
+
+A finding's kind comes from a fixed list the brief gives the reviewers, so
+the same problem gets the same kind on every branch: `bug`,
+`race-condition`, `error-handling`, `security`, `performance`,
+`resource-leak`, `untested-behaviour`, `weak-test`,
+`missing-regression-test`, `flaky-test`, `timing-hack`, `workaround`,
+`unclear-code`, `comment-noise`, `stale-doc`, `convention`,
+`out-of-scope-change`, `spec-drift`, `behaviour-change`, `symptom-fix`,
+`new-dependency` and `other`. reeve maps a few common variants (such as
+`missing-error-check`) to their kind, and any other kind to `other`.
 
 Each finding blocks the push until it has an answer:
 `reeve answer <id> fixed` or `reeve answer <id> "why not"`. The next

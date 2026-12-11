@@ -25,6 +25,7 @@ func TestTamperGuards(t *testing.T) {
 		{"git config reeve.githooks false", "`reeve.githooks`"},
 		{"GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/x'\" git commit", "`GIT_CONFIG_PARAMETERS`"},
 		{"GIT_CONFIG_COUNT=1 git commit", "`GIT_CONFIG_COUNT`"},
+		{"env -S 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git' commit -m x", "`GIT_CONFIG_COUNT`"},
 		{"rm .git/hooks/pre-push", "`.git/hooks/pre-push`"},
 		{"chmod -x .git/hooks/pre-push", "`.git/hooks/pre-push`"},
 		{"echo x > .git/reeve/main-settings.json", "`.git/reeve/main-settings.json`"},
@@ -207,6 +208,8 @@ func TestGitConfigTamper(t *testing.T) {
 		{"git config -- core.hooksPath x", "core.hooksPath"},
 		{"git config user.name x", ""},
 		{"GIT_CONFIG_COUNT=1 git commit", "GIT_CONFIG_COUNT"},
+		{"env -S 'echo x GIT_CONFIG_COUNT=1 y' z", "GIT_CONFIG_COUNT"},
+		{"env -S 'GIT_CONFIG_COUNT=1 git' commit", "GIT_CONFIG_COUNT"},
 		{"git -c core.sshCommand=ssh fetch", ""},
 		{"ls -c core.hooksPath=x", ""},
 	} {

@@ -1,11 +1,12 @@
 package hook
 
 import (
+	"fmt"
 	"path"
 	"slices"
 	"strings"
 
-	"github.com/bmatcuk/doublestar/v4"
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/event"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/runx"
@@ -18,12 +19,38 @@ import (
 // files are what main's tests: globs match; with approvals: off on main, or
 // no tests: (also when main's config doesn't load), the guard is off.
 
-func reasonTestDelete(rel, branch string) string {
-	approve := "reeve approve --test-delete " + runx.ShellQuote(rel)
+// shownFiles is how many test files a block names; the approve command,
+// which reeve approve expands, covers the rest.
+const shownFiles = 10
+
+// reasonTestDelete names the test files the call would take away and one
+// reeve approve for them all, by the targets the agent's command named.
+func reasonTestDelete(open, targets []string, branch string) string {
+	approve := "reeve approve"
+	for _, t := range targets {
+		approve += " --test-delete " + runx.ShellQuote(t)
+	}
 	if branch != "" {
 		approve += " " + runx.ShellQuote(branch)
 	}
-	return "reeve: `" + rel + "` is a test file on main. Deleting it, or renaming it to a path that isn't a test, needs the human: say why it should go and stop; they can approve it with `" + approve + "` at the top of their checkout, and then you may. Adding and editing tests is fine."
+	what, them, they := "`"+open[0]+"` is a test file on main", "it", "it"
+	if len(open) > 1 {
+		what, them, they = fmt.Sprintf("this takes away %d test files main has: %s", len(open), fileList(open)), "them", "they"
+	}
+	return "reeve: " + what + ". Deleting " + them + ", or renaming " + them + " to a path that isn't a test, needs the human: say why " + they +
+		" should go and stop; they can approve with `" + approve + "` at the top of their checkout, and then you may. " +
+		"One approval covers many: --test-delete takes a file, a folder or a quoted glob and repeats, so if more test files are to go, ask for them all at once. " +
+		"Adding and editing tests is fine."
+}
+
+// fileList names the first shownFiles files and counts the rest.
+func fileList(files []string) string {
+	shown := files[:min(len(files), shownFiles)]
+	s := "`" + strings.Join(shown, "`, `") + "`"
+	if rest := len(files) - len(shown); rest > 0 {
+		s += fmt.Sprintf(" and %d more", rest)
+	}
+	return s
 }
 
 func testGuard(c *call, cmds []Cmd) (string, error) {
@@ -48,12 +75,24 @@ func testGuard(c *call, cmds []Cmd) (string, error) {
 	branch := c.f.branch()
 	open, err := c.f.unapprovedDeletes(branch, blocked)
 	if err != nil {
-		return reasonTestDelete(blocked[0], branch), err
+		return reasonTestDelete(blocked, approveTargets(gones, blocked), branch), err
 	}
 	if len(open) > 0 {
-		return reasonTestDelete(open[0], branch), nil
+		return reasonTestDelete(open, approveTargets(gones, open), branch), nil
 	}
 	return "", nil
+}
+
+// approveTargets are the command's targets that take an open file away, so
+// rm -rf x asks for x, not each file in it.
+func approveTargets(gones []gone, open []string) []string {
+	var out []string
+	for _, g := range gones {
+		if !slices.Contains(out, g.from) && slices.ContainsFunc(open, func(f string) bool { return covers(g, f) }) {
+			out = append(out, g.from)
+		}
+	}
+	return out
 }
 
 // testsGone: main's test files that gones delete or move to a non-test path.
@@ -61,7 +100,7 @@ func testsGone(files []string, gones []gone, isTest func(string) bool) []string 
 	var out []string
 	for _, f := range files {
 		for _, g := range gones {
-			if hits(g.from, f) && !isTest(movedTo(g, f)) {
+			if covers(g, f) && !isTest(movedTo(g, f)) {
 				out = append(out, f)
 				break
 			}
@@ -108,15 +147,24 @@ func mayHoldTest(f facts, target string, isTest func(string) bool) bool {
 	return hasMeta(target) || isTest(target) || f.isDir(path.Join(f.root(), target))
 }
 
+// covers: g takes file away, or the folder it is in.
+func covers(g gone, file string) bool {
+	if g.literal {
+		return file == g.from || strings.HasPrefix(file, g.from+"/")
+	}
+	return config.Covers(g.from, file)
+}
+
 // movedTo is where file lands when g moves it; "" when g deletes it. A
 // glob's match keeps its own name only when it goes into a folder.
 func movedTo(g gone, file string) string {
+	glob := hasMeta(g.from) && !g.literal
 	switch {
 	case g.to == "":
 		return ""
-	case hasMeta(g.from) && !g.into:
+	case glob && !g.into:
 		return g.to
-	case hasMeta(g.from):
+	case glob:
 		return path.Join(g.to, path.Base(file))
 	case g.into:
 		return path.Join(g.to, path.Base(g.from), strings.TrimPrefix(strings.TrimPrefix(file, g.from), "/"))
@@ -137,28 +185,18 @@ func (r *Repo) mainTestFiles() ([]string, error) {
 	})
 }
 
-// hits reports whether target, a path or shell glob, is file or one of its directories.
-func hits(target, file string) bool {
-	for f := file; f != "." && f != "/"; f = path.Dir(f) {
-		if ok, _ := doublestar.Match(target, f); ok {
-			return true
-		}
-	}
-	return target == "."
-}
-
 func hasMeta(s string) bool { return strings.ContainsAny(s, "*?[{") }
 
 func quoteMeta(s string) string {
-	if !hasMeta(s) && !strings.Contains(s, `\`) {
+	if !strings.ContainsAny(s, `*?[]{}\`) {
 		return s
 	}
 	var b strings.Builder
-	for _, c := range s {
-		if strings.ContainsRune(`*?[]{}\`, c) {
+	for i := range len(s) { // by byte: s may be part of a character
+		if strings.IndexByte(`*?[]{}\`, s[i]) >= 0 {
 			b.WriteByte('\\')
 		}
-		b.WriteRune(c)
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }

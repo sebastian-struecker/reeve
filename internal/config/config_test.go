@@ -277,6 +277,27 @@ func TestLineString(t *testing.T) {
 	}
 }
 
+func TestCovers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		target, file string
+		want         bool
+	}{
+		{"a_test.go", "a_test.go", true},
+		{"x", "x/y/a_test.go", true},
+		{"x/y", "x/a_test.go", false},
+		{"x/*_test.go", "x/a_test.go", true},
+		{"x/*_test.go", "x/y/a_test.go", false},
+		{"src/**/*.test.ts", "src/a/b/c.test.ts", true},
+		{".", "x/a_test.go", true},
+		{"xy", "x/a_test.go", false},
+	} {
+		if got := Covers(tc.target, tc.file); got != tc.want {
+			t.Errorf("%s %s: %v", tc.target, tc.file, got)
+		}
+	}
+}
+
 func TestIsTestFile(t *testing.T) {
 	t.Parallel()
 	c := &Config{Tests: []string{"**/*_test.go", "e2e/**"}}

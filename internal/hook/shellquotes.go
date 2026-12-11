@@ -12,7 +12,7 @@ func (p *parser) backslash() {
 	// Backslash-newline joins lines; it starts no word.
 	if p.src[p.i+1] != '\n' {
 		p.inWord = true
-		p.word.WriteByte(p.src[p.i+1])
+		p.addQuoted(p.src[p.i+1 : p.i+2])
 	}
 	p.i += 2
 }
@@ -24,40 +24,60 @@ func (p *parser) singleQuoted() {
 	if end < 0 {
 		end = len(p.src) - p.i
 	}
-	p.word.WriteString(p.src[p.i : p.i+end])
-	p.i += end + 1
+	p.addQuoted(p.src[p.i : p.i+end])
+	p.i = min(p.i+end+1, len(p.src))
 }
 
 func (p *parser) backquoted() {
 	body := p.until('`')
 	p.nested(body)
-	p.word.WriteString("`" + body + "`")
+	p.add("`" + body + "`")
 }
 
 func (p *parser) dollar() {
 	rest := p.src[p.i:]
 	switch {
 	case strings.HasPrefix(rest, "$'"):
+		p.ansiC()
+	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
 		p.i += 2
-		for p.i < len(p.src) && p.src[p.i] != '\'' {
-			if p.src[p.i] == '\\' && p.i+1 < len(p.src) {
-				p.i++
-			}
-			p.word.WriteByte(p.src[p.i])
+		p.add("$(" + p.balanced(')') + ")")
+	case strings.HasPrefix(rest, "$("):
+		p.add("$(" + p.sub(p.i+2) + ")")
+	case strings.HasPrefix(rest, "${"):
+		p.i += 2
+		p.add("${" + p.balanced('}') + "}")
+	default:
+		p.add("$")
+		p.i++
+	}
+}
+
+// ansiC reads $'…' as bash does: a backslash hides the next character from
+// the closing quote, then the escapes inside are decoded; a NUL ends the text.
+func (p *parser) ansiC() {
+	p.inWord = true
+	p.i += 2
+	start := p.i
+	for p.i < len(p.src) && p.src[p.i] != '\'' {
+		if p.src[p.i] == '\\' {
 			p.i++
 		}
 		p.i++
-	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
-		p.i += 2
-		p.word.WriteString("$(" + p.balanced(')') + ")")
-	case strings.HasPrefix(rest, "$("):
-		p.word.WriteString("$(" + p.sub(p.i+2) + ")")
-	case strings.HasPrefix(rest, "${"):
-		p.i += 2
-		p.word.WriteString("${" + p.balanced('}') + "}")
-	default:
-		p.word.WriteByte('$')
-		p.i++
+	}
+	body := p.src[start:min(p.i, len(p.src))]
+	p.i = min(p.i+1, len(p.src)) // past the closing quote, if there is one
+	for i := 0; i < len(body); {
+		text, next := body[i:i+1], i+1
+		if body[i] == '\\' && next < len(body) {
+			text, next = ansiCEscape(body, next)
+		}
+		if nul := strings.IndexByte(text, 0); nul >= 0 {
+			p.addQuoted(text[:nul])
+			return
+		}
+		p.addQuoted(text)
+		i = next
 	}
 }
 
@@ -73,25 +93,25 @@ func (p *parser) doubleQuoted() {
 		case '\\':
 			if p.i+1 < len(p.src) && strings.IndexByte("\"\\$`\n", p.src[p.i+1]) >= 0 {
 				if p.src[p.i+1] != '\n' {
-					p.word.WriteByte(p.src[p.i+1])
+					p.addQuoted(p.src[p.i+1 : p.i+2])
 				}
 				p.i += 2
 				continue
 			}
-			p.word.WriteByte(c)
+			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		case '`':
 			p.i++
 			p.backquoted()
 		case '$':
 			if strings.HasPrefix(p.src[p.i:], "$'") { // not special inside "…"
-				p.word.WriteByte('$')
+				p.addQuoted("$")
 				p.i++
 				continue
 			}
 			p.dollar()
 		default:
-			p.word.WriteByte(c)
+			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
 		}
 	}
@@ -106,7 +126,7 @@ func (p *parser) until(b byte) string {
 		p.i++
 	}
 	end := min(p.i, len(p.src))
-	p.i = end + 1
+	p.i = min(end+1, len(p.src))
 	return p.src[start:end]
 }
 

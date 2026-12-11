@@ -163,19 +163,19 @@ func TestTransfers(t *testing.T) {
 		args []string
 		want []gone
 	}{
-		{[]string{"a", "b"}, []gone{{"a", "b", false}}},
-		{[]string{"a", "into"}, []gone{{"a", "into", true}}},
-		{[]string{"a", "b/"}, []gone{{"a", "b/", true}}},
-		{[]string{"a", "b", "new"}, []gone{{"a", "new", true}, {"b", "new", true}}},
-		{[]string{"-t", "d", "a"}, []gone{{"a", "d", true}}},
-		{[]string{"--suffix", ".bak", "a", "b"}, []gone{{"a", "b", false}}},
-		{[]string{"--suffix=.bak", "a", "b"}, []gone{{"a", "b", false}}},
-		{[]string{"-ft", "/tmp", "x_test.go"}, []gone{{"x_test.go", "/tmp", true}}}, // -t grouped with other flags
-		{[]string{"-vtd", "a"}, []gone{{"a", "d", true}}},
-		{[]string{"--target-directory=d", "a"}, []gone{{"a", "d", true}}},
-		{[]string{"-fS", ".bak", "a", "b"}, []gone{{"a", "b", false}}},
-		{[]string{"-St", "a", "b"}, []gone{{"a", "b", false}}}, // t is -S's value
-		{[]string{"--", "-t", "b"}, []gone{{"-t", "b", false}}},
+		{[]string{"a", "b"}, []gone{{from: "a", to: "b"}}},
+		{[]string{"a", "into"}, []gone{{from: "a", to: "into", into: true}}},
+		{[]string{"a", "b/"}, []gone{{from: "a", to: "b/", into: true}}},
+		{[]string{"a", "b", "new"}, []gone{{from: "a", to: "new", into: true}, {from: "b", to: "new", into: true}}},
+		{[]string{"-t", "d", "a"}, []gone{{from: "a", to: "d", into: true}}},
+		{[]string{"--suffix", ".bak", "a", "b"}, []gone{{from: "a", to: "b"}}},
+		{[]string{"--suffix=.bak", "a", "b"}, []gone{{from: "a", to: "b"}}},
+		{[]string{"-ft", "/tmp", "x_test.go"}, []gone{{from: "x_test.go", to: "/tmp", into: true}}}, // -t grouped with other flags
+		{[]string{"-vtd", "a"}, []gone{{from: "a", to: "d", into: true}}},
+		{[]string{"--target-directory=d", "a"}, []gone{{from: "a", to: "d", into: true}}},
+		{[]string{"-fS", ".bak", "a", "b"}, []gone{{from: "a", to: "b"}}},
+		{[]string{"-St", "a", "b"}, []gone{{from: "a", to: "b"}}}, // t is -S's value
+		{[]string{"--", "-t", "b"}, []gone{{from: "-t", to: "b"}}},
 		{[]string{"a"}, nil},
 	} {
 		if got := transfers(root, tc.args, isDir); !reflect.DeepEqual(got, tc.want) {

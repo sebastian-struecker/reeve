@@ -37,6 +37,21 @@ func Real(p string) string {
 	return p
 }
 
+// RealPrefix is p with the symlinks of its deepest folder that exists
+// resolved, for a path whose end may be gone already.
+func RealPrefix(p string) string {
+	rest := ""
+	for d := filepath.Clean(p); ; d = filepath.Dir(d) {
+		if resolved, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(resolved, rest)
+		}
+		if filepath.Dir(d) == d {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(d), rest)
+	}
+}
+
 // Remove removes the file at p; a file that isn't there is no error.
 func Remove(p string) error {
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {

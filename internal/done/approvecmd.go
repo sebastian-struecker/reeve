@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -21,7 +23,8 @@ import (
 type ApproveOptions struct {
 	Dir    string
 	Branch string // "" is the current branch
-	// TestDeletes are test files main has to approve deleting beforehand.
+	// TestDeletes approve deleting beforehand the test files main has at
+	// each: a file, a folder or a glob, from Dir.
 	TestDeletes []string
 	Stdin       io.Reader
 	Stdout      io.Writer
@@ -83,59 +86,145 @@ func pendingAsking(t target) (asking, error) {
 	}, nil
 }
 
-// testDeletesAsking: each path must be a test file main has; the approval
-// holds for it as main has it now.
-func testDeletesAsking(t target, paths []string) (asking, error) {
+// testDeletesAsking: each target is a test file main has, or a folder or
+// glob that holds some; the approval holds for each as main has it now.
+func testDeletesAsking(t target, targets []string) (asking, error) {
 	settings, err := config.Load(t.root)
 	if err != nil {
 		return asking{}, err
 	}
-	a := asking{
-		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
-		after:  "The agent may delete them now; reeve done won't ask about them again.",
+	files, err := gitx.ListFiles(t.root, gitx.BranchRef(gitx.DefaultBranch))
+	if err != nil {
+		return asking{}, err
+	}
+	paths, err := testsUnder(files, targets, settings.IsTestFile)
+	if err != nil {
+		return asking{}, err
+	}
+	specs := make([]string, len(paths))
+	for i, p := range paths {
+		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + p
+	}
+	objs, err := gitx.Objects(t.root, specs...)
+	if err != nil {
+		return asking{}, err
 	}
 	onMain := map[string][]byte{}
-	for _, p := range paths {
-		objs, err := gitx.Objects(t.root, gitx.BranchRef(gitx.DefaultBranch)+":"+p)
-		if err != nil || len(objs) != 1 || objs[0].Type != "blob" {
-			return asking{}, fmt.Errorf("%s isn't a file on %s", p, gitx.DefaultBranch)
-		}
-		if !settings.IsTestFile(p) {
-			return asking{}, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", p)
-		}
-		onMain[p] = objs[0].Data
+	for i, p := range paths {
+		onMain[p] = objs[i].Data
 	}
-	a.items = testItems(paths, onMain)
-	return a, nil
+	return asking{
+		items:  testItems(paths, onMain),
+		header: fmt.Sprintf("Test files main has that %s may delete or rename away:", t.branch),
+		after:  "The agent may delete them now; reeve done won't ask about them again.",
+	}, nil
 }
 
-// absPaths makes the paths absolute from dir, with symlinks in their
-// folders resolved as git resolves the repo's root; the files themselves may
-// be gone already.
-func absPaths(dir string, ps []string) []string {
-	out := make([]string, len(ps))
-	for i, p := range ps {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
+// testsUnder: main's test files the targets cover, each once; a target that
+// covers none is an error.
+func testsUnder(files, targets []string, isTest func(string) bool) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, tg := range targets {
+		found := false
+		for _, f := range files {
+			if isTest(f) && under(tg, f) {
+				found = true
+				if !seen[f] {
+					seen[f] = true
+					out = append(out, f)
+				}
+			}
 		}
-		out[i] = filepath.Join(fsx.Real(filepath.Dir(p)), filepath.Base(p))
+		if !found {
+			return nil, coversNone(tg, files)
+		}
+	}
+	return out, nil
+}
+
+// under: target is file or one of its folders, as a plain path, which may
+// hold brackets (app/[id]), or as a glob. Both readings count, so app/[id]
+// also covers app/i/…; the human sees every file before saying yes.
+func under(target, file string) bool {
+	return file == target || strings.HasPrefix(file, target+"/") || config.Covers(target, file)
+}
+
+func coversNone(target string, files []string) error {
+	switch {
+	case slices.Contains(files, target):
+		return fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", target)
+	case hasGlob(target) && !doublestar.ValidatePattern(target):
+		return fmt.Errorf("%s isn't a valid glob", target)
+	}
+	return fmt.Errorf("%s isn't a test file on %s, nor a folder or glob that holds one", target, gitx.DefaultBranch)
+}
+
+// typedPath is a --test-delete path made absolute: a file or folder, and
+// for a glob the pattern below that folder.
+type typedPath struct{ abs, glob string }
+
+// absPaths makes the paths absolute from dir, with symlinks resolved as git
+// resolves the repo's root, as far as the folders still exist; the files may
+// be gone already. A glob is split at its first pattern, which is looked for
+// only in what was typed, not in dir.
+func absPaths(dir string, ps []string) []typedPath {
+	out := make([]typedPath, len(ps))
+	for i, p := range ps {
+		fixed, glob := filepath.Clean(p), ""
+		if hasGlob(p) {
+			fixed, glob = doublestar.SplitPattern(filepath.ToSlash(p)) // unescapes fixed
+			fixed = filepath.FromSlash(fixed)
+		}
+		// A named file may itself be a link, which names it; "." and ".."
+		// name a folder, which resolves whole, as dir may be a link.
+		whole := glob != "" || fixed == "." || filepath.Base(fixed) == ".."
+		if !filepath.IsAbs(fixed) {
+			fixed = filepath.Join(dir, fixed)
+		}
+		if whole {
+			out[i] = typedPath{fsx.RealPrefix(fixed), glob}
+		} else {
+			out[i] = typedPath{filepath.Join(fsx.RealPrefix(filepath.Dir(fixed)), filepath.Base(fixed)), ""}
+		}
 	}
 	return out
 }
 
-// repoPaths: the absolute paths as slash paths from root, each once.
-func repoPaths(root string, abs []string) ([]string, error) {
+func hasGlob(s string) bool { return strings.ContainsAny(s, "*?[{") }
+
+// repoPaths: the paths as slash paths from root, each once; the root itself
+// is ".". A glob's folder is escaped again, so app/\[id\]/* stays literal.
+func repoPaths(root string, typed []typedPath) ([]string, error) {
 	var out []string
-	for _, p := range abs {
-		rel, err := filepath.Rel(root, p)
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p, root)
+	for _, p := range typed {
+		rel, err := filepath.Rel(root, p.abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p.abs, root)
 		}
-		if rel = filepath.ToSlash(rel); !slices.Contains(out, rel) {
+		if rel = filepath.ToSlash(rel); p.glob != "" {
+			rel = path.Join(escapeGlob(rel), p.glob)
+		}
+		if !slices.Contains(out, rel) {
 			out = append(out, rel)
 		}
 	}
 	return out, nil
+}
+
+// escapeGlob makes s match itself as a doublestar pattern. SplitPattern
+// unescapes only glob characters, so a folder typed as a\b reads as a\\b
+// here, a folder named a\b, where doublestar alone would read ab; only a
+// Linux file name with a backslash tells them apart.
+func escapeGlob(s string) string {
+	var b strings.Builder
+	for i := range len(s) { // by byte: a name needn't be UTF-8
+		if strings.IndexByte(`*?[]{}\`, s[i]) >= 0 {
+			b.WriteByte('\\')
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.

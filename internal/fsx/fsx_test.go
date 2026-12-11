@@ -59,3 +59,27 @@ func TestRemove(t *testing.T) {
 		t.Error("file still there")
 	}
 }
+
+func TestRealPrefix(t *testing.T) {
+	t.Parallel()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(base, "real")
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dst, filepath.Join(base, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		filepath.Join(base, "link"):              dst,
+		filepath.Join(base, "link", "gone", "a"): filepath.Join(dst, "gone", "a"),
+		filepath.Join(base, "real", "b"):         filepath.Join(dst, "b"),
+	} {
+		if got := RealPrefix(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}

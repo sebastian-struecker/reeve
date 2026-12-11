@@ -100,7 +100,7 @@ func transfers(dir string, args []string, isDir func(string) bool) []gone {
 	var out []gone
 	if t := targetDir(args); t != "" {
 		for _, s := range ops {
-			out = append(out, gone{s, t, true})
+			out = append(out, gone{from: s, to: t, into: true})
 		}
 		return out
 	}
@@ -110,7 +110,7 @@ func transfers(dir string, args []string, isDir func(string) bool) []gone {
 	dst, srcs := ops[len(ops)-1], ops[:len(ops)-1]
 	into := strings.HasSuffix(dst, "/") || isDir(absIn(dir, dst)) || len(srcs) > 1
 	for _, s := range srcs {
-		out = append(out, gone{s, dst, into})
+		out = append(out, gone{from: s, to: dst, into: into})
 	}
 	return out
 }
@@ -138,10 +138,8 @@ func gitDir(dir string, args []string) string {
 // target resolves only word's fixed part against dir, keeping its glob; ok is
 // false when it can't be resolved or lies outside the repo.
 func target(f facts, dir, word string) (string, bool) {
-	if strings.HasPrefix(word, "/") {
-		dir = "/"
-	}
-	if word == "" || dir == "" || strings.ContainsAny(word, "$`") || strings.HasPrefix(word, "~") {
+	dir, ok := wordDir(dir, word)
+	if !ok {
 		return "", false
 	}
 	fixed, glob := word, ""
@@ -157,6 +155,25 @@ func target(f facts, dir, word string) (string, bool) {
 		rel = path.Join(rel, glob)
 	}
 	return rel, true
+}
+
+// literalTarget is word as a plain path, which is what the shell passes when
+// the word was quoted: 'app/[id]' names that folder, not app/i or app/d.
+func literalTarget(f facts, dir, word string) (string, bool) {
+	dir, ok := wordDir(dir, word)
+	if !ok {
+		return "", false
+	}
+	return f.rel(filepath.Join(dir, word))
+}
+
+// wordDir is the folder word is read from; ok is false for a word the shell
+// must work out ($VAR, ~user).
+func wordDir(dir, word string) (string, bool) {
+	if strings.HasPrefix(word, "/") {
+		dir = "/"
+	}
+	return dir, word != "" && dir != "" && !strings.ContainsAny(word, "$`") && !strings.HasPrefix(word, "~")
 }
 
 func absIn(dir, p string) string {
@@ -197,8 +214,9 @@ func option(a string, withValue map[string]bool) (opt, val string, inWord bool) 
 		return a, "", false
 	}
 	if strings.HasPrefix(a, "--") {
-		if o, v, ok := strings.Cut(a, "="); ok && withValue[o] {
-			return o, v, true
+		name, v, inWord := strings.Cut(a, "=")
+		if o := longOpt(name, withValue); withValue[o] {
+			return o, v, inWord
 		}
 		return "", "", false
 	}
@@ -208,6 +226,27 @@ func option(a string, withValue map[string]bool) (opt, val string, inWord bool) 
 		}
 	}
 	return "", "", false
+}
+
+// longOpt is the long option name is, or the one it is a prefix of, as
+// getopt_long reads an abbreviation; "" when it names none or several.
+func longOpt(name string, known map[string]bool) string {
+	if name == "--" {
+		return "" // the end of the options, not a prefix of each
+	}
+	if _, ok := known[name]; ok {
+		return name
+	}
+	found := ""
+	for k := range known {
+		if strings.HasPrefix(k, "--") && strings.HasPrefix(k, name) {
+			if found != "" {
+				return ""
+			}
+			found = k
+		}
+	}
+	return found
 }
 
 // targetDir is the folder -t or --target-directory names, "" without one.

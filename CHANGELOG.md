@@ -8,6 +8,37 @@ versions, and each such change is listed here.
 
 - Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use
   when decoding JSON).
+- One `reeve approve --test-delete` covers many test files: it takes a
+  folder or a quoted glob as well as a file (`--test-delete src/entry`,
+  `--test-delete 'src/**/*.test.ts'`) and asks once for every test file
+  main has there. When the guard blocks a command that takes several test
+  files away, it names them all and one command for them, by the folder or
+  glob the agent used, instead of the first file alone (the first ten,
+  and a count of the rest), and tells the agent to ask for all the tests
+  it means to move at once. A path with brackets, such as Next.js's
+  `app/[id]`, is taken as the path it names as well as a glob.
+- The test guard no longer lets through a path whose glob characters are
+  quoted or escaped, whole or in part, such as
+  `rm 'app/[id]/page.test.tsx'` or `rm -rf 'app/[id]'/*`; it read the
+  brackets as a pattern that didn't match the file.
+- A Bash call with an unclosed quote inside `$(…)` or `<(…)`, such as
+  `` echo $(` `` or `echo $('`, or one ending in a wrapper's option that
+  takes a value, such as `env -u`, no longer crashes the hook, which let
+  the whole call through unchecked, earlier commands included.
+- An internal error that keeps the guards from checking a tool call now
+  denies the call and is logged in `.git/reeve/hook-errors.log`, as a call
+  reeve can't read is denied; before, the call went through unchecked.
+  Other hook events still never block.
+- The guards read a wrapper's options as the wrapper does: one that takes
+  a value at the end of a bundle (`sudo -iu root git push`), the long and
+  abbreviated forms (`sudo --user root`, `env --uns X`), `time -o`, and
+  `env -S 'git push'`, whose value is the command, split by env's own
+  rules, with its `GIT_CONFIG_*` assignments. They took the value
+  for the command, or skipped the command, and let the real one through.
+  An `env -S` value with a `$`, or one env refuses, is now blocked: what
+  it runs depends on the variables, so reeve can't check it.
+- The guards decode `$'…'` as bash does (`git $'\x70ush'` is `git push`)
+  and read the body of `function f { …; }`; both hid a command from them.
 
 ## 0.21.0
 

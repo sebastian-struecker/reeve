@@ -3,12 +3,14 @@ package done
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
@@ -83,6 +85,7 @@ func TestApproveTestDeletes(t *testing.T) {
 		"a_test.go":       "package a\n",
 		"a.go":            "package a\n",
 		"x/b_test.go":     "package x\n",
+		"x/c_test.go":     "package x\n",
 	})
 	testenv.Git(t, dir, "branch", "fix/y")
 	approveIn := func(in string, paths ...string) (int, string, error) {
@@ -94,7 +97,7 @@ func TestApproveTestDeletes(t *testing.T) {
 	approve := func(paths ...string) (int, string, error) { return approveIn(dir, paths...) }
 	for _, tc := range []struct{ path, err string }{
 		{"a.go", "isn't a test file by main's tests: globs"},
-		{"gone_test.go", "isn't a file on main"},
+		{"gone_test.go", "isn't a test file on main, nor a folder or glob"},
 	} {
 		if _, _, err := approve(tc.path); err == nil || !strings.Contains(err.Error(), tc.err) {
 			t.Errorf("%s: %v", tc.path, err)
@@ -116,25 +119,113 @@ func TestApproveTestDeletes(t *testing.T) {
 	if code, out, err = approveIn(filepath.Join(dir, "x"), "b_test.go"); code != ExitOK || err != nil || !strings.Contains(out, "x/b_test.go") {
 		t.Errorf("from x/: %d %v\n%s", code, err, out)
 	}
+	// A folder or a glob approves every test file it holds in one go.
+	if code, out, err = approve("x/*_test.go"); code != ExitOK || err != nil || !strings.Contains(out, "x/c_test.go") ||
+		strings.Contains(out, "x/b_test.go") || !strings.Contains(out, "Approved 1 item.") {
+		t.Errorf("glob: %d %v\n%s", code, err, out)
+	}
+	if _, out, _ = approve("x"); !strings.Contains(out, "Nothing on fix/y waits") {
+		t.Errorf("folder, all approved: %s", out)
+	}
+}
+
+func TestTestsUnder(t *testing.T) {
+	t.Parallel()
+	files := []string{"a.go", "a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "docs/readme.md", "app/[id]/e_test.go"}
+	isTest := func(f string) bool { return strings.HasSuffix(f, "_test.go") }
+	for _, tc := range []struct {
+		name    string
+		targets []string
+		want    []string
+		err     string
+	}{
+		{"a file", []string{"a_test.go"}, []string{"a_test.go"}, ""},
+		{"a folder", []string{"x"}, []string{"x/b_test.go", "x/c_test.go", "x/y/d_test.go"}, ""},
+		{"a glob", []string{"x/*_test.go"}, []string{"x/b_test.go", "x/c_test.go"}, ""},
+		{"each once", []string{"x/y", "x"}, []string{"x/y/d_test.go", "x/b_test.go", "x/c_test.go"}, ""},
+		{"brackets in a file's name", []string{"app/[id]/e_test.go"}, []string{"app/[id]/e_test.go"}, ""},
+		{"brackets in a folder's name", []string{"app/[id]"}, []string{"app/[id]/e_test.go"}, ""},
+		{"escaped brackets in a glob", []string{`app/\[id\]/*_test.go`}, []string{"app/[id]/e_test.go"}, ""},
+		{"the whole repo", []string{"."}, []string{"a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "app/[id]/e_test.go"}, ""},
+		{"a bad glob", []string{"x/["}, nil, "isn't a valid glob"},
+		{"not a test", []string{"a.go"}, nil, "isn't a test file by main's tests: globs"},
+		{"a folder without tests", []string{"docs"}, nil, "nor a folder or glob that holds one"},
+		{"nothing there", []string{"gone_test.go"}, nil, "nor a folder or glob that holds one"},
+	} {
+		got, err := testsUnder(files, tc.targets, isTest)
+		if !slices.Equal(got, tc.want) || (err == nil) != (tc.err == "") || (err != nil && !strings.Contains(err.Error(), tc.err)) {
+			t.Errorf("%s: %q %v", tc.name, got, err)
+		}
+	}
 }
 
 func TestRepoPaths(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		abs  []string
-		want []string
-		err  bool
+		name  string
+		typed []typedPath
+		want  []string
+		err   bool
 	}{
-		{"in the repo", []string{"/r/a_test.go", "/r/x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}, false},
-		{"each once", []string{"/r/a_test.go", "/r/a_test.go"}, []string{"a_test.go"}, false},
-		{"outside", []string{"/other/a_test.go"}, nil, true},
-		{"the root", []string{"/r"}, nil, true},
-		{"a sibling with the root's prefix", []string{"/rr/a_test.go"}, nil, true},
+		{"in the repo", []typedPath{{abs: "/r/a_test.go"}, {abs: "/r/x/b_test.go"}}, []string{"a_test.go", "x/b_test.go"}, false},
+		{"each once", []typedPath{{abs: "/r/a_test.go"}, {abs: "/r/a_test.go"}}, []string{"a_test.go"}, false},
+		{"outside", []typedPath{{abs: "/other/a_test.go"}}, nil, true},
+		{"the root", []typedPath{{abs: "/r"}}, []string{"."}, false},
+		{"a sibling with the root's prefix", []typedPath{{abs: "/rr/a_test.go"}}, nil, true},
+		{"a glob", []typedPath{{abs: "/r/x", glob: "*_test.go"}}, []string{"x/*_test.go"}, false},
+		{"a glob at the root", []typedPath{{abs: "/r", glob: "*_test.go"}}, []string{"*_test.go"}, false},
+		{"a glob's folder stays literal", []typedPath{{abs: "/r/app/[id]", glob: "*.test.ts"}}, []string{`app/\[id\]/*.test.ts`}, false},
+		{"a folder's name that isn't UTF-8", []typedPath{{abs: "/r/\xff[1]", glob: "*"}}, []string{"\xff\\[1\\]/*"}, false},
 	} {
-		got, err := repoPaths("/r", tc.abs)
+		got, err := repoPaths("/r", tc.typed)
 		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v %v", tc.name, got, err)
+		}
+	}
+}
+
+// Boundary: symlinks on the file system. A glob's folders resolve up to its
+// first pattern, as a file's do, so a checkout reached by a link still matches.
+func TestAbsPaths(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	base := fsx.Real(t.TempDir())
+	dst := filepath.Join(base, "real")
+	if err := os.MkdirAll(filepath.Join(dst, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(dst, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("x", filepath.Join(dst, "l_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	// A glob character in the folder reeve runs in is part of a name.
+	odd := filepath.Join(base, "p[1]")
+	if err := os.MkdirAll(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dst, filepath.Join(odd, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, dir, typed, want string
+	}{
+		{"a file", link, "a_test.go", "a_test.go"},
+		{"a linked test file keeps its name", link, "l_test.go", "l_test.go"},
+		{"a glob", link, "x/*_test.go", "x/*_test.go"},
+		{"a glob below a pattern", link, "x/**/b/*.go", "x/**/b/*.go"},
+		{"a folder that is gone", link, "app/[id]/c.test.ts", "app/[id]/c.test.ts"},
+		{"escaped brackets stay escaped", link, `app/\[id\]/*.test.ts`, `app/\[id\]/*.test.ts`},
+		{"the root, from a link", link, ".", "."},
+		{"the root, from below", filepath.Join(link, "x"), "..", "."},
+		{"a glob under p[1]", filepath.Join(odd, "link"), "x/*_test.go", "x/*_test.go"},
+		{"a file under p[1]", filepath.Join(odd, "link"), "a_test.go", "a_test.go"},
+	} {
+		got, err := repoPaths(dst, absPaths(tc.dir, []string{tc.typed}))
+		if err != nil || !slices.Equal(got, []string{tc.want}) {
+			t.Errorf("%s: %q %v", tc.name, got, err)
 		}
 	}
 }

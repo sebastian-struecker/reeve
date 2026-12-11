@@ -2,6 +2,7 @@ package hook
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -122,14 +123,36 @@ func TestStripWrappers(t *testing.T) {
 		{"nice's old form", []string{"nice", "-10", "git", "push"}, []string{"git", "push"}},
 		{"timeout -k in its word", []string{"timeout", "-k5", "5", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
-		{"a value env refuses, with words after it", []string{"env", "-S", `a\q`, "git", "push"}, []string{"git", "push"}},
 		{"env -S giving more words than it takes", []string{"env", "-S", "echo a b c d"}, []string{"echo", "a", "b", "c", "d"}},
 		{"env -S's \\_ separating words", []string{"env", "-S", `git\_push`}, []string{"git", "push"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got, _ := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
-				t.Errorf("stripWrappers(%q) = %q, want %q", tc.words, got, tc.want)
+			got, _, ok := stripWrappers(tc.words)
+			if !ok || !slices.Equal(got, tc.want) {
+				t.Errorf("stripWrappers(%q) = %q, %v; want %q, true", tc.words, got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestStripWrappersUnchecked(t *testing.T) {
+	t.Parallel()
+	for _, words := range [][]string{
+		{"env", "-S", "${X} git", "push"},
+		{"env", "-S", "a $b"},
+		{"env", "-S", `\$x`},
+		{"env", "-S", "'$x'"},
+		{"env", "-S", `a\q`, "git", "push"},
+		{"env", "-S", "a 'b"},
+		{"env", "--split-string=$X"},
+		{"sudo", "env", "-iS", "${X}"},
+		{"env", "-S", "env -S '${X}'"},
+	} {
+		t.Run(strings.Join(words, " "), func(t *testing.T) {
+			t.Parallel()
+			if got, _, ok := stripWrappers(words); ok {
+				t.Errorf("stripWrappers(%q) = %q, true; want false", words, got)
 			}
 		})
 	}
@@ -149,7 +172,7 @@ func TestStripWrappersDropped(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, got := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
+			if _, got, _ := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
 				t.Errorf("stripWrappers(%q) dropped %q, want %q", tc.words, got, tc.want)
 			}
 		})

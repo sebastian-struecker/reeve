@@ -35,6 +35,8 @@ versions, and each such change is listed here.
   `env -S 'git push'`, whose value is the command, split by env's own
   rules, with its `GIT_CONFIG_*` assignments. They took the value
   for the command, or skipped the command, and let the real one through.
+  An `env -S` value with a `$`, or one env refuses, is now blocked: what
+  it runs depends on the variables, so reeve can't check it.
 
 ## 0.21.0
 

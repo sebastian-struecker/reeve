@@ -36,8 +36,15 @@ func reasonBare(cmd, redirect string) string {
 	return fmt.Sprintf("reeve: `%s` is a bare command in this repo (.reeve/config.yaml on main): %s", cmd, redirect)
 }
 
+func reasonEnvSplit() string {
+	return "reeve: reeve can't check what `env -S` runs here: its value expands a variable or isn't one env accepts. Run the command without `env -S`." + reportAndStop
+}
+
 func commandGuards(c *call, cmds []Cmd) string {
 	for _, cmd := range cmds {
+		if cmd.Unchecked {
+			return reasonEnvSplit()
+		}
 		if key, ok := gitConfigTamper(cmd); ok {
 			return reasonGitConfig(key)
 		}
@@ -184,7 +191,9 @@ func effective(cmds []Cmd) []Cmd {
 func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 	var out []Cmd
 	for _, c := range cmds {
-		c.Words, c.Stripped = stripWrappers(c.Words)
+		var ok bool
+		c.Words, c.Stripped, ok = stripWrappers(c.Words)
+		c.Unchecked = !ok
 		out = append(out, c)
 		if depth >= 3 || len(c.Words) == 0 {
 			continue
@@ -262,36 +271,40 @@ var wrapperOpts = map[string]map[string]bool{
 
 // stripWrappers returns the command under the wrappers and the words it
 // dropped. They are listed, not counted, as an -S value can split into more
-// words than it replaces.
-func stripWrappers(w []string) (rest, dropped []string) {
+// words than it replaces. ok is false for an -S value it can't read.
+func stripWrappers(w []string) (rest, dropped []string, ok bool) {
 	for len(w) > 0 {
 		head := w[0]
 		if reserved[head] || isAssignment(head) {
 			dropped, w = append(dropped, head), w[1:]
 			continue
 		}
-		opts, ok := wrapperOpts[filepath.Base(head)]
-		if !ok {
-			return w, dropped
+		opts, wrapper := wrapperOpts[filepath.Base(head)]
+		if !wrapper {
+			return w, dropped, true
 		}
 		var opt []string
-		w, opt = skipOptions(w[1:], opts)
+		w, opt, ok = skipOptions(w[1:], opts)
 		dropped = append(append(dropped, head), opt...)
+		if !ok {
+			return nil, dropped, false
+		}
 		if filepath.Base(head) == "timeout" && len(w) > 0 {
 			dropped, w = append(dropped, w[0]), w[1:] // the duration
 		}
 	}
-	return w, dropped
+	return w, dropped, true
 }
 
 // skipOptions drops a wrapper's options and their values. env's -S value
 // is a command line: its words take its place, options first, as env reads
-// them (env -S 'git push').
-func skipOptions(w []string, opts map[string]bool) (rest, dropped []string) {
+// them (env -S 'git push'). ok is false for a value with a $, whose words
+// depend on the variables, or one env refuses.
+func skipOptions(w []string, opts map[string]bool) (rest, dropped []string, ok bool) {
 	for len(w) > 0 && strings.HasPrefix(w[0], "-") {
 		dropped = append(dropped, w[0])
 		if w[0] == "--" {
-			return w[1:], dropped
+			return w[1:], dropped, true
 		}
 		o, v, inWord := option(w[0], opts)
 		w = w[1:]
@@ -300,20 +313,20 @@ func skipOptions(w []string, opts map[string]bool) (rest, dropped []string) {
 		}
 		if !inWord {
 			if len(w) == 0 {
-				return nil, dropped // the option ends the command
+				return nil, dropped, true // the option ends the command
 			}
 			v, w = w[0], w[1:]
 			dropped = append(dropped, v)
 		}
 		if o == "-S" || o == "--split-string" {
-			// A value env refuses runs nothing; the words after it are checked
-			// all the same, which can only block more.
-			if split, ok := envSplit(v); ok {
-				w = append(split, w...)
+			split, ok := envSplit(v)
+			if !ok || strings.Contains(v, "$") {
+				return nil, dropped, false
 			}
+			w = append(split, w...)
 		}
 	}
-	return w, dropped
+	return w, dropped, true
 }
 
 func isAssignment(w string) bool {

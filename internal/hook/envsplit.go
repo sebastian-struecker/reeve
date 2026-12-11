@@ -13,9 +13,7 @@ type envSplitter struct {
 }
 
 // envSplit splits an env -S value into words; ok is false where env refuses
-// the value and runs nothing. It reads each ${VAR} as empty: then a # after
-// it starts a comment, which can hide nothing from the guards, and a value
-// refused this way is refused whatever the variables hold.
+// the value, and for any $: what env makes of ${VAR} depends on the variable.
 func envSplit(s string) (words []string, ok bool) {
 	var e envSplitter
 	for i := 0; i < len(s); i++ {
@@ -36,26 +34,12 @@ func envSplit(s string) (words []string, ok bool) {
 		case e.quote == 0 && c == '#' && !e.inWord:
 			return e.end(), true
 		case c == '$':
-			end, ok := expansionEnd(s[i:])
-			if !ok {
-				return nil, false
-			}
-			i += end
+			return nil, false
 		default:
 			e.add(c)
 		}
 	}
 	return e.finish(e.quote == 0)
-}
-
-// expansionEnd is the index of the } that ends the ${VAR} s starts with;
-// env refuses any other $.
-func expansionEnd(s string) (int, bool) {
-	end := strings.IndexByte(s, '}')
-	if !strings.HasPrefix(s, "${") || end < 0 || !isAssignment(s[2:end]+"=") {
-		return 0, false
-	}
-	return end, true
 }
 
 // singleQuoted reads s[i] inside single quotes and returns the index read up to.

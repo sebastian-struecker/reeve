@@ -33,30 +33,19 @@ func TestEnvSplit(t *testing.T) {
 		{"a;b|c&d", []string{"a;b|c&d"}, true},
 		{"''", []string{""}, true},
 		{"a''b", []string{"ab"}, true},
-		// ${VAR} reads as empty.
-		{"${HOME}/x", []string{"/x"}, true},
-		{"a${X}b c", []string{"ab", "c"}, true},
-		{"${X} b", []string{"b"}, true},
-		{`"${X}" b`, []string{"", "b"}, true},
-		{"${_a1}x", []string{"x"}, true},
-		{`git push ${U}#\q`, []string{"git", "push"}, true},
-		{`${U}#a b\q`, nil, true},
-		{"${X}x#y z", []string{"x#y", "z"}, true},
+		{`a\$b`, []string{"a$b"}, true},
+		{"'a$b'", []string{"a$b"}, true},
 		{"", nil, true},
-		// env refuses these and runs nothing.
+		// env refuses these, or their words depend on a variable.
 		{`a\qb`, nil, false},
 		{`a\`, nil, false},
 		{"a 'b", nil, false},
 		{`a "b`, nil, false},
 		{`"a\cb"`, nil, false},
 		{"$HOME", nil, false},
-		{"${1}", nil, false},
-		{"${X", nil, false},
-		{"${X-y}", nil, false},
+		{"${HOME}/x", nil, false},
+		{`"${X}" b`, nil, false},
 		{"$", nil, false},
-		{"${}", nil, false},
-		{"a$}", nil, false},
-		{"}${X", nil, false},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
 			t.Parallel()

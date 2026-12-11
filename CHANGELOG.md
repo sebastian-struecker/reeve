@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.21.0
+
 - A finding the reviewer raises again keeps its id: the brief lists the
   earlier findings with their ids, and a reviewer that finds an answer
   doesn't hold names the finding (`"again": "<id>"`) instead of filing a new

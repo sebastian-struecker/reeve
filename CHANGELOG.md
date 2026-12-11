@@ -13,8 +13,13 @@ versions, and each such change is listed here.
   `--test-delete 'src/**/*.test.ts'`) and asks once for every test file
   main has there. When the guard blocks a command that takes several test
   files away, it names them all and one command for them, by the folder or
-  glob the agent used, instead of the first file alone, and tells the
-  agent to ask for all the tests it means to move at once.
+  glob the agent used, instead of the first file alone (the first ten,
+  and a count of the rest), and tells the agent to ask for all the tests
+  it means to move at once. A path with brackets, such as Next.js's
+  `app/[id]`, is taken as the path it names as well as a glob.
+- The test guard no longer lets through a quoted path with glob
+  characters in it, such as `rm 'app/[id]/page.test.tsx'`; it read the
+  brackets as a pattern that didn't match the file.
 
 ## 0.21.0
 

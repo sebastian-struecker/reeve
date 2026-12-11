@@ -7,10 +7,11 @@ import (
 
 // gone is a path a Bash call deletes, as a glob relative to the root, and
 // for a move where it goes ("" for a delete): the new path, or with into the
-// folder it lands in.
+// folder it lands in. A literal gone is a plain path, not a glob.
 type gone struct {
 	from, to string
 	into     bool
+	literal  bool
 }
 
 // deleteTargets lists what a Bash call deletes or moves away; writing to a
@@ -28,10 +29,27 @@ func deleteTargets(f facts, cwd string, cmds []Cmd) []gone {
 			}
 			// A move out of the repo, or to a path it can't resolve, deletes.
 			to, _ := target(f, dir, g.to)
-			out = append(out, gone{from, to, g.into && to != ""})
+			out = append(out, gone{from: from, to: to, into: g.into && to != ""})
+			if lit, ok := literalGone(f, dir, g); ok {
+				out = append(out, lit)
+			}
 		}
 	})
 	return out
+}
+
+// literalGone: a word with glob characters may have been quoted, so it also
+// names the plain path; the parser doesn't keep the quotes.
+func literalGone(f facts, dir string, g gone) (gone, bool) {
+	if !hasMeta(g.from) {
+		return gone{}, false
+	}
+	from, ok := literalTarget(f, dir, g.from)
+	if !ok {
+		return gone{}, false
+	}
+	to, _ := literalTarget(f, dir, g.to)
+	return gone{from: from, to: to, into: g.into && to != "", literal: true}, true
 }
 
 func cmdDeletes(dir string, c Cmd, isDir func(string) bool) []gone {

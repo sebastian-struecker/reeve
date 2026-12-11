@@ -131,7 +131,7 @@ func TestApproveTestDeletes(t *testing.T) {
 
 func TestTestsUnder(t *testing.T) {
 	t.Parallel()
-	files := []string{"a.go", "a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "docs/readme.md"}
+	files := []string{"a.go", "a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "docs/readme.md", "app/[id]/e_test.go"}
 	isTest := func(f string) bool { return strings.HasSuffix(f, "_test.go") }
 	for _, tc := range []struct {
 		name    string
@@ -143,6 +143,10 @@ func TestTestsUnder(t *testing.T) {
 		{"a folder", []string{"x"}, []string{"x/b_test.go", "x/c_test.go", "x/y/d_test.go"}, ""},
 		{"a glob", []string{"x/*_test.go"}, []string{"x/b_test.go", "x/c_test.go"}, ""},
 		{"each once", []string{"x/y", "x"}, []string{"x/y/d_test.go", "x/b_test.go", "x/c_test.go"}, ""},
+		{"brackets in a file's name", []string{"app/[id]/e_test.go"}, []string{"app/[id]/e_test.go"}, ""},
+		{"brackets in a folder's name", []string{"app/[id]"}, []string{"app/[id]/e_test.go"}, ""},
+		{"the whole repo", []string{"."}, []string{"a_test.go", "x/b_test.go", "x/c_test.go", "x/y/d_test.go", "app/[id]/e_test.go"}, ""},
+		{"a bad glob", []string{"x/["}, nil, "isn't a valid glob"},
 		{"not a test", []string{"a.go"}, nil, "isn't a test file by main's tests: globs"},
 		{"a folder without tests", []string{"docs"}, nil, "nor a folder or glob that holds one"},
 		{"nothing there", []string{"gone_test.go"}, nil, "nor a folder or glob that holds one"},
@@ -165,7 +169,7 @@ func TestRepoPaths(t *testing.T) {
 		{"in the repo", []string{"/r/a_test.go", "/r/x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}, false},
 		{"each once", []string{"/r/a_test.go", "/r/a_test.go"}, []string{"a_test.go"}, false},
 		{"outside", []string{"/other/a_test.go"}, nil, true},
-		{"the root", []string{"/r"}, nil, true},
+		{"the root", []string{"/r"}, []string{"."}, false},
 		{"a sibling with the root's prefix", []string{"/rr/a_test.go"}, nil, true},
 	} {
 		got, err := repoPaths("/r", tc.abs)
@@ -189,9 +193,27 @@ func TestAbsPaths(t *testing.T) {
 	if err := os.Symlink(dst, link); err != nil {
 		t.Fatal(err)
 	}
-	got := absPaths(link, []string{"a_test.go", "x/*_test.go", "x/**/b/*.go"})
-	want := []string{filepath.Join(dst, "a_test.go"), filepath.Join(dst, "x/*_test.go"), filepath.Join(dst, "x/**/b/*.go")}
+	if err := os.Symlink("x", filepath.Join(dst, "l_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	if got := absPaths(link, []string{"l_test.go"}); got[0] != filepath.Join(dst, "l_test.go") {
+		t.Errorf("a linked test file: %q", got)
+	}
+	got := absPaths(link, []string{"a_test.go", "x/*_test.go", "x/**/b/*.go", "app/[id]/c.test.ts"})
+	want := []string{filepath.Join(dst, "a_test.go"), filepath.Join(dst, "x/*_test.go"), filepath.Join(dst, "x/**/b/*.go"),
+		filepath.Join(dst, "app/[id]/c.test.ts")}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
+	}
+	// A glob character in the folder reeve runs in is part of a name.
+	odd := filepath.Join(base, "p[1]")
+	if err := os.MkdirAll(odd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dst, filepath.Join(odd, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if got := absPaths(filepath.Join(odd, "link"), []string{"x/*_test.go", "a_test.go"}); !slices.Equal(got, []string{want[1], want[0]}) {
+		t.Errorf("under p[1]: %q", got)
 	}
 }

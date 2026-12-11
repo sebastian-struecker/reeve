@@ -19,7 +19,11 @@ import (
 // files are what main's tests: globs match; with approvals: off on main, or
 // no tests: (also when main's config doesn't load), the guard is off.
 
-// reasonTestDelete names every test file the call would take away and one
+// shownFiles is how many test files a block names; the approve command,
+// which reeve approve expands, covers the rest.
+const shownFiles = 10
+
+// reasonTestDelete names the test files the call would take away and one
 // reeve approve for them all, by the targets the agent's command named.
 func reasonTestDelete(open, targets []string, branch string) string {
 	approve := "reeve approve"
@@ -29,14 +33,24 @@ func reasonTestDelete(open, targets []string, branch string) string {
 	if branch != "" {
 		approve += " " + runx.ShellQuote(branch)
 	}
-	what, it := "`"+open[0]+"` is a test file on main", "it"
+	what, them, they := "`"+open[0]+"` is a test file on main", "it", "it"
 	if len(open) > 1 {
-		what, it = fmt.Sprintf("this takes away %d test files main has: `%s`", len(open), strings.Join(open, "`, `")), "them"
+		what, them, they = fmt.Sprintf("this takes away %d test files main has: %s", len(open), fileList(open)), "them", "they"
 	}
-	return "reeve: " + what + ". Deleting " + it + ", or renaming " + it + " to a path that isn't a test, needs the human: say why " + it +
+	return "reeve: " + what + ". Deleting " + them + ", or renaming " + them + " to a path that isn't a test, needs the human: say why " + they +
 		" should go and stop; they can approve with `" + approve + "` at the top of their checkout, and then you may. " +
 		"One approval covers many: --test-delete takes a file, a folder or a quoted glob and repeats, so if more test files are to go, ask for them all at once. " +
 		"Adding and editing tests is fine."
+}
+
+// fileList names the first shownFiles files and counts the rest.
+func fileList(files []string) string {
+	shown := files[:min(len(files), shownFiles)]
+	s := "`" + strings.Join(shown, "`, `") + "`"
+	if rest := len(files) - len(shown); rest > 0 {
+		s += fmt.Sprintf(" and %d more", rest)
+	}
+	return s
 }
 
 func testGuard(c *call, cmds []Cmd) (string, error) {
@@ -70,14 +84,11 @@ func testGuard(c *call, cmds []Cmd) (string, error) {
 }
 
 // approveTargets are the command's targets that take an open file away, so
-// rm -rf x asks for x, not each file in it; the whole repo asks file by file.
+// rm -rf x asks for x, not each file in it.
 func approveTargets(gones []gone, open []string) []string {
 	var out []string
 	for _, g := range gones {
-		if g.from == "." {
-			return open
-		}
-		if !slices.Contains(out, g.from) && slices.ContainsFunc(open, func(f string) bool { return config.Covers(g.from, f) }) {
+		if !slices.Contains(out, g.from) && slices.ContainsFunc(open, func(f string) bool { return covers(g, f) }) {
 			out = append(out, g.from)
 		}
 	}
@@ -89,7 +100,7 @@ func testsGone(files []string, gones []gone, isTest func(string) bool) []string 
 	var out []string
 	for _, f := range files {
 		for _, g := range gones {
-			if config.Covers(g.from, f) && !isTest(movedTo(g, f)) {
+			if covers(g, f) && !isTest(movedTo(g, f)) {
 				out = append(out, f)
 				break
 			}
@@ -136,15 +147,24 @@ func mayHoldTest(f facts, target string, isTest func(string) bool) bool {
 	return hasMeta(target) || isTest(target) || f.isDir(path.Join(f.root(), target))
 }
 
+// covers: g takes file away, or the folder it is in.
+func covers(g gone, file string) bool {
+	if g.literal {
+		return file == g.from || strings.HasPrefix(file, g.from+"/")
+	}
+	return config.Covers(g.from, file)
+}
+
 // movedTo is where file lands when g moves it; "" when g deletes it. A
 // glob's match keeps its own name only when it goes into a folder.
 func movedTo(g gone, file string) string {
+	glob := hasMeta(g.from) && !g.literal
 	switch {
 	case g.to == "":
 		return ""
-	case hasMeta(g.from) && !g.into:
+	case glob && !g.into:
 		return g.to
-	case hasMeta(g.from):
+	case glob:
 		return path.Join(g.to, path.Base(file))
 	case g.into:
 		return path.Join(g.to, path.Base(g.from), strings.TrimPrefix(strings.TrimPrefix(file, g.from), "/"))

@@ -1,6 +1,7 @@
 package hook
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,8 +18,8 @@ import (
 func testFacts(t *testing.T, cfg string) *memFacts {
 	t.Helper()
 	f := newFacts(t, cfg)
-	f.mainFiles = []string{"go.mod", "main.go", "main_test.go", "x/x.go", "x/x_test.go", "web/app.test.ts", "web/app.ts", "e2e/login.sh"}
-	for _, d := range []string{"x", "web", "e2e", "empty"} {
+	f.mainFiles = []string{"go.mod", "main.go", "main_test.go", "x/x.go", "x/x_test.go", "web/app.test.ts", "web/app.ts", "e2e/login.sh", "app/[id]/page.test.ts"}
+	for _, d := range []string{"x", "web", "e2e", "empty", "app", "app/[id]"} {
 		f.dirs[filepath.Join(root, d)] = true
 	}
 	return f
@@ -56,6 +57,11 @@ func TestTestGuardBash(t *testing.T) {
 		{"echo x > main_test.go", false},
 		{"sed -i 's/a/b/' main_test.go", false},
 		{"rm new_test.go", false}, // not on main
+		// Quoted, brackets are part of the name, as in Next.js routes.
+		{"rm 'app/[id]/page.test.ts'", true},
+		{"rm -rf 'app/[id]'", true},
+		{"git mv 'app/[id]/page.test.ts' 'app/[id]/page.ts'", true},
+		{"mv 'app/[id]' 'lib/[id]'", false}, // the folder keeps its tests' names
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
 			t.Parallel()
@@ -151,9 +157,9 @@ func TestCmdDeletes(t *testing.T) {
 		{[]string{"find", "x", "-name", "*.go", "-delete"}, []gone{{from: "x"}}},
 		{[]string{"find", "x", "-name", "*.go"}, nil},
 		{[]string{"mv", "a", "b"}, []gone{{from: "a", to: "b"}}},
-		{[]string{"mv", "a", "into"}, []gone{{"a", "into", true}}},
-		{[]string{"mv", "a", "b", "c"}, []gone{{"a", "c", true}, {"b", "c", true}}},
-		{[]string{"mv", "-t", "dst", "a"}, []gone{{"a", "dst", true}}},
+		{[]string{"mv", "a", "into"}, []gone{{from: "a", to: "into", into: true}}},
+		{[]string{"mv", "a", "b", "c"}, []gone{{from: "a", to: "c", into: true}, {from: "b", to: "c", into: true}}},
+		{[]string{"mv", "-t", "dst", "a"}, []gone{{from: "a", to: "dst", into: true}}},
 		{[]string{"git", "mv", "a", "b"}, []gone{{from: "a", to: "b"}}},
 		{[]string{"find", "x", "-name", "*_test.go", "-exec", "rm", "{}", "+"}, []gone{{from: "x"}}},
 		{[]string{"find", "x", "-name", "*_test.go", "-exec", "grep", "a", "{}", "+"}, nil},
@@ -177,10 +183,12 @@ func TestMovedTo(t *testing.T) {
 		{gone{from: "a_test.go"}, "a_test.go", ""},
 		{gone{from: "a_test.go", to: "b.go"}, "a_test.go", "b.go"},
 		{gone{from: "x", to: "y"}, "x/a_test.go", "y/a_test.go"},
-		{gone{"x", "y", true}, "x/a_test.go", "y/x/a_test.go"},
-		{gone{"a_test.go", "y", true}, "a_test.go", "y/a_test.go"},
-		{gone{"x/*_test.go", "y", true}, "x/a_test.go", "y/a_test.go"},
+		{gone{from: "x", to: "y", into: true}, "x/a_test.go", "y/x/a_test.go"},
+		{gone{from: "a_test.go", to: "y", into: true}, "a_test.go", "y/a_test.go"},
+		{gone{from: "x/*_test.go", to: "y", into: true}, "x/a_test.go", "y/a_test.go"},
 		{gone{from: "main_tes?.go", to: "main.go.bak"}, "main_test.go", "main.go.bak"},
+		{gone{from: "app/[id]", to: "lib/[id]", literal: true}, "app/[id]/a.test.ts", "lib/[id]/a.test.ts"},
+		{gone{from: "app/[id]/a.test.ts", to: "b.ts", literal: true}, "app/[id]/a.test.ts", "b.ts"},
 	} {
 		if got := movedTo(c.g, c.file); got != c.want {
 			t.Errorf("%v %s: got %q, want %q", c.g, c.file, got, c.want)
@@ -257,6 +265,9 @@ func TestReasonTestDelete(t *testing.T) {
 		{[]string{"x/a_test.go", "x/b_test.go"}, []string{"x/*_test.go"}, "fix/x", "`reeve approve --test-delete 'x/*_test.go' fix/x`"},
 		{[]string{"x/a_test.go", "x/b_test.go"}, []string{"x"}, "fix/x", "takes away 2 test files main has: `x/a_test.go`, `x/b_test.go`"},
 		{[]string{"a_test.go", "b_test.go"}, []string{"a_test.go", "b_test.go"}, "fix/x", "`reeve approve --test-delete a_test.go --test-delete b_test.go fix/x`"},
+		{[]string{"a_test.go", "b_test.go"}, []string{"."}, "fix/x", "say why they should go"},
+		{[]string{"a_test.go"}, []string{"a_test.go"}, "fix/x", "say why it should go"},
+		{manyFiles(12), []string{"x"}, "fix/x", "`x/9_test.go` and 2 more."},
 	} {
 		if got := reasonTestDelete(tc.open, tc.targets, tc.branch); !strings.Contains(got, tc.want) {
 			t.Errorf("%q %q: %s", tc.targets, tc.branch, got)
@@ -275,10 +286,19 @@ func TestApproveTargets(t *testing.T) {
 		{"a folder, once", []gone{{from: "x"}, {from: "x"}}, []string{"x/a_test.go", "x/b_test.go"}, []string{"x"}},
 		{"a glob", []gone{{from: "x/*_test.go"}}, []string{"x/a_test.go"}, []string{"x/*_test.go"}},
 		{"only what takes an open file", []gone{{from: "a_test.go"}, {from: "b_test.go"}}, []string{"b_test.go"}, []string{"b_test.go"}},
-		{"the whole repo: each file", []gone{{from: "."}}, []string{"a_test.go", "x/b_test.go"}, []string{"a_test.go", "x/b_test.go"}},
+		{"the whole repo", []gone{{from: "."}}, []string{"a_test.go", "x/b_test.go"}, []string{"."}},
+		{"a quoted path with brackets", []gone{{from: "app/[id]"}, {from: "app/[id]", literal: true}}, []string{"app/[id]/a.test.ts"}, []string{"app/[id]"}},
 	} {
 		if got := approveTargets(tc.gones, tc.open); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %q", tc.name, got)
 		}
 	}
+}
+
+func manyFiles(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("x/%d_test.go", i)
+	}
+	return out
 }

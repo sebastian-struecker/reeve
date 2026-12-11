@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
@@ -21,7 +22,8 @@ import (
 type ApproveOptions struct {
 	Dir    string
 	Branch string // "" is the current branch
-	// TestDeletes are test files main has to approve deleting beforehand.
+	// TestDeletes approve deleting beforehand the test files main has at
+	// each: a file, a folder or a glob, from Dir.
 	TestDeletes []string
 	Stdin       io.Reader
 	Stdout      io.Writer
@@ -121,53 +123,73 @@ func testDeletesAsking(t target, targets []string) (asking, error) {
 // covers none is an error.
 func testsUnder(files, targets []string, isTest func(string) bool) ([]string, error) {
 	var out []string
+	seen := map[string]bool{}
 	for _, tg := range targets {
 		found := false
 		for _, f := range files {
-			if isTest(f) && config.Covers(tg, f) {
+			if isTest(f) && under(tg, f) {
 				found = true
-				if !slices.Contains(out, f) {
+				if !seen[f] {
+					seen[f] = true
 					out = append(out, f)
 				}
 			}
 		}
-		switch {
-		case found:
-		case slices.Contains(files, tg):
-			return nil, fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", tg)
-		default:
-			return nil, fmt.Errorf("%s isn't a test file on %s, nor a folder or glob that holds one", tg, gitx.DefaultBranch)
+		if !found {
+			return nil, coversNone(tg, files)
 		}
 	}
 	return out, nil
 }
 
-// absPaths makes the paths absolute from dir, with symlinks in their
-// folders resolved as git resolves the repo's root; the files themselves may
-// be gone already. A glob's folders are resolved up to its first pattern.
+// under: target is file or one of its folders, as a plain path, which may
+// hold brackets (app/[id]), or as a glob.
+func under(target, file string) bool {
+	return file == target || strings.HasPrefix(file, target+"/") || config.Covers(target, file)
+}
+
+func coversNone(target string, files []string) error {
+	switch {
+	case slices.Contains(files, target):
+		return fmt.Errorf("%s isn't a test file by main's tests: globs, so deleting it needs no approval", target)
+	case hasGlob(target) && !doublestar.ValidatePattern(target):
+		return fmt.Errorf("%s isn't a valid glob", target)
+	}
+	return fmt.Errorf("%s isn't a test file on %s, nor a folder or glob that holds one", target, gitx.DefaultBranch)
+}
+
+// absPaths makes the paths absolute from dir, with symlinks resolved as git
+// resolves the repo's root, as far as the folders still exist; the files may
+// be gone already. A glob is resolved up to its first pattern, which is
+// looked for only in what was typed, not in dir.
 func absPaths(dir string, ps []string) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(dir, p)
+		fixed, glob := p, ""
+		if hasGlob(p) {
+			fixed, glob = doublestar.SplitPattern(filepath.ToSlash(p))
+			fixed = filepath.FromSlash(fixed)
 		}
-		lit, rest := filepath.Dir(p), filepath.Base(p)
-		for hasGlob(lit) {
-			lit, rest = filepath.Dir(lit), filepath.Join(filepath.Base(lit), rest)
+		if !filepath.IsAbs(fixed) {
+			fixed = filepath.Join(dir, fixed)
 		}
-		out[i] = filepath.Join(fsx.Real(lit), rest)
+		if glob == "" { // the file itself may be a link, which names it
+			fixed, glob = filepath.Dir(fixed), filepath.Base(fixed)
+		}
+		out[i] = filepath.Join(fsx.RealPrefix(fixed), glob)
 	}
 	return out
 }
 
 func hasGlob(s string) bool { return strings.ContainsAny(s, "*?[{") }
 
-// repoPaths: the absolute paths as slash paths from root, each once.
+// repoPaths: the absolute paths as slash paths from root, each once; the
+// root itself is ".".
 func repoPaths(root string, abs []string) ([]string, error) {
 	var out []string
 	for _, p := range abs {
 		rel, err := filepath.Rel(root, p)
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil, fmt.Errorf("%s isn't a file in the repository at %s", p, root)
 		}
 		if rel = filepath.ToSlash(rel); !slices.Contains(out, rel) {

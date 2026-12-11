@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.22.0
+
 - Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use
   when decoding JSON).
 - One `reeve approve --test-delete` covers many test files: it takes a

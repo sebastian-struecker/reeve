@@ -103,6 +103,12 @@ func TestStripWrappers(t *testing.T) {
 		{"wrappers inside wrappers", []string{"A=1", "nice", "-n", "5", "env", "git"}, []string{"git"}},
 		{"a wrapper alone", []string{"env"}, nil},
 		{"an option's value missing", []string{"env", "-u"}, nil},
+		{"a value option ending a bundle", []string{"env", "-iu", "X", "git", "push"}, []string{"git", "push"}},
+		{"sudo -Eu", []string{"sudo", "-Eu", "root", "git", "push"}, []string{"git", "push"}},
+		{"sudo -iu", []string{"sudo", "-iu", "root", "rm", "x"}, []string{"rm", "x"}},
+		{"a value inside the bundle", []string{"xargs", "-0n1", "git", "push"}, []string{"git", "push"}},
+		{"a value after =", []string{"env", "--unset=X", "git", "push"}, []string{"git", "push"}},
+		{"a bundle without a value option", []string{"sudo", "-iE", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

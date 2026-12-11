@@ -30,6 +30,8 @@ func TestCommandGuards(t *testing.T) {
 		{"make check && git push", "`git push`"},
 		{"GIT_SSH_COMMAND=ssh git push", "`git push`"},
 		{"env FOO=1 git push", "`git push`"},
+		{"env -iu X git push", "`git push`"},
+		{"sudo -Eu root git push", "`git push`"},
 		{"/usr/bin/git push", "`git push`"},
 		{"command git push", "`git push`"},
 		{"time git push", "`git push`"},

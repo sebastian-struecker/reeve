@@ -265,7 +265,9 @@ func stripWrappers(w []string) []string {
 				w = w[1:]
 				break
 			}
-			if opts[w[0]] && len(w) > 1 { // its value; none when it ends the command
+			// Its value is the next word, also for one that ends a bundle
+			// (-iu root); none when the option ends the command.
+			if o, _, inWord := option(w[0], opts); o != "" && !inWord && len(w) > 1 {
 				w = w[1:]
 			}
 			w = w[1:]

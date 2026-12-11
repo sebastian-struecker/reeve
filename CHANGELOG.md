@@ -25,6 +25,9 @@ versions, and each such change is listed here.
   `` echo $(` `` or `echo $('`, or one ending in a wrapper's option that
   takes a value, such as `env -u`, no longer crashes the hook, which let
   the whole call through unchecked, earlier commands included.
+- The guards read a wrapper's option that takes a value at the end of a
+  bundle, as in `sudo -iu root git push` or `env -iu X rm a_test.go`; they
+  took the value for the command and let the real one through.
 
 ## 0.21.0
 

@@ -6,6 +6,9 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- Built with Go 1.27.5, which fixes GO-2026-7038 (excessive memory use
+  when decoding JSON).
+
 ## 0.21.0
 
 - A finding the reviewer raises again keeps its id: the brief lists the

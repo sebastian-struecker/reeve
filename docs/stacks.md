@@ -24,7 +24,7 @@ test file globs from them, and they name your dependency files.
 
 reeve has no checks of its own for Ruby, Rust and PHP: `reeve init`
 offers only the folder's Makefile or justfile targets and `scripts/<slot>`,
-and writes their test file globs.
+and writes their test file globs. For PHP it also offers setup.
 
 ## Where reeve looks
 
@@ -174,9 +174,10 @@ them outside the worktree, so they need none. A Makefile `setup` target or
 **In a monorepo** a folder with its own lockfile installs in that folder.
 One without uses the root's lockfile when the root is a workspace
 (`pnpm-workspace.yaml`, `"workspaces"` in `package.json`,
-`[tool.uv.workspace]` in `pyproject.toml`): it installs at the root, a
-line `reeve init` writes once for all members. Otherwise the folder gets
-a line of its own.
+`[tool.uv.workspace]` in `pyproject.toml`): `reeve init` offers that
+install once, at the root, as `workspace (the root's lockfile)`.
+Otherwise a Node folder gets `npm install --no-package-lock` of its own,
+and a Python one gets no line: add it yourself.
 
 ## Test files
 

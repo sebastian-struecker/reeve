@@ -117,8 +117,9 @@ func (e *Env) runSelected(slot string, steps []Step, args []string, st Streams) 
 		switch {
 		case err != nil && single:
 			return 0, fmt.Errorf("%s: %w", s.Name(), err)
+		case err != nil && s.NotBlocking:
+			notBlocking = append(notBlocking, fmt.Sprintf("%s (%v)", s.Name(), err))
 		case err != nil:
-			fmt.Fprintf(st.Stderr, "reeve %s: %s: %v\n", slot, s.Name(), err)
 			failed = append(failed, fmt.Sprintf("%s (%v)", s.Name(), err))
 		case signaled, code != 0 && single && !s.NotBlocking:
 			return code, nil

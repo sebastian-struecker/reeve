@@ -30,31 +30,35 @@ func (s *Stack) detect(repoRoot, dir string) map[string]string {
 	return r.commands(s.slots(), r.vars(s.Vars))
 }
 
-// setup gives s's setup command at dir. atRoot: only a file at the repo
-// root made it hold, and the root is a workspace, so the member installs
-// there; a member of no workspace gets a line of its own instead.
+// setup gives s's setup command at dir. A member whose lockfile is the
+// root's installs there (atRoot) only when the root is a workspace; else its
+// options are tried in its own folder alone.
 func (s *Stack) setup(repoRoot, dir string) (cmd string, atRoot, ok bool) {
 	r, _, ok := s.open(repoRoot, dir)
 	if !ok {
 		return "", false, false
 	}
-	o, fromRoot, ok := r.choose(s.Setup)
-	if ok && fromRoot && !s.isWorkspace(repoRoot) {
-		o, ok = r.chooseHere(s.Setup)
-		fromRoot = false
-	}
+	pick := r
+	pick.here = !s.isWorkspace(repoRoot)
+	o, fromRoot, ok := pick.choose(s.Setup)
 	if !ok {
 		return "", false, false
 	}
 	return expand(o.Cmd, r.vars(s.Vars)), fromRoot, true
 }
 
-// isWorkspace: one of s's workspace options holds at the repo root. Its
-// file conditions hold there even when s isn't recognised at the root.
+// isWorkspace: one of s's workspace options holds at the repo root, read
+// raw when s doesn't recognise it there (no package.json, or one that
+// doesn't parse).
 func (s *Stack) isWorkspace(repoRoot string) bool {
 	r, _, ok := s.open(repoRoot, "")
 	if !ok {
 		r = repo{root: repoRoot, repoRoot: repoRoot}
+		for _, f := range s.Detect {
+			if r.content = readFile(filepath.Join(repoRoot, f)); r.content != "" {
+				break
+			}
+		}
 	}
 	return slices.ContainsFunc(s.Workspace, func(o Option) bool {
 		ok, _ := r.holds(o)
@@ -146,18 +150,6 @@ func (r *repo) choose(opts Options) (Option, bool, bool) {
 		}
 	}
 	return Option{}, false, false
-}
-
-// chooseHere is the first option that holds at the location alone.
-func (r *repo) chooseHere(opts Options) (Option, bool) {
-	here := *r
-	here.here = true
-	for _, o := range opts {
-		if ok, _ := here.holds(o); ok {
-			return o, true
-		}
-	}
-	return Option{}, false
 }
 
 // relative rewrites "./gradlew" found at the repo root to "../gradlew".

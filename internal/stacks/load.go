@@ -247,6 +247,9 @@ func (s *Stack) validateOptions(vars []string) []error {
 	}
 	for i, o := range s.Workspace {
 		errs = append(errs, s.validateOption(fmt.Sprintf("workspace[%d]", i), o, nil)...)
+		if !o.hasCondition() {
+			errs = append(errs, fmt.Errorf("workspace[%d]: no condition: it would hold in every repo", i))
+		}
 	}
 	return errs
 }
@@ -281,6 +284,10 @@ func (s *Stack) validateOption(where string, o Option, gives []string, names ...
 		}
 	}
 	return errs
+}
+
+func (o Option) hasCondition() bool {
+	return len(o.File)+len(o.Dir)+len(o.AnyFile)+len(o.Target) > 0 || o.Contains != "" || o.Matches != "" || o.Script != ""
 }
 
 // placeholders are the names in {…} in what the option gives.

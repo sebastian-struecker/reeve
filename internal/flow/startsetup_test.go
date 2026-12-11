@@ -25,7 +25,6 @@ func TestSetupResult(t *testing.T) {
 		{"failed: its output", setupRun{code: 1, output: "a\nb\n"}, "  failed (exit 1) after 0.0s\n  | a\n  | b\n"},
 		{"failed: the end of a long output", setupRun{code: 1, output: long},
 			"  failed (exit 1) after 0.0s\n  | … (2 lines cut)\n" + strings.Repeat("  | noise\n", setupTail-1) + "  | npm ERR! missing lockfile\n"},
-		{"interrupted", setupRun{code: 130, signaled: true}, "  failed (exit 130) after 0.0s\n"},
 		{"couldn't start", setupRun{err: errors.New("chdir web: no such file")}, "  failed (chdir web: no such file) after 0.0s\n"},
 	}
 	for _, c := range cases {
@@ -76,17 +75,18 @@ func TestStartRunsSetup(t *testing.T) {
 	}
 }
 
-// Boundary: a line killed by a signal (Ctrl-C) stops the lines after it.
+// Boundary: a line killed by a signal (Ctrl-C) stops the lines after it; the
+// count left to redo holds the earlier failures too.
 func TestSetupStopsAtASignal(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
 	dir := t.TempDir()
 	var out strings.Builder
-	runSetup(dir, []config.Line{{Run: "kill -INT $$"}, {Run: "touch after"}}, "", &out)
+	runSetup(dir, []config.Line{{Run: "false"}, {Run: "kill -INT $$"}, {Run: "touch after"}}, "", &out)
 	if _, err := os.Stat(filepath.Join(dir, "after")); err == nil {
 		t.Error("the line after the signal ran")
 	}
-	if !strings.Contains(out.String(), "Setup stopped; 1 line(s) didn't run") {
+	if !strings.Contains(out.String(), "Setup stopped: 3 of 3 line(s) didn't finish; run reeve setup in the worktree.\n") {
 		t.Errorf("out:\n%s", out.String())
 	}
 }

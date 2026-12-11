@@ -15,31 +15,59 @@ import (
 )
 
 // suggestion is one recognised stack's top command per slot, as commands:
-// lines in the stack's folder (dir); its setup line may be the root's.
+// lines in the stack's folder.
 type suggestion struct {
-	key, file, dir string
-	lines          map[string]config.Line // slot → line
+	key, file string
+	lines     map[string]config.Line // slot → line
 }
 
 // suggestions are the recognised stacks' top commands, root first. A line
 // an earlier stack offers isn't offered again (a Makefile's make test,
 // which Go's suggestion already runs), and a stack left with none is
-// dropped. A workspace's install stays with each member, so saying no to
-// one stack doesn't lose it; commandsBlock writes it once.
+// dropped. A workspace's install, which its members share, comes first and
+// on its own, so saying no to one stack doesn't lose it.
 func suggestions(recs []stacks.Recognition) []suggestion {
+	all := make([]map[string]config.Line, len(recs))
+	for i, r := range recs {
+		all[i] = recognisedLines(r)
+	}
+	shared := sharedSetup(recs, all)
+	out := workspaceSuggestions(shared)
 	seen := map[string]bool{}
-	var out []suggestion
-	for _, r := range recs {
-		s := suggestion{key: r.Key, file: r.File, dir: r.Dir, lines: map[string]config.Line{}}
-		for sl, line := range recognisedLines(r) {
-			if sl == config.SetupSlot || !seen[sl+" "+line.String()] {
-				seen[sl+" "+line.String()] = true
-				s.lines[sl] = line
+	for i, r := range recs {
+		s := suggestion{key: r.Key, file: r.File, lines: map[string]config.Line{}}
+		for sl, line := range all[i] {
+			key := sl + " " + line.String()
+			if seen[key] || sl == config.SetupSlot && slices.Contains(shared, line) {
+				continue
 			}
+			seen[key] = true
+			s.lines[sl] = line
 		}
 		if len(s.lines) > 0 {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// sharedSetup are the setup lines a member runs at the root, each once: its
+// workspace's install.
+func sharedSetup(recs []stacks.Recognition, all []map[string]config.Line) []config.Line {
+	var out []config.Line
+	for i, r := range recs {
+		line, ok := all[i][config.SetupSlot]
+		if ok && r.Dir != "" && line.Dir == "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func workspaceSuggestions(lines []config.Line) []suggestion {
+	var out []suggestion
+	for _, l := range lines {
+		out = append(out, suggestion{key: "workspace", file: "the root's lockfile", lines: map[string]config.Line{config.SetupSlot: l}})
 	}
 	return out
 }
@@ -71,20 +99,13 @@ func testGlobs(recs []stacks.Recognition) []string {
 }
 
 // text is "go (go.mod): test: go test ./...; lint: go vet ./..."; the key
-// names a folder's stack, so its lines show without the folder, unless one
-// runs elsewhere (a member's setup at the root).
+// names a folder's stack, so its lines show without the folder.
 func (s suggestion) text() string {
 	var parts []string
 	for _, sl := range config.LineSlots {
-		line, ok := s.lines[sl]
-		if !ok {
-			continue
+		if line, ok := s.lines[sl]; ok {
+			parts = append(parts, sl+": "+strings.Join(strings.Fields(line.Run), " "))
 		}
-		label := sl
-		if line.Dir == "" && s.dir != "" {
-			label += " (at the root)"
-		}
-		parts = append(parts, label+": "+strings.Join(strings.Fields(line.Run), " "))
 	}
 	return fmt.Sprintf("%s (%s): %s", s.key, s.file, strings.Join(parts, "; "))
 }
@@ -117,7 +138,7 @@ func commandsBlock(taken []suggestion) (string, error) {
 	var c config.Commands
 	for _, s := range taken {
 		for sl, lines := range map[string]*config.Lines{config.SetupSlot: &c.Setup, "test": &c.Test, "lint": &c.Lint, "audit": &c.Audit} {
-			if line, ok := s.lines[sl]; ok && !slices.ContainsFunc(*lines, line.Same) {
+			if line, ok := s.lines[sl]; ok {
 				*lines = append(*lines, line)
 			}
 		}

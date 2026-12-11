@@ -70,10 +70,28 @@ func TestRunStepsGoesOnPastALineThatCantStart(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	code, err := env.RunSteps("setup", nil, Streams{Stdout: &out, Stderr: &errb})
-	if code != 1 || err != nil || !strings.Contains(errb.String(), "reeve setup: setup (gen: true): ") {
+	if code != 1 || err != nil || !strings.Contains(errb.String(), "reeve setup: failed: setup (gen: true) (") {
 		t.Fatalf("RunSteps = %d, %v; stderr %q", code, err, errb.String())
 	}
 	if _, err := os.Stat(filepath.Join(root, "ok")); err != nil {
 		t.Error("the line after it didn't run")
+	}
+}
+
+// An audit line that can't start doesn't block when the audit doesn't.
+func TestRunStepsALineThatCantStartIsNotBlockingInAnAudit(t *testing.T) {
+	testenv.Integration(t) // starting a command in a folder that isn't there
+	t.Parallel()
+	root := testenv.Repo(t, map[string]string{
+		".reeve/config.yaml": config.VersionLine() + "commands:\n  audit: [{dir: gen, run: \"true\"}, \"true\"]\n",
+	})
+	env, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code, err := env.RunSteps("audit", nil, Streams{Stdout: &out, Stderr: &errb})
+	if code != 0 || err != nil || !strings.Contains(errb.String(), "failed, not blocking") {
+		t.Fatalf("RunSteps = %d, %v; stderr %q", code, err, errb.String())
 	}
 }

@@ -33,15 +33,18 @@ func runSetup(wt string, lines []config.Line, log string, out io.Writer) {
 	if len(lines) == 0 {
 		return
 	}
-	logw := openLog(log, out)
-	defer logw.Close()
+	var logw io.Writer = io.Discard
+	if f := openLog(log, out); f != nil {
+		defer f.Close()
+		logw = f
+	}
 	failed := 0
 	for i, l := range lines {
 		fmt.Fprintf(out, "Setting up: %s\n", l)
 		r := setupLine(wt, l, logw)
 		fmt.Fprint(out, setupResult(r))
 		if r.signaled {
-			fmt.Fprintf(out, "Setup stopped; %d line(s) didn't run: run reeve setup in the worktree.\n", len(lines)-i-1)
+			fmt.Fprintf(out, "Setup stopped: %d of %d line(s) didn't finish; run reeve setup in the worktree.\n", failed+len(lines)-i, len(lines))
 			return
 		}
 		if r.failed() {
@@ -53,20 +56,27 @@ func runSetup(wt string, lines []config.Line, log string, out io.Writer) {
 	}
 }
 
-// openLog says where the output goes; without a log it goes nowhere.
-func openLog(log string, out io.Writer) io.WriteCloser {
-	if log != "" {
-		if f, err := os.Create(log); err == nil {
-			fmt.Fprintf(out, "Setup output: %s\n", log)
-			return f
-		}
+// openLog is nil without a log.
+func openLog(log string, out io.Writer) *os.File {
+	if log == "" {
+		return nil
 	}
-	return nopCloser{io.Discard}
+	f, err := os.Create(log)
+	if err != nil {
+		return nil
+	}
+	fmt.Fprintf(out, "Setup output: %s\n", log)
+	return f
 }
 
-type nopCloser struct{ io.Writer }
+// quietWriter drops its writer's errors: a full disk mustn't fail a setup
+// line over its log.
+type quietWriter struct{ w io.Writer }
 
-func (nopCloser) Close() error { return nil }
+func (q quietWriter) Write(p []byte) (int, error) {
+	_, _ = q.w.Write(p)
+	return len(p), nil
+}
 
 // setupLog is the session's log path, "" when .git/reeve/ can't hold it.
 func setupLog(repo, branch string) string {
@@ -79,6 +89,7 @@ func setupLog(repo, branch string) string {
 
 func setupLine(wt string, l config.Line, log io.Writer) setupRun {
 	var buf bytes.Buffer
+	log = quietWriter{log}
 	fmt.Fprintf(log, "$ %s\n", l)
 	w := io.MultiWriter(&buf, log)
 	start := time.Now()

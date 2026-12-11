@@ -123,6 +123,7 @@ func TestSetupLine(t *testing.T) {
 		{"bun", map[string]string{"package.json": pkg, "bun.lock": ""}, "node", config.Line{Run: "bun install --frozen-lockfile"}, true},
 		{"a pnpm workspace member installs at the root", map[string]string{"package.json": pkg, "pnpm-lock.yaml": "", "pnpm-workspace.yaml": "", "web/package.json": pkg}, "node@web", config.Line{Run: "pnpm install --frozen-lockfile"}, true},
 		{"an npm workspace member installs at the root", map[string]string{"package.json": `{"workspaces": ["web"]}`, "package-lock.json": "", "web/package.json": pkg}, "node@web", config.Line{Run: "npm ci"}, true},
+		{"an npm workspace whose package.json doesn't parse", map[string]string{"package.json": `{"workspaces": ["web"], "scripts": 1}`, "package-lock.json": "", "web/package.json": pkg}, "node@web", config.Line{Run: "npm ci"}, true},
 		{"a pnpm workspace without a root package.json", map[string]string{"pnpm-lock.yaml": "", "pnpm-workspace.yaml": "", "web/package.json": pkg}, "node@web", config.Line{Run: "pnpm install --frozen-lockfile"}, true},
 		{"a folder beside a root that is no workspace installs in its folder", map[string]string{"package.json": pkg, "package-lock.json": "", "site/package.json": pkg}, "node@site", config.Line{Dir: "site", Run: "npm install --no-package-lock"}, true},
 		{"yarn berry's .yarnrc.yml at the root", map[string]string{".yarnrc.yml": "", "app/package.json": pkg, "app/yarn.lock": ""}, "node@app", config.Line{Dir: "app", Run: "yarn install --immutable"}, true},

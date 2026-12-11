@@ -16,8 +16,9 @@ import (
 
 // Boundary: the stacks recognised in a real tree, and their suggestions: a
 // folder's line in that folder, and a Makefile whose targets Go already
-// runs offers nothing. A workspace's install is the root's, with each member;
-// a folder with its own lockfile installs there.
+// runs offers nothing. A workspace's install comes first, on its own, and
+// not with the root's stack or a member; a folder with its own lockfile
+// installs there.
 func TestSuggestions(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
@@ -38,14 +39,14 @@ func TestSuggestions(t *testing.T) {
 			}
 		}
 	}
-	want := "go test: make test|node setup: npm ci|node@tools setup: tools: pnpm install --frozen-lockfile|node@web test: web: npm run test|node@web setup: npm ci"
+	want := "workspace setup: npm ci|go test: make test|node@tools setup: tools: pnpm install --frozen-lockfile|node@web test: web: npm run test"
 	if strings.Join(got, "|") != want {
 		t.Errorf("got %q", got)
 	}
 }
 
-// A member's setup at the root says so; a line in its own folder shows
-// without the folder, as the key names it.
+// Setup shows first; a folder's lines show without the folder, as the key
+// names it.
 func TestSuggestionText(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -53,15 +54,11 @@ func TestSuggestionText(t *testing.T) {
 		s    suggestion
 		want string
 	}{
-		{"setup first, in the folder", suggestion{key: "node@web", file: "web/package.json", dir: "web", lines: map[string]config.Line{
+		{"setup first", suggestion{key: "node@web", file: "web/package.json", lines: map[string]config.Line{
 			"test": {Dir: "web", Run: "npm test"}, "setup": {Dir: "web", Run: "npm ci"}}},
 			"node@web (web/package.json): setup: npm ci; test: npm test"},
-		{"a member's setup at the root", suggestion{key: "node@web", file: "web/package.json", dir: "web", lines: map[string]config.Line{
-			"setup": {Run: "pnpm install --frozen-lockfile"}}},
-			"node@web (web/package.json): setup (at the root): pnpm install --frozen-lockfile"},
-		{"the root's own", suggestion{key: "node", file: "package.json", lines: map[string]config.Line{
-			"setup": {Run: "npm ci"}}},
-			"node (package.json): setup: npm ci"},
+		{"a workspace's install", workspaceSuggestions([]config.Line{{Run: "pnpm install --frozen-lockfile"}})[0],
+			"workspace (the root's lockfile): setup: pnpm install --frozen-lockfile"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -101,9 +101,29 @@ func TestParseCommandsGlobs(t *testing.T) {
 		{`rm 'a*'`, map[string]string{"a*": `a\*`}},
 		{`rm 'ü[1]'/*`, map[string]string{"ü[1]/*": `ü\[1\]/*`}},
 		{`rm "ü"*`, nil},
+		{"rm '\xff[1]'/*", map[string]string{"\xff[1]/*": "\xff\\[1\\]/*"}}, // by byte, not by character
 	} {
 		if got := ParseCommands(tc.in)[0].Globs; !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %q", tc.in, got)
 		}
+	}
+}
+
+// An unfinished command is read to its end, never a panic: the hook would
+// let a call it can't read through.
+func TestParseCommandsUnfinished(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{"$(`", "<(`", "echo $(echo `x", "$('", "$($'", "$(\"", "$(${", "$((", "$(\\", "rm a_test.go\necho $('"} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%q: %v", in, r)
+				}
+			}()
+			ParseCommands(in)
+		}()
+	}
+	if got := words(ParseCommands("rm a_test.go\necho $('")); len(got) == 0 || !reflect.DeepEqual(got[0], []string{"rm", "a_test.go"}) {
+		t.Errorf("the first line: %q", got)
 	}
 }

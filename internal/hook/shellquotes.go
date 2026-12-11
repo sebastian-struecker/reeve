@@ -25,7 +25,7 @@ func (p *parser) singleQuoted() {
 		end = len(p.src) - p.i
 	}
 	p.addQuoted(p.src[p.i : p.i+end])
-	p.i += end + 1
+	p.i = min(p.i+end+1, len(p.src))
 }
 
 func (p *parser) backquoted() {
@@ -106,7 +106,7 @@ func (p *parser) until(b byte) string {
 		p.i++
 	}
 	end := min(p.i, len(p.src))
-	p.i = end + 1
+	p.i = min(end+1, len(p.src))
 	return p.src[start:end]
 }
 

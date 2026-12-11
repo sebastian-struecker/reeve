@@ -218,11 +218,11 @@ func repoPaths(root string, typed []typedPath) ([]string, error) {
 // Linux file name with a backslash tells them apart.
 func escapeGlob(s string) string {
 	var b strings.Builder
-	for _, c := range s {
-		if strings.ContainsRune(`*?[]{}\`, c) {
+	for i := range len(s) { // by byte: a name needn't be UTF-8
+		if strings.IndexByte(`*?[]{}\`, s[i]) >= 0 {
 			b.WriteByte('\\')
 		}
-		b.WriteRune(c)
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }

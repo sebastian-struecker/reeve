@@ -21,6 +21,9 @@ versions, and each such change is listed here.
   quoted or escaped, whole or in part, such as
   `rm 'app/[id]/page.test.tsx'` or `rm -rf 'app/[id]'/*`; it read the
   brackets as a pattern that didn't match the file.
+- A Bash call with an unclosed quote inside `$(…)` or `<(…)`, such as
+  `` echo $(` `` or `echo $('`, no longer crashes the hook's reader, which
+  let the whole call through unchecked, earlier lines included.
 
 ## 0.21.0
 

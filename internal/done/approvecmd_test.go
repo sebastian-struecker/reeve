@@ -175,6 +175,7 @@ func TestRepoPaths(t *testing.T) {
 		{"a glob", []typedPath{{abs: "/r/x", glob: "*_test.go"}}, []string{"x/*_test.go"}, false},
 		{"a glob at the root", []typedPath{{abs: "/r", glob: "*_test.go"}}, []string{"*_test.go"}, false},
 		{"a glob's folder stays literal", []typedPath{{abs: "/r/app/[id]", glob: "*.test.ts"}}, []string{`app/\[id\]/*.test.ts`}, false},
+		{"a folder's name that isn't UTF-8", []typedPath{{abs: "/r/\xff[1]", glob: "*"}}, []string{"\xff\\[1\\]/*"}, false},
 	} {
 		got, err := repoPaths("/r", tc.typed)
 		if (err != nil) != tc.err || !slices.Equal(got, tc.want) {

@@ -61,7 +61,7 @@ func (p *parser) sub(start int) string {
 	s := &parser{src: p.src, i: start, pendRedi: -1, inSub: true}
 	s.parse()
 	p.out = append(p.out, s.out...)
-	end := s.i
+	end := min(s.i, len(p.src)) // an unclosed quote inside reads past the end
 	p.i = end
 	if s.closed {
 		end--

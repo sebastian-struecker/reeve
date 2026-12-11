@@ -122,11 +122,56 @@ func TestStripWrappers(t *testing.T) {
 		{"nice's old form", []string{"nice", "-10", "git", "push"}, []string{"git", "push"}},
 		{"timeout -k in its word", []string{"timeout", "-k5", "5", "git", "push"}, []string{"git", "push"}},
 		{"an option's value missing after a wrapper", []string{"nohup", "env", "-C"}, nil},
+		{"env -S giving more words than it takes", []string{"env", "-S", "echo a b c d"}, []string{"echo", "a", "b", "c", "d"}},
+		{"env -S's \\_ separating words", []string{"env", "-S", `git\_push`}, []string{"git", "push"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
+			if got, _ := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
 				t.Errorf("stripWrappers(%q) = %q, want %q", tc.words, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStripWrappersDropped(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		words []string
+		want  []string
+	}{
+		{"nothing", []string{"git", "push"}, nil},
+		{"assignments and wrappers", []string{"A=1", "sudo", "-u", "root", "timeout", "5", "git"}, []string{"A=1", "sudo", "-u", "root", "timeout", "5"}},
+		{"env -S's words", []string{"env", "-S", "A=1 B=2 git", "x"}, []string{"env", "-S", "A=1 B=2 git", "A=1", "B=2"}},
+		{"-- and a missing value", []string{"nohup", "--", "env", "-u"}, []string{"nohup", "--", "env", "-u"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, got := stripWrappers(tc.words); !slices.Equal(got, tc.want) {
+				t.Errorf("stripWrappers(%q) dropped %q, want %q", tc.words, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEnvEscapes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{`git\_push`, "git push"},
+		{`"a\_b"`, `"a b"`},
+		{`'a\_b'`, `'a\_b'`},
+		{`a\\_b`, `a\\_b`},
+		{`"it's"\_x`, `"it's" x`},
+		{`a\`, `a\`},
+		{"", ""},
+	} {
+		t.Run(tc.in, func(t *testing.T) {
+			t.Parallel()
+			if got := envEscapes(tc.in); got != tc.want {
+				t.Errorf("envEscapes(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}

@@ -32,8 +32,9 @@ versions, and each such change is listed here.
 - The guards read a wrapper's options as the wrapper does: one that takes
   a value at the end of a bundle (`sudo -iu root git push`), the long and
   abbreviated forms (`sudo --user root`, `env --uns X`), `time -o`, and
-  `env -S 'git push'`, whose value is the command. They took the value for
-  the command, or skipped the command, and let the real one through.
+  `env -S 'git push'`, whose value is the command, split at spaces and
+  at env's `\_`, with its `GIT_CONFIG_*` assignments. They took the value
+  for the command, or skipped the command, and let the real one through.
 
 ## 0.21.0
 

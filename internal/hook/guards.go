@@ -184,9 +184,7 @@ func effective(cmds []Cmd) []Cmd {
 func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 	var out []Cmd
 	for _, c := range cmds {
-		all := c.Words
-		c.Words = stripWrappers(c.Words)
-		c.Stripped = all[:len(all)-len(c.Words)]
+		c.Words, c.Stripped = stripWrappers(c.Words)
 		out = append(out, c)
 		if depth >= 3 || len(c.Words) == 0 {
 			continue
@@ -262,32 +260,38 @@ var wrapperOpts = map[string]map[string]bool{
 		"--show-limits": false, "--no-run-if-empty": false, "--exit": false, "--open-tty": false, "--help": false, "--version": false},
 }
 
-func stripWrappers(w []string) []string {
+// stripWrappers returns the command under the wrappers and the words it
+// dropped. They are listed, not counted, as an -S value can split into more
+// words than it replaces.
+func stripWrappers(w []string) (rest, dropped []string) {
 	for len(w) > 0 {
 		head := w[0]
 		if reserved[head] || isAssignment(head) {
-			w = w[1:]
+			dropped, w = append(dropped, head), w[1:]
 			continue
 		}
 		opts, ok := wrapperOpts[filepath.Base(head)]
 		if !ok {
-			return w
+			return w, dropped
 		}
-		w = skipOptions(w[1:], opts)
+		var opt []string
+		w, opt = skipOptions(w[1:], opts)
+		dropped = append(append(dropped, head), opt...)
 		if filepath.Base(head) == "timeout" && len(w) > 0 {
-			w = w[1:] // the duration
+			dropped, w = append(dropped, w[0]), w[1:] // the duration
 		}
 	}
-	return w
+	return w, dropped
 }
 
 // skipOptions drops a wrapper's options and their values. env's -S value
 // is a command line: its words take its place, options first, as env reads
 // them (env -S 'git push').
-func skipOptions(w []string, opts map[string]bool) []string {
+func skipOptions(w []string, opts map[string]bool) (rest, dropped []string) {
 	for len(w) > 0 && strings.HasPrefix(w[0], "-") {
+		dropped = append(dropped, w[0])
 		if w[0] == "--" {
-			return w[1:]
+			return w[1:], dropped
 		}
 		o, v, inWord := option(w[0], opts)
 		w = w[1:]
@@ -296,15 +300,40 @@ func skipOptions(w []string, opts map[string]bool) []string {
 		}
 		if !inWord {
 			if len(w) == 0 {
-				return nil // the option ends the command
+				return nil, dropped // the option ends the command
 			}
 			v, w = w[0], w[1:]
+			dropped = append(dropped, v)
 		}
 		if o == "-S" || o == "--split-string" {
-			w = append(splitWords(v), w...)
+			w = append(splitWords(envEscapes(v)), w...)
 		}
 	}
-	return w
+	return w, dropped
+}
+
+// envEscapes turns env -S's \_ into a space: outside quotes env splits words
+// there, inside double quotes it stands for a space. In single quotes it stays.
+func envEscapes(s string) string {
+	var b strings.Builder
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == 0 && (c == '\'' || c == '"'), quote == c:
+			quote ^= c
+		case quote != '\'' && c == '\\' && i+1 < len(s):
+			if s[i+1] == '_' {
+				b.WriteByte(' ')
+			} else {
+				b.WriteString(s[i : i+2])
+			}
+			i++
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // splitWords reads s as the shell would split it into words.

@@ -116,7 +116,7 @@ func TestWaitingRunTakesTheApproval(t *testing.T) {
 		t.Fatalf("exit %d\n%s\n%s\nhuman:\n%s", code, out, errs, human.String())
 	}
 	w, _ := state.Open(dir)
-	if p, err := loadPending(w, "feature/x"); err != nil || len(p.Items) != 0 {
+	if p, err := w.LoadPending("feature/x"); err != nil || len(p.Items) != 0 {
 		t.Errorf("pending left %+v %v", p, err)
 	}
 	if report, _ := os.ReadFile(w.Report("feature/x")); !strings.Contains(string(report), "1 deleted, approved by you") {
@@ -134,7 +134,7 @@ func TestWaitingRunRefusesAMovedBranch(t *testing.T) {
 		testenv.Git(t, dir, "add", ".")
 		testenv.Git(t, dir, "commit", "-q", "-m", "more")
 		w, _ := state.Open(dir)
-		p, err := loadPending(w, "feature/x")
+		p, err := w.LoadPending("feature/x")
 		if err == nil {
 			err = w.SaveApprovals("feature/x", withApprovals(nil, p.Items, "now"))
 		}

@@ -23,7 +23,7 @@ func TestApproveCommand(t *testing.T) {
 	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\n")
 	w := mustWork(t, dir)
 	tip := testenv.Git(t, dir, "rev-parse", "HEAD")
-	if err := writePending(w, "feature/x", pendingFile{Head: "old", Items: allItems(oneAsk, nil, nil)}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: "old", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	approve0 := func() error {
@@ -33,7 +33,7 @@ func TestApproveCommand(t *testing.T) {
 	if err := approve0(); err == nil || !strings.Contains(err.Error(), "but the branch is at") {
 		t.Fatalf("a pending file from another commit: %v", err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: tip, Items: allItems(oneAsk, []string{"a_test.go"}, nil)}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: tip, Items: allItems(oneAsk, []string{"a_test.go"}, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	approve := func(o ApproveOptions) (int, string, error) {

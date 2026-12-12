@@ -1,0 +1,55 @@
+package state
+
+import "github.com/sebastian-struecker/reeve/internal/fsx"
+
+// Item is one thing only the human may approve: a change that weakens
+// main's checks, a test file main has that the branch deletes, or a
+// possible secret the branch adds. Key is a hash of exactly what is
+// approved, so an approval holds while that stays the same, however the
+// rest of the branch changes, and a new or changed item asks again.
+type Item struct {
+	Kind  string `json:"kind"`  // ItemAsk, ItemTest or ItemSecret
+	Part  string `json:"part"`  // in "Needs you": "the change to Makefile"
+	Shown string `json:"shown"` // what reeve approve shows
+	Key   string `json:"key"`
+}
+
+const (
+	ItemAsk    = "ask"
+	ItemTest   = "test"
+	ItemSecret = "secret"
+)
+
+// Pending is what the last reeve done left waiting, for reeve approve to
+// show. reeve done checks its own items against the approvals, never this
+// file.
+type Pending struct {
+	Head  string `json:"head"`
+	Items []Item `json:"items"`
+}
+
+func (w *WorkDir) LoadPending(branch string) (Pending, error) {
+	var p Pending
+	_, err := ReadJSON(w.Pending(branch), &p)
+	return p, err
+}
+
+// SavePending keeps what waits for the human, or removes the file when
+// nothing does.
+func (w *WorkDir) SavePending(branch string, p Pending) error {
+	if len(p.Items) == 0 {
+		return fsx.Remove(w.Pending(branch))
+	}
+	return WriteJSON(w.Pending(branch), p)
+}
+
+// Unapproved keeps the items no approval holds for.
+func Unapproved(items []Item, approved []Approval) []Item {
+	var out []Item
+	for _, it := range items {
+		if !Approved(approved, it.Key) {
+			out = append(out, it)
+		}
+	}
+	return out
+}

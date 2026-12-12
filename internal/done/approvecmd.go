@@ -66,13 +66,13 @@ func Approve(o ApproveOptions) (int, error) {
 
 // asking is what reeve approve puts to the human.
 type asking struct {
-	items  []item
+	items  []state.Item
 	header string // above the items
 	after  string // after a yes
 }
 
 func pendingAsking(t target) (asking, error) {
-	p, err := loadPending(t.work, t.branch)
+	p, err := t.work.LoadPending(t.branch)
 	if err != nil {
 		return asking{}, err
 	}
@@ -229,7 +229,7 @@ func escapeGlob(s string) string {
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.
 func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (int, error) {
-	waiting := unapproved(a.items, approved)
+	waiting := state.Unapproved(a.items, approved)
 	if len(waiting) == 0 {
 		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", t.branch)
 		return ExitOK, nil
@@ -285,7 +285,7 @@ func approveTarget(o ApproveOptions) (target, error) {
 // stalePending: what waits was found on the commit the last reeve done
 // checked; after another commit the human would approve content they don't
 // see on the branch.
-func stalePending(p pendingFile, tip, branch string) error {
+func stalePending(p state.Pending, tip, branch string) error {
 	if len(p.Items) == 0 || p.Head == tip {
 		return nil
 	}
@@ -294,7 +294,7 @@ func stalePending(p pendingFile, tip, branch string) error {
 }
 
 // withApprovals adds the items to what was approved before.
-func withApprovals(approved []state.Approval, items []item, when string) []state.Approval {
+func withApprovals(approved []state.Approval, items []state.Item, when string) []state.Approval {
 	out := append([]state.Approval(nil), approved...)
 	for _, it := range items {
 		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when})

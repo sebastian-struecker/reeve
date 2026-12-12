@@ -123,13 +123,13 @@ func TestApprovalsRoundTrip(t *testing.T) {
 	if got, err := w.LoadApprovals("feature/x"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := loadPending(w, "feature/x"); err != nil || len(p.Items) != 1 || p.Head != "h" {
+	if p, err := w.LoadPending("feature/x"); err != nil || len(p.Items) != 1 || p.Head != "h" {
 		t.Fatalf("pending %+v %v", p, err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: "h"}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: "h"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(w.Pending("feature/x")); !os.IsNotExist(err) {
@@ -184,12 +184,12 @@ func TestUnaskedNotes(t *testing.T) {
 func TestSavePendingOnlyOnceRead(t *testing.T) {
 	t.Parallel()
 	r, _ := fakeRun(t, approvals)
-	if err := writePending(r.work, r.branch, pendingFile{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
+	if err := r.work.SavePending(r.branch, state.Pending{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	r.headSHA = "h2" // read, but the rest wasn't
 	r.savePending()
-	if p, _ := loadPending(r.work, r.branch); len(p.Items) != 1 || p.Head != "h" {
+	if p, _ := r.work.LoadPending(r.branch); len(p.Items) != 1 || p.Head != "h" {
 		t.Fatalf("a half-read run changed the pending file: %+v", p)
 	}
 	r.read = true
@@ -202,13 +202,13 @@ func TestSavePendingOnlyOnceRead(t *testing.T) {
 func TestStalePending(t *testing.T) {
 	t.Parallel()
 	items := allItems(oneAsk, nil, nil)
-	if err := stalePending(pendingFile{Head: "aaa", Items: items}, "aaa", "fix/y"); err != nil {
+	if err := stalePending(state.Pending{Head: "aaa", Items: items}, "aaa", "fix/y"); err != nil {
 		t.Errorf("same commit: %v", err)
 	}
-	if err := stalePending(pendingFile{Head: "aaa"}, "bbb", "fix/y"); err != nil {
+	if err := stalePending(state.Pending{Head: "aaa"}, "bbb", "fix/y"); err != nil {
 		t.Errorf("nothing waits: %v", err)
 	}
-	err := stalePending(pendingFile{Head: "aaaaaaaaaa", Items: items}, "bbbbbbbbbb", "fix/y")
+	err := stalePending(state.Pending{Head: "aaaaaaaaaa", Items: items}, "bbbbbbbbbb", "fix/y")
 	if err == nil || err.Error() != "the last reeve done on fix/y checked aaaaaaa, but the branch is at bbbbbbb now; run reeve done there again (the agent does), then reeve approve" {
 		t.Errorf("moved: %v", err)
 	}
@@ -298,6 +298,6 @@ func TestNeedsYouText(t *testing.T) {
 }
 
 // allItems are the items of asks, deletes (without main's content) and hits.
-func allItems(asks []ask, deletes []string, hits []secrets.Hit) []item {
+func allItems(asks []ask, deletes []string, hits []secrets.Hit) []state.Item {
 	return append(append(askItems(asks), testItems(deletes, nil)...), secretItems(hits)...)
 }

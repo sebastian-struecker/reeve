@@ -85,7 +85,7 @@ func TestWaitForYouGivesUp(t *testing.T) {
 	if got := clock.now().Sub(start); got != 5*time.Minute {
 		t.Errorf("waited %v", got)
 	}
-	if p, err := loadPending(r.work, r.branch); err != nil || len(p.Items) != 1 {
+	if p, err := r.work.LoadPending(r.branch); err != nil || len(p.Items) != 1 {
 		t.Errorf("pending for reeve approve: %+v %v", p, err)
 	}
 	for _, want := range []string{

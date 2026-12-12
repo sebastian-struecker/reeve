@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
@@ -42,7 +43,7 @@ const testFilesStep = "test files"
 // waits when a delete still needs approval.
 func (r *run) testFilesStep(s *Step) {
 	var open []string
-	for _, it := range unapproved(testItems(r.testDeletes, r.testsOnMain), r.approved) {
+	for _, it := range state.Unapproved(testItems(r.testDeletes, r.testsOnMain), r.approved) {
 		open = append(open, it.Part)
 	}
 	s.Status, s.Note, s.Output = testFilesNote(r.testDeletes, open, r.settings.Approvals.Asks())

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 // Waiting for the approval: when the push lacks only what the human
@@ -53,7 +54,7 @@ func (r *run) pollApprovals(until time.Time) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if len(unapproved(r.items(), approved)) == 0 {
+		if len(state.Unapproved(r.items(), approved)) == 0 {
 			r.approved = approved
 			return true, nil
 		}

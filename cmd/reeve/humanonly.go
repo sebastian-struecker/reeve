@@ -40,7 +40,16 @@ func humanOnly(agent bool, args []string) string {
 	return ""
 }
 
-// inSession: reeve approve --in-session, which an agent may run.
+// inSession: reeve approve --in-session, which an agent may run. Only the
+// bare flag counts: --in-session=false is plain reeve approve, and after
+// "--" it is no flag.
 func inSession(args []string) bool {
-	return len(args) > 0 && args[0] == "approve" && slices.Contains(textx.FlagNames(args[1:]), "in-session")
+	if len(args) == 0 || args[0] != "approve" {
+		return false
+	}
+	flags := args[1:]
+	if i := slices.Index(flags, "--"); i >= 0 {
+		flags = flags[:i]
+	}
+	return slices.Contains(flags, "--in-session") || slices.Contains(flags, "-in-session")
 }

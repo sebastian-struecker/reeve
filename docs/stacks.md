@@ -79,7 +79,8 @@ With `--write`, once every line passes, it sets the draft's slots in the
 working tree's `.reeve/config.yaml`, keeping its other keys, comments,
 `format_check` and the slots the draft leaves out; to remove one, edit
 the file. A draft without lines is refused. Ctrl-C stops the run and
-writes nothing. It never commits: you read the diff and commit it on
+writes nothing, and so does an edit to `commands:` made while the lines
+ran: run it again. It never commits: you read the diff and commit it on
 main, as after `reeve init`. That commit is the gate; the agent's run
 only shows that the lines work.
 

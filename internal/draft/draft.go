@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,18 +48,14 @@ func Run(o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	cur, err := readConfig(root)
+	cur, cmds, err := load(root)
 	if err != nil {
 		return Result{}, err
 	}
 	if _, err := renderConfig(cur, d); err != nil { // config's own checks, before anything runs
 		return Result{}, err
 	}
-	cfg, err := config.ParseConfig(config.ConfigPath, cur)
-	if err != nil {
-		return Result{}, err
-	}
-	all := merged(cfg.Commands, d)
+	all := merged(cmds, d)
 	r := Result{Problems: floorProblems(stacks.Recognise(root), all), Lines: []Verdict{}}
 	if len(r.Problems) > 0 {
 		return r, nil
@@ -66,15 +63,21 @@ func Run(o Options) (Result, error) {
 	if r, err = runLines(root, all, o); err != nil || !r.OK || !o.Write {
 		return r, err
 	}
-	return r, write(root, d, &r)
+	return r, write(root, d, all, &r)
 }
 
-// write renders the draft into the config as it is now: it may have
-// changed while the lines ran.
-func write(root string, d config.Commands, r *Result) error {
-	cur, err := readConfig(root)
+// write renders the draft into the config as it is now, which may have
+// changed while the lines ran; unless that changed a slot's lines, so what
+// would be written isn't what ran.
+func write(root string, d, ran config.Commands, r *Result) error {
+	cur, cmds, err := load(root)
 	if err != nil {
 		return err
+	}
+	if !sameLines(merged(cmds, d), ran) {
+		r.OK = false
+		r.Problems = append(r.Problems, config.ConfigPath+"'s commands: changed while the lines ran: run reeve commands again")
+		return nil
 	}
 	out, err := renderConfig(cur, d)
 	if err != nil {
@@ -88,13 +91,30 @@ func write(root string, d config.Commands, r *Result) error {
 	return nil
 }
 
-// readConfig is the working tree's config file.
-func readConfig(root string) ([]byte, error) {
+// load is the working tree's config file and its commands.
+func load(root string) ([]byte, config.Commands, error) {
 	data, err := os.ReadFile(filepath.Join(root, config.ConfigPath))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New(config.ConfigPath + " is missing: run reeve init first")
+		return nil, config.Commands{}, errors.New(config.ConfigPath + " is missing: run reeve init first")
 	}
-	return data, err
+	if err != nil {
+		return nil, config.Commands{}, err
+	}
+	cfg, err := config.ParseConfig(config.ConfigPath, data)
+	if err != nil {
+		return nil, config.Commands{}, err
+	}
+	return data, cfg.Commands, nil
+}
+
+// sameLines: a and b hold the same lines in every slot.
+func sameLines(a, b config.Commands) bool {
+	for _, sl := range config.LineSlots {
+		if !slices.Equal(a.Of(sl), b.Of(sl)) {
+			return false
+		}
+	}
+	return true
 }
 
 // merged is cur's lines with each slot the draft gives replaced by the

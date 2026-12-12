@@ -107,6 +107,22 @@ func TestRunKeepsTheConfigsOtherSlots(t *testing.T) {
 	}
 }
 
+// Boundary: the config file, edited while a line runs: a slot the draft
+// leaves out that changed isn't written unrun.
+func TestRunRefusesAConfigChangedWhileRunning(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	root := testenv.Repo(t, map[string]string{config.ConfigPath: config.VersionLine() + "commands:\n  lint: \"true\"\n"})
+	path := filepath.Join(root, config.ConfigPath)
+	edit := func(_, _ string, _ time.Duration, _ io.Writer) (int, bool, error) {
+		return 0, false, os.WriteFile(path, []byte(config.VersionLine()+"commands:\n  lint: never-ran\n"), 0o644)
+	}
+	r, err := Run(Options{Dir: root, Input: []byte("commands:\n  test: \"true\"\n"), Write: true, Shell: edit})
+	if err != nil || r.OK || r.Written != "" || len(r.Problems) != 1 || !strings.Contains(r.Problems[0], "changed while the lines ran") {
+		t.Fatalf("%+v, %v", r, err)
+	}
+}
+
 // Boundary: the working tree's config file, which must be there.
 func TestRunNeedsAConfig(t *testing.T) {
 	testenv.Integration(t)

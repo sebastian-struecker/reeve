@@ -52,6 +52,28 @@ func TestFloorProblems(t *testing.T) {
 	}
 }
 
+func TestSameLines(t *testing.T) {
+	t.Parallel()
+	a := config.Commands{Test: config.Lines{{Run: "go test ./..."}}, FormatCheck: "gofmt -l {file}"}
+	cases := []struct {
+		name string
+		b    config.Commands
+		want bool
+	}{
+		{"same, format_check aside", config.Commands{Test: config.Lines{{Run: "go test ./..."}, {Run: "go test ./..."}}}, true},
+		{"a slot added", config.Commands{Test: a.Test, Audit: config.Lines{{Run: "govulncheck ./..."}}}, false},
+		{"a line's folder changed", config.Commands{Test: config.Lines{{Dir: "web", Run: "go test ./..."}}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := sameLines(a, c.b); got != c.want {
+				t.Errorf("got %v", got)
+			}
+		})
+	}
+}
+
 func TestMerged(t *testing.T) {
 	t.Parallel()
 	cur := config.Commands{

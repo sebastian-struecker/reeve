@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,15 @@ func TestDecideSessionAsk(t *testing.T) {
 	secret := Item{Kind: ItemSecret, Part: "k.go", Shown: "k.go:3: aws", Key: "ks"}
 	line := Item{Kind: ItemAsk, Part: "the change to commands.test", Shown: "commands.test: go test ./... dropped", Key: "ka"}
 	makefile := Item{Kind: ItemAsk, Part: "the change to Makefile", Shown: "Makefile changed", Key: "km", Terminal: true}
+	var many []Item
+	var fortyShown []string
+	for i := range 100 {
+		f := fmt.Sprintf("src/feature_%03d/component_%03d.test.ts", i, i)
+		many = append(many, Item{Kind: ItemTest, Part: f, Shown: f, Key: f})
+		if i < 40 {
+			fortyShown = append(fortyShown, "deleting test file "+f)
+		}
+	}
 	for _, tc := range []struct {
 		name     string
 		head     string
@@ -30,6 +40,10 @@ func TestDecideSessionAsk(t *testing.T) {
 		{"nothing waits", "tip", []Item{test}, []Approval{{Key: "kt"}}, "", "nothing on fix/y waits"},
 		{"a stale pending file", "old", []Item{test}, nil, "", "run reeve done again"},
 		{"a change only the terminal approves", "tip", []Item{test, makefile}, nil, "", "the change to Makefile only the human approves, in their terminal: `reeve approve fix/y`"},
+		{"too long to read in a prompt", "tip", many, nil, "", "what waits on fix/y (100 items) is too long"},
+		{"many, but short enough", "tip", many[:40], nil, "approve on fix/y: " + strings.Join(fortyShown, "; "), ""},
+		{"one long item", "tip", []Item{{Kind: ItemAsk, Shown: strings.Repeat("x", 3000), Key: "k"}}, nil, "",
+			"what waits on fix/y (1 item) is too long to read in a prompt; the human approves it in their terminal: `reeve approve fix/y`"},
 		{"control characters escaped", "tip", []Item{{Kind: ItemTest, Shown: "a\nb_test.go", Key: "k"}}, nil, `approve on fix/y: deleting test file a\x0ab_test.go`, ""},
 		{"bidi overrides escaped", "tip", []Item{{Kind: ItemSecret, Shown: "a\u202eog.txt", Key: "k"}}, nil, `approve on fix/y: possible secret a\u202eog.txt (a false positive)`, ""},
 	} {
@@ -101,5 +115,44 @@ func TestSessionTicketFile(t *testing.T) {
 	}
 	if got, err := w.LoadSessionTicket("fix/y"); err != nil || got.ID != "" {
 		t.Fatalf("dropped: %+v, %v", got, err)
+	}
+}
+
+func TestWithWaiting(t *testing.T) {
+	t.Parallel()
+	a, b := Item{Kind: ItemAsk, Key: "a"}, TestItem("b_test.go", []byte("b"))
+	for _, tc := range []struct {
+		name string
+		p    Pending
+		want []Item
+	}{
+		{"nothing waits", Pending{}, []Item{b}},
+		{"waits at the tip", Pending{Head: "t1", Items: []Item{a}}, []Item{a, b}},
+		{"left at another commit", Pending{Head: "t0", Items: []Item{a}}, []Item{b}},
+		{"already waits", Pending{Head: "t1", Items: []Item{a, b}}, []Item{a, b}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := WithWaiting(tc.p, "t1", []Item{b})
+			if got.Head != "t1" || !slices.Equal(got.Items, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The cap is on the command's bytes: at it the session asks, past it not.
+func TestDecideSessionAskCap(t *testing.T) {
+	t.Parallel()
+	ask := func(n int) (SessionAsk, string) {
+		return DecideSessionAsk("b", "tip", Pending{Head: "tip", Items: []Item{{Kind: ItemAsk, Shown: strings.Repeat("x", n), Key: "k"}}}, nil)
+	}
+	a, _ := ask(1)
+	fixed := len(a.Command) - 1 // the command without the item's text
+	if a, why := ask(maxSessionCommand - fixed); len(a.Command) != maxSessionCommand || why != "" {
+		t.Errorf("at the cap: %d bytes, %q", len(a.Command), why)
+	}
+	if a, why := ask(maxSessionCommand - fixed + 1); a.Command != "" || why == "" {
+		t.Errorf("past the cap: %d bytes, %q", len(a.Command), why)
 	}
 }

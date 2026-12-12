@@ -6,6 +6,16 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- With `approvals: session`, deleting a test file `main` has can be
+  approved in the agent's session before any `reeve done`: the hook's
+  block names the `reeve approve --in-session …` command, and once you
+  allowed it the delete goes through. Before, only `reeve approve
+  --test-delete` in your terminal could.
+- An in-session approval too long for Claude Code's prompt to show in full
+  (a few dozen test files) isn't offered; `reeve done` and the hook name
+  `reeve approve` in your terminal instead. Claude Code withholds a
+  command past about 4,000 bytes but still offers Yes.
+
 ## 0.25.0
 
 - When `reeve done` needs your approval and the repo doesn't use

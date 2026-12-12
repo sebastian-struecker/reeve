@@ -50,13 +50,18 @@ func asksInSession(cmd Cmd) bool {
 	return len(cmd.Words) > 1 && matchCommand(cmd.Words, "reeve approve") && slices.Contains(textx.FlagNames(cmd.Words[2:]), "in-session")
 }
 
-func (c *call) gatherSession() (sessionGathered, error) {
+// humanAsked: the provider puts an ask to a person now. Only a tool that
+// blocks before a call and reports it after can ask, and then keep the
+// answer.
+func (c *call) humanAsked() bool {
 	p := c.provider()
+	return c.in.HumanAsked && p != nil && p.BlocksBefore && slices.Contains(p.Events, event.PostToolUse)
+}
+
+func (c *call) gatherSession() (sessionGathered, error) {
 	g := sessionGathered{
-		on: c.f.settings().Approvals.InSession(),
-		// Only a tool that blocks before a call and reports it after can
-		// ask, and then keep the answer.
-		human:  c.in.HumanAsked && p != nil && p.BlocksBefore && slices.Contains(p.Events, event.PostToolUse),
+		on:     c.f.settings().Approvals.InSession(),
+		human:  c.humanAsked(),
 		branch: c.f.branch(),
 	}
 	if !g.on || !g.human || g.branch == "" {
@@ -82,8 +87,7 @@ func decideSession(in *event.Call, g sessionGathered) *event.Result {
 	case g.why != "":
 		return deny("reeve: " + g.why + ".")
 	case strings.TrimSpace(in.Command) != g.ask.Command || (in.Shown != "" && in.Shown != g.ask.Summary):
-		return deny(fmt.Sprintf("reeve: to ask the human in this session, run exactly this command, alone, described as `%s` or not at all:\n%s",
-			g.ask.Summary, g.ask.Command))
+		return deny(fmt.Sprintf("reeve: to ask the human in this session, %s:\n%s", g.ask.Instruction(), g.ask.Command))
 	}
 	return &event.Result{Ask: "reeve: " + g.ask.Summary}
 }
@@ -109,7 +113,7 @@ func sessionPost(c *call) outcome {
 	if err != nil || n == 0 {
 		return outcome{err: err}
 	}
-	return outcome{res: addContext(fmt.Sprintf("reeve: the human approved %d %s in the session; run reeve done again.", n, textx.Plural(n, "item", "items")))}
+	return outcome{res: addContext(fmt.Sprintf("reeve: the human approved %d %s in the session; go on, and run reeve done when the branch is ready.", n, textx.Plural(n, "item", "items")))}
 }
 
 // sessionState reads what DecideSessionAsk decides on.

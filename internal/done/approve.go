@@ -25,7 +25,7 @@ func askItems(asks []ask) []state.Item {
 func testItems(deletes []string, onMain map[string][]byte) []state.Item {
 	var out []state.Item
 	for _, f := range deletes {
-		out = append(out, state.Item{Kind: state.ItemTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
+		out = append(out, state.TestItem(f, onMain[f]))
 	}
 	return out
 }
@@ -93,13 +93,14 @@ func parts(items []state.Item) string {
 // waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
-	if a, ok := r.sessionAsk(); ok { // the agent asks; waiting would hold it up
+	a, why := r.sessionAsk()
+	if a.Command != "" { // the agent asks; waiting would hold it up
 		fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), sessionHint(a, r.branch)))
 		r.steps = append(r.steps, s)
 		return ExitNeedsYou
 	}
 	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
-	hint := approveHint(r.branch, until, waits) + sessionOffNote(r.o.Agent, r.settings.Approvals, r.waiting())
+	hint := approveHint(r.branch, until, waits) + sessionOffNote(r.o.Agent, r.settings.Approvals, r.waiting()) + notInSession(why)
 	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), hint))
 	if waits {
 		r.savePending() // for reeve approve, now
@@ -138,19 +139,25 @@ func sessionOffNote(agent bool, a config.Approvals, items []state.Item) string {
 }
 
 // sessionAsk is what the agent may ask the human for in its session, with
-// approvals: session.
-func (r *run) sessionAsk() (state.SessionAsk, bool) {
+// approvals: session, or why it may not; neither for any other run.
+func (r *run) sessionAsk() (state.SessionAsk, string) {
 	if !r.o.Agent || !r.settings.Approvals.InSession() {
-		return state.SessionAsk{}, false
+		return state.SessionAsk{}, ""
 	}
-	a, why := state.DecideSessionAsk(r.branch, r.headSHA, state.Pending{Head: r.headSHA, Items: r.waiting()}, nil)
-	return a, why == ""
+	return state.DecideSessionAsk(r.branch, r.headSHA, state.Pending{Head: r.headSHA, Items: r.waiting()}, nil)
+}
+
+// notInSession says why an agent with approvals: session can't ask.
+func notInSession(why string) string {
+	if why == "" {
+		return ""
+	}
+	return " (Not in the session: " + why + ".)"
 }
 
 func sessionHint(a state.SessionAsk, branch string) string {
-	return fmt.Sprintf("Ask the human in this session: run exactly this command, alone, described as `%s` or not at all; "+
-		"your tool asks them to allow it. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
-		a.Summary, branch, a.Command)
+	return fmt.Sprintf("Ask the human in this session: %s. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
+		a.Instruction(), branch, a.Command)
 }
 
 func printLines(w io.Writer, lines []string) {

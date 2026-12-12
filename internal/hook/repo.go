@@ -38,6 +38,10 @@ type facts interface {
 	// keepSessionApproval approves what waits, if it is still the session
 	// ask with id; n is how many items.
 	keepSessionApproval(branch, id, when string) (n int, err error)
+	// waitTestDeletes adds deleting files to what waits on branch, so the
+	// agent may ask for it in the session, and returns that ask or why
+	// there is none.
+	waitTestDeletes(branch string, files []string) (state.SessionAsk, string, error)
 }
 
 // errNotReeve means main has no .reeve/config.yaml.

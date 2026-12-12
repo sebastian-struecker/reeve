@@ -26,6 +26,16 @@ const shownFiles = 10
 // reasonTestDelete names the test files the call would take away and one
 // reeve approve for them all, by the targets the agent's command named.
 func reasonTestDelete(open, targets []string, branch string) string {
+	approve := testDeleteApprove(targets, branch)
+	what, them, they := testDeleteWords(open)
+	return "reeve: " + what + ". Deleting " + them + ", or renaming " + them + " to a path that isn't a test, needs the human: say why " + they +
+		" should go and stop; they can approve with `" + approve + "` at the top of their checkout, and then you may. " +
+		"One approval covers many: --test-delete takes a file, a folder or a quoted glob and repeats, so if more test files are to go, ask for them all at once. " +
+		"Adding and editing tests is fine."
+}
+
+// testDeleteApprove is the reeve approve that approves deleting targets.
+func testDeleteApprove(targets []string, branch string) string {
 	approve := "reeve approve"
 	for _, t := range targets {
 		approve += " --test-delete " + runx.ShellQuote(t)
@@ -33,14 +43,15 @@ func reasonTestDelete(open, targets []string, branch string) string {
 	if branch != "" {
 		approve += " " + runx.ShellQuote(branch)
 	}
-	what, them, they := "`"+open[0]+"` is a test file on main", "it", "it"
+	return approve
+}
+
+// testDeleteWords say what open is, and the pronouns for it.
+func testDeleteWords(open []string) (what, them, they string) {
 	if len(open) > 1 {
-		what, them, they = fmt.Sprintf("this takes away %d test files main has: %s", len(open), fileList(open)), "them", "they"
+		return fmt.Sprintf("this takes away %d test files main has: %s", len(open), fileList(open)), "them", "they"
 	}
-	return "reeve: " + what + ". Deleting " + them + ", or renaming " + them + " to a path that isn't a test, needs the human: say why " + they +
-		" should go and stop; they can approve with `" + approve + "` at the top of their checkout, and then you may. " +
-		"One approval covers many: --test-delete takes a file, a folder or a quoted glob and repeats, so if more test files are to go, ask for them all at once. " +
-		"Adding and editing tests is fine."
+	return "`" + open[0] + "` is a test file on main", "it", "it"
 }
 
 // fileList names the first shownFiles files and counts the rest.
@@ -124,11 +135,7 @@ func (r *Repo) unapprovedDeletes(branch string, files []string) ([]string, error
 	if err != nil || len(approved) == 0 {
 		return files, err
 	}
-	specs := make([]string, len(files))
-	for i, f := range files {
-		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + f
-	}
-	objs, err := gitx.Objects(r.root(), specs...)
+	objs, err := gitx.MainFiles(r.root(), files)
 	if err != nil {
 		return files, err
 	}

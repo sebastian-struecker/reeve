@@ -2,7 +2,6 @@ package hook
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/state"
@@ -16,28 +15,23 @@ import (
 // testDeleteReason is the guard's answer for open, the test files the call
 // would take away unapproved.
 func testDeleteReason(c *call, open, targets []string, branch string) (string, error) {
-	terminal := reasonTestDelete(open, targets, branch)
 	if branch == "" || !c.f.settings().Approvals.InSession() || !c.humanAsked() {
-		return terminal, nil
+		return reasonTestDelete(open, targets, branch), nil
 	}
 	a, why, err := c.f.waitTestDeletes(branch, open)
 	if err != nil || why != "" {
-		return terminal, err
+		return reasonTestDelete(open, targets, branch), err
 	}
-	return reasonTestDeleteSession(open, a, terminal), nil
+	return reasonTestDeleteSession(open, targets, branch, a), nil
 }
 
 // reasonTestDeleteSession names the command that asks the human in the
-// session, and keeps the terminal way as the fallback.
-func reasonTestDeleteSession(open []string, a state.SessionAsk, terminal string) string {
-	what, them := "`"+open[0]+"` is a test file on main", "it"
-	if len(open) > 1 {
-		what, them = fmt.Sprintf("this takes away %d test files main has: %s", len(open), fileList(open)), "them"
-	}
-	return fmt.Sprintf("reeve: %s. Deleting %s needs the human: say why %s should go, then ask them in this session: "+
-		"run exactly this command, alone, described as `%s` or not at all; your tool asks them to allow it, and once it has run you may delete %s.\n  %s\n"+
-		"(If they'd rather approve in their terminal: %s)",
-		what, them, them, a.Summary, them, a.Command, strings.TrimPrefix(terminal, "reeve: "))
+// session, and reeve approve in their terminal as the other way.
+func reasonTestDeleteSession(open, targets []string, branch string, a state.SessionAsk) string {
+	what, them, they := testDeleteWords(open)
+	return fmt.Sprintf("reeve: %s. Deleting %s needs the human: say why %s should go, then ask them in this session: %s; "+
+		"once it has run you may delete %s.\n  %s\n(Or they run `%s` in their terminal.)",
+		what, them, they, a.Instruction(), them, a.Command, testDeleteApprove(targets, branch))
 }
 
 // waitTestDeletes keeps the deletions with what waits at the branch's tip,
@@ -61,11 +55,7 @@ func (r *Repo) waitTestDeletes(branch string, files []string) (state.SessionAsk,
 
 // testItems are deleting files, as main has them, in one git call.
 func (r *Repo) testItems(files []string) ([]state.Item, error) {
-	specs := make([]string, len(files))
-	for i, f := range files {
-		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + f
-	}
-	objs, err := gitx.Objects(r.root(), specs...)
+	objs, err := gitx.MainFiles(r.root(), files)
 	if err != nil {
 		return nil, err
 	}

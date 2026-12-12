@@ -87,8 +87,7 @@ func decideSession(in *event.Call, g sessionGathered) *event.Result {
 	case g.why != "":
 		return deny("reeve: " + g.why + ".")
 	case strings.TrimSpace(in.Command) != g.ask.Command || (in.Shown != "" && in.Shown != g.ask.Summary):
-		return deny(fmt.Sprintf("reeve: to ask the human in this session, run exactly this command, alone, described as `%s` or not at all:\n%s",
-			g.ask.Summary, g.ask.Command))
+		return deny(fmt.Sprintf("reeve: to ask the human in this session, %s:\n%s", g.ask.Instruction(), g.ask.Command))
 	}
 	return &event.Result{Ask: "reeve: " + g.ask.Summary}
 }
@@ -114,7 +113,7 @@ func sessionPost(c *call) outcome {
 	if err != nil || n == 0 {
 		return outcome{err: err}
 	}
-	return outcome{res: addContext(fmt.Sprintf("reeve: the human approved %d %s in the session; run reeve done again.", n, textx.Plural(n, "item", "items")))}
+	return outcome{res: addContext(fmt.Sprintf("reeve: the human approved %d %s in the session; go on, and run reeve done when the branch is ready.", n, textx.Plural(n, "item", "items")))}
 }
 
 // sessionState reads what DecideSessionAsk decides on.

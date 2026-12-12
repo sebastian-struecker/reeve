@@ -51,14 +51,15 @@ that call is denied, as one reeve can't read is.
   `reeve approve --test-delete <path> <branch>`, and the agent may then
   delete it; otherwise `reeve done` waits for `reeve approve`. With
   `approvals: session` the block also names the command that asks you in
-  the agent's session ([config.md](config.md#approving-in-the-session)). The path
-  may be a folder or a quoted glob (`'src/**/*.test.ts'`), and the flag
-  repeats, so one approval covers a whole move of tests; a blocked command
-  that takes several away names them all in one command. The guard reads `rm`, `unlink`,
-  `rmdir`, `shred`, `git rm`, `mv`, `git mv` and `find` with `-delete` or
-  `-exec rm`; paths the shell must work out (`$VAR`, `cd "$D" && rm …`)
-  and programs it doesn't know (`xargs rm`, a script) aren't seen.
-  `reeve done` still asks about every one.
+  the agent's session ([config.md](config.md#approving-in-the-session)).
+  The path may be a folder or a quoted glob (`'src/**/*.test.ts'`), and
+  the flag repeats, so one approval covers a whole move of tests; a
+  blocked command that takes several away names them all in one command.
+  The guard reads `rm`, `unlink`, `rmdir`, `shred`, `git rm`, `mv`,
+  `git mv` and `find` with `-delete` or `-exec rm`; paths the shell must
+  work out (`$VAR`, `cd "$D" && rm …`) and programs it doesn't know
+  (`xargs rm`, a script) aren't seen. `reeve done` still asks about every
+  one.
 - **After each edit:** `commands.format_check` on the edited file.
 - **Session start:** reeve's rules, which say how to work with reeve and
   finish with `reeve done`.

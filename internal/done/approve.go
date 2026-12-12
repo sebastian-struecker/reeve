@@ -148,9 +148,8 @@ func (r *run) sessionAsk() (state.SessionAsk, bool) {
 }
 
 func sessionHint(a state.SessionAsk, branch string) string {
-	return fmt.Sprintf("Ask the human in this session: run exactly this command, alone, described as `%s` or not at all; "+
-		"your tool asks them to allow it. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
-		a.Summary, branch, a.Command)
+	return fmt.Sprintf("Ask the human in this session: %s. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
+		a.Instruction(), branch, a.Command)
 }
 
 func printLines(w io.Writer, lines []string) {

@@ -10,8 +10,7 @@ versions, and each such change is listed here.
   approved in the agent's session before any `reeve done`: the hook's
   block names the `reeve approve --in-session …` command, and once you
   allowed it the delete goes through. Before, only `reeve approve
-  --test-delete` in your terminal could, so a deletion a commit needed
-  couldn't go through the session at all.
+  --test-delete` in your terminal could.
 
 ## 0.25.0
 

@@ -38,6 +38,16 @@ func Objects(dir string, specs ...string) ([]Object, error) {
 	return parseBatch(out, ask, len(specs))
 }
 
+// MainFiles are files as the default branch has them, in one git call; a
+// file main hasn't is an Object with no Type.
+func MainFiles(dir string, files []string) ([]Object, error) {
+	specs := make([]string, len(files))
+	for i, f := range files {
+		specs[i] = BranchRef(DefaultBranch) + ":" + f
+	}
+	return Objects(dir, specs...)
+}
+
 // batchInput is the specs git is asked about, one per line, and their
 // indexes in specs.
 func batchInput(specs []string) (ask []int, in []byte) {

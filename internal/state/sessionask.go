@@ -20,6 +20,11 @@ type SessionAsk struct {
 	Command string // the command the agent runs, exactly
 }
 
+// Instruction tells the agent how to run Command so the hook asks the human.
+func (a SessionAsk) Instruction() string {
+	return "run exactly this command, alone, described as `" + a.Summary + "` or not at all; your tool asks the human to allow it"
+}
+
 // TicketTTL is how long the human has to answer the prompt.
 const TicketTTL = time.Hour
 

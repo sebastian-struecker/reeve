@@ -60,7 +60,7 @@ exec sh $WORK/cmd
 exec sh $WORK/payload.sh PostToolUse auto
 stdin $WORK/payload.json
 reeve hook --provider claude PostToolUse
-stdout 'the human approved 1 item in the session; run reeve done again'
+stdout 'the human approved 1 item in the session; go on'
 
 reeve done
 stdout 'pushed chore/tidy to origin'

@@ -88,7 +88,7 @@ func pendingAsking(t target) (asking, error) {
 	}
 	return asking{
 		items:  p.Items,
-		header: fmt.Sprintf("What reeve done left waiting on %s at %s:", t.branch, short(p.Head)),
+		header: fmt.Sprintf("What waits on %s at %s:", t.branch, short(p.Head)),
 		after:  fmt.Sprintf("The next reeve done on %s pushes if all else passes.", t.branch),
 	}, nil
 }
@@ -108,11 +108,7 @@ func testDeletesAsking(t target, targets []string) (asking, error) {
 	if err != nil {
 		return asking{}, err
 	}
-	specs := make([]string, len(paths))
-	for i, p := range paths {
-		specs[i] = gitx.BranchRef(gitx.DefaultBranch) + ":" + p
-	}
-	objs, err := gitx.Objects(t.root, specs...)
+	objs, err := gitx.MainFiles(t.root, paths)
 	if err != nil {
 		return asking{}, err
 	}

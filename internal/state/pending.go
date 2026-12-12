@@ -26,9 +26,10 @@ const (
 	ItemSecret = "secret"
 )
 
-// Pending is what the last reeve done left waiting, for reeve approve to
-// show. reeve done checks its own items against the approvals, never this
-// file.
+// Pending is what waits for the human on a branch, for reeve approve and
+// the session ask: what the last reeve done left, and test files the hook
+// blocked deleting. reeve done checks its own items against the approvals,
+// never this file.
 type Pending struct {
 	Head  string `json:"head"`
 	Items []Item `json:"items"`

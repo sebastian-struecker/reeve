@@ -31,7 +31,7 @@ type Options struct {
 // Result is reeve's answer to a draft.
 type Result struct {
 	OK       bool      `json:"ok"`
-	Problems []string  `json:"problems"` // what keeps the lines from running
+	Problems []string  `json:"problems"` // what kept the lines from running or being written
 	Lines    []Verdict `json:"lines"`
 	Written  string    `json:"written,omitempty"` // the config file, once written
 }
@@ -67,8 +67,8 @@ func Run(o Options) (Result, error) {
 }
 
 // write renders the draft into the config as it is now, which may have
-// changed while the lines ran; unless that changed a slot's lines, so what
-// would be written isn't what ran.
+// changed while the lines ran. It writes nothing when that change touched
+// a slot's lines, since those didn't run.
 func write(root string, d, ran config.Commands, r *Result) error {
 	cur, cmds, err := load(root)
 	if err != nil {
@@ -76,7 +76,7 @@ func write(root string, d, ran config.Commands, r *Result) error {
 	}
 	if !sameLines(merged(cmds, d), ran) {
 		r.OK = false
-		r.Problems = append(r.Problems, config.ConfigPath+"'s commands: changed while the lines ran: run reeve commands again")
+		r.Problems = append(r.Problems, "the commands: in "+config.ConfigPath+" changed while the lines ran: run reeve commands again")
 		return nil
 	}
 	out, err := renderConfig(cur, d)

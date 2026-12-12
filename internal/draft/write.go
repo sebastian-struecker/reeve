@@ -10,8 +10,8 @@ import (
 )
 
 // renderConfig is data with the slots c gives replaced in commands:, its
-// comments, other keys, other slots and format_check kept; it must still
-// parse, as data must.
+// comments, other keys, other slots and format_check kept. data must
+// already parse (load checks it); the result is checked again.
 func renderConfig(data []byte, c config.Commands) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {

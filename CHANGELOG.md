@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- When `reeve done` needs your approval and the repo doesn't use
+  `approvals: session`, an agent's run says that setting would let the
+  agent ask you in its session, so the agent can tell you it exists.
+
 ## 0.24.0
 
 - `approvals: session` lets the agent ask you for an approval in its own

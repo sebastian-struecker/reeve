@@ -49,7 +49,9 @@ that call is denied, as one reeve can't read is.
   unless main's config sets `approvals: off`; the agent says why and
   stops. You can approve the deletion beforehand with
   `reeve approve --test-delete <path> <branch>`, and the agent may then
-  delete it; otherwise `reeve done` waits for `reeve approve`. The path
+  delete it; otherwise `reeve done` waits for `reeve approve`. With
+  `approvals: session` the block also names the command that asks you in
+  the agent's session ([config.md](config.md#approving-in-the-session)). The path
   may be a folder or a quoted glob (`'src/**/*.test.ts'`), and the flag
   repeats, so one approval covers a whole move of tests; a blocked command
   that takes several away names them all in one command. The guard reads `rm`, `unlink`,

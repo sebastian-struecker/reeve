@@ -208,7 +208,11 @@ call has run, so a command run any other way approves nothing, and one
 prompt approves once.
 
 It covers deleted test files, dropped or changed `commands:` lines, test
-globs and reviewers, and possible secrets. A change to a file a check runs
+globs and reviewers, and possible secrets. A test file can also be
+approved before it is deleted, when the deletion can't wait for a
+`reeve done` (the old test breaks the commit, say): the hook blocks the
+agent's delete, adds it to what waits, and names the same kind of
+command; once you allowed it, the delete goes through. A change to a file a check runs
 (a Makefile, a script) is too long for a prompt, and a change to
 `approvals:` is about the approvals themselves: those still need
 `reeve approve <branch>` in your terminal, and `reeve done` says so.

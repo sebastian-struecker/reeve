@@ -105,6 +105,7 @@ type memFacts struct {
 	sessWhy   string
 	tickets   []state.SessionTicket
 	kept      []string // the session asks whose approval was kept, by id
+	waited    []string // test files added to what waits
 }
 
 // newFacts is /repo with cfg as main's config.yaml.
@@ -186,6 +187,11 @@ func (f *memFacts) keepSessionApproval(_, id, _ string) (int, error) {
 	}
 	f.kept = append(f.kept, id)
 	return 1, nil
+}
+
+func (f *memFacts) waitTestDeletes(_ string, files []string) (state.SessionAsk, string, error) {
+	f.waited = append(f.waited, files...)
+	return f.sessAsk, f.sessWhy, nil
 }
 
 func (f *memFacts) mainTestFiles() ([]string, error) {

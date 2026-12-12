@@ -25,7 +25,7 @@ func askItems(asks []ask) []state.Item {
 func testItems(deletes []string, onMain map[string][]byte) []state.Item {
 	var out []state.Item
 	for _, f := range deletes {
-		out = append(out, state.Item{Kind: state.ItemTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
+		out = append(out, state.TestItem(f, onMain[f]))
 	}
 	return out
 }

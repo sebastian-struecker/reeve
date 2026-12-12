@@ -1,6 +1,10 @@
 package state
 
-import "github.com/sebastian-struecker/reeve/internal/fsx"
+import (
+	"slices"
+
+	"github.com/sebastian-struecker/reeve/internal/fsx"
+)
 
 // Item is one thing only the human may approve: a change that weakens
 // main's checks, a test file main has that the branch deletes, or a
@@ -43,6 +47,27 @@ func (w *WorkDir) SavePending(branch string, p Pending) error {
 		return fsx.Remove(w.Pending(branch))
 	}
 	return WriteJSON(w.Pending(branch), p)
+}
+
+// TestItem is deleting test file f; an approval holds for the file as main
+// has it.
+func TestItem(f string, onMain []byte) Item {
+	return Item{Kind: ItemTest, Part: f, Shown: f, Key: TestDeleteKey(f, onMain)}
+}
+
+// WithWaiting adds items to what waits at tip: p's items still wait when p
+// was left at tip, and an item already there isn't added twice.
+func WithWaiting(p Pending, tip string, items []Item) Pending {
+	out := Pending{Head: tip}
+	if p.Head == tip {
+		out.Items = slices.Clone(p.Items)
+	}
+	for _, it := range items {
+		if !slices.ContainsFunc(out.Items, func(o Item) bool { return o.Key == it.Key }) {
+			out.Items = append(out.Items, it)
+		}
+	}
+	return out
 }
 
 // Unapproved keeps the items no approval holds for.

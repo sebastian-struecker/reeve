@@ -103,3 +103,26 @@ func TestSessionTicketFile(t *testing.T) {
 		t.Fatalf("dropped: %+v, %v", got, err)
 	}
 }
+
+func TestWithWaiting(t *testing.T) {
+	t.Parallel()
+	a, b := Item{Kind: ItemAsk, Key: "a"}, TestItem("b_test.go", []byte("b"))
+	for _, tc := range []struct {
+		name string
+		p    Pending
+		want []Item
+	}{
+		{"nothing waits", Pending{}, []Item{b}},
+		{"waits at the tip", Pending{Head: "t1", Items: []Item{a}}, []Item{a, b}},
+		{"left at another commit", Pending{Head: "t0", Items: []Item{a}}, []Item{b}},
+		{"already waits", Pending{Head: "t1", Items: []Item{a, b}}, []Item{a, b}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := WithWaiting(tc.p, "t1", []Item{b})
+			if got.Head != "t1" || !slices.Equal(got.Items, tc.want) {
+				t.Errorf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

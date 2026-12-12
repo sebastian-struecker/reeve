@@ -50,13 +50,18 @@ func asksInSession(cmd Cmd) bool {
 	return len(cmd.Words) > 1 && matchCommand(cmd.Words, "reeve approve") && slices.Contains(textx.FlagNames(cmd.Words[2:]), "in-session")
 }
 
-func (c *call) gatherSession() (sessionGathered, error) {
+// humanAsked: the provider puts an ask to a person now. Only a tool that
+// blocks before a call and reports it after can ask, and then keep the
+// answer.
+func (c *call) humanAsked() bool {
 	p := c.provider()
+	return c.in.HumanAsked && p != nil && p.BlocksBefore && slices.Contains(p.Events, event.PostToolUse)
+}
+
+func (c *call) gatherSession() (sessionGathered, error) {
 	g := sessionGathered{
-		on: c.f.settings().Approvals.InSession(),
-		// Only a tool that blocks before a call and reports it after can
-		// ask, and then keep the answer.
-		human:  c.in.HumanAsked && p != nil && p.BlocksBefore && slices.Contains(p.Events, event.PostToolUse),
+		on:     c.f.settings().Approvals.InSession(),
+		human:  c.humanAsked(),
 		branch: c.f.branch(),
 	}
 	if !g.on || !g.human || g.branch == "" {

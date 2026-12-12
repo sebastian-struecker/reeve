@@ -77,10 +77,10 @@ func testGuard(c *call, cmds []Cmd) (string, error) {
 	if err != nil {
 		return reasonTestDelete(blocked, approveTargets(gones, blocked), branch), err
 	}
-	if len(open) > 0 {
-		return reasonTestDelete(open, approveTargets(gones, open), branch), nil
+	if len(open) == 0 {
+		return "", nil
 	}
-	return "", nil
+	return testDeleteReason(c, open, approveTargets(gones, open), branch)
 }
 
 // approveTargets are the command's targets that take an open file away, so

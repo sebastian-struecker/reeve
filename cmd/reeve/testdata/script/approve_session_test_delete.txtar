@@ -1,0 +1,70 @@
+# approvals: session, deleting a test file main has before any reeve done:
+# the guard blocks the delete and names the command that asks the human in
+# the session; once they allowed it and it ran, the delete goes through and
+# reeve done pushes without asking again.
+
+initrepo repos/app
+exec git init -q --bare $WORK/remote.git
+cd repos/app
+reeve init
+cp $WORK/config.yaml .reeve/config.yaml
+cp $WORK/old-test old_test.go
+exec git add -A
+exec git commit -q -m 'Set up reeve'
+exec git remote add origin $WORK/remote.git
+
+reeve start tidy --type chore
+cd ../app-worktrees/tidy
+env CLAUDECODE=1
+
+# The agent's delete is blocked, and the block names the session command.
+exec sh $WORK/payload.sh PreToolUse 'rm old_test.go'
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"deny"'
+stdout 'ask them in this session'
+cp stdout $WORK/out
+exec sh -c 'sed -n "s/.*\\\\n  \(reeve approve --in-session [^\\\\]*\)\\\\n.*/\1/p" "$WORK/out" > "$WORK/cmd"'
+grep '^reeve approve --in-session --id [0-9a-f]{12} --what ''approve on chore/tidy: deleting test file old_test.go'' chore/tidy$' $WORK/cmd
+
+# The human allows it; after the call, the hook keeps it.
+exec sh $WORK/payload.sh PreToolUse @cmd
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"ask","permissionDecisionReason":"reeve: approve on chore/tidy: deleting test file old_test.go"'
+exec sh $WORK/cmd
+exec sh $WORK/payload.sh PostToolUse @cmd
+stdin $WORK/payload.json
+reeve hook --provider claude PostToolUse
+stdout 'the human approved 1 item in the session'
+
+# Now the delete goes through, and reeve done doesn't ask again.
+exec sh $WORK/payload.sh PreToolUse 'rm old_test.go'
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+! stdout 'deny'
+exec git rm -q old_test.go
+exec git commit -q -m 'drop the old test'
+reeve done
+stdout 'pushed chore/tidy to origin'
+reeve report
+stdout 'old_test.go: approved in the agent''s session at '
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+approvals: session
+commands:
+  test: "true"
+tests: ["**/*_test.go"]
+reviewers: []
+-- old-test --
+package app
+-- payload.sh --
+# The payload of hook event $1, in auto mode, for the agent running $2
+# (@cmd: the command in $WORK/cmd).
+run=$2
+[ "$run" = @cmd ] && run=$(cat "$WORK/cmd")
+desc=$(printf "%s" "$run" | sed -n "s/.*--what '\(.*\)' .*/\1/p")
+printf '{"session_id":"s1","cwd":"%s","hook_event_name":"%s","permission_mode":"auto","tool_name":"Bash","tool_input":{"command":"%s","description":"%s"}}' \
+	"$PWD" "$1" "$run" "$desc" > "$WORK/payload.json"

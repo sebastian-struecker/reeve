@@ -6,6 +6,13 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- With `approvals: session`, deleting a test file `main` has can be
+  approved in the agent's session before any `reeve done`: the hook's
+  block names the `reeve approve --in-session …` command, and once you
+  allowed it the delete goes through. Before, only `reeve approve
+  --test-delete` in your terminal could, so a deletion a commit needed
+  couldn't go through the session at all.
+
 ## 0.25.0
 
 - When `reeve done` needs your approval and the repo doesn't use

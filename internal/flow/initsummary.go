@@ -2,7 +2,6 @@ package flow
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -14,7 +13,6 @@ import (
 func initSummary(r initReport) string {
 	var b strings.Builder
 	b.WriteString(setupText(r))
-	b.WriteString(foundText(r.taken, r.left))
 	b.WriteString(beforeDoneText(r))
 	b.WriteString(commitText(r.hasBlock))
 	b.WriteString(gitHooksText(r.hooks))
@@ -40,6 +38,9 @@ func setupText(r initReport) string {
 	if len(r.providers) == 0 {
 		fmt.Fprintf(&b, "  plugin   none; to add one later, name its provider under providers: in %s (on a branch, then reeve done), then run reeve init --plugins\n", config.ConfigPath)
 	}
+	if len(r.stacks) > 0 {
+		fmt.Fprintf(&b, "  stacks   %s\n", stacksText(r.stacks))
+	}
 	if len(r.tests) == 0 {
 		fmt.Fprintf(&b, "  tests    no test files recognised; list their globs under tests: in %s\n", config.ConfigPath)
 	} else {
@@ -49,36 +50,20 @@ func setupText(r initReport) string {
 }
 
 // beforeDoneText lists, in one place, what the config still lacks: the
-// required commands (without them reeve done skips its tests and lint) and a
-// reviewer (without one it fails). Init writes no reviewers:, so the chosen
-// providers' are all there are.
+// required commands, which init never writes (without them reeve done skips
+// its tests and lint), and a reviewer (without one it fails). Init writes no
+// reviewers:, so the chosen providers' are all there are.
 func beforeDoneText(r initReport) string {
-	var todo []string
-	if missing := missingCommands(r.taken); len(missing) > 0 {
-		item := fmt.Sprintf("set commands: %s in %s", strings.Join(missing, " and "), config.ConfigPath)
-		if len(r.left) > 0 {
-			item += " (reeve's suggestions are above)"
-		}
-		todo = append(todo, item+"; without them reeve done skips those checks")
+	how := "reeve commands"
+	if len(r.providers) > 0 {
+		how += " (/reeve:commands)"
 	}
+	todo := []string{fmt.Sprintf("set commands: %s in %s: have your agent draft them with %s, or write them yourself; without them reeve done skips those checks",
+		strings.Join(config.RequiredCommands(), " and "), config.ConfigPath, how)}
 	if len(reevesync.ReviewerDrift(config.ProviderReviewers(r.chosen), r.noReview)) > 0 {
 		todo = append(todo, "set reviewers: in "+config.ConfigPath+", or reviewers: [] to go without review; without either, reeve done fails")
 	}
-	if len(todo) == 0 {
-		return ""
-	}
 	return "\nBefore your first reeve done:\n  - " + strings.Join(todo, "\n  - ") + "\n"
-}
-
-// missingCommands are the required slots no taken suggestion fills.
-func missingCommands(taken []suggestion) []string {
-	var out []string
-	for _, k := range config.RequiredCommands() {
-		if !slices.ContainsFunc(taken, func(s suggestion) bool { _, ok := s.lines[k]; return ok }) {
-			out = append(out, k)
-		}
-	}
-	return out
 }
 
 func commitText(hasBlock bool) string {

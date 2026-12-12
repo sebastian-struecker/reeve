@@ -51,10 +51,9 @@ func (o InitOptions) lookPath(name string) (string, error) {
 type initReport struct {
 	chosen    []string
 	providers []*provider.Provider
-	taken     []suggestion // the suggested commands taken on the terminal
-	left      []suggestion // the ones not taken, for the summary
-	tests     []string     // the recognised stacks' test globs
-	noReview  bool         // asked, and writes reviewers: []
+	stacks    []stacks.Recognition
+	tests     []string // the recognised stacks' test globs
+	noReview  bool     // asked, and writes reviewers: []
 	// Set while applying.
 	hasBlock  bool
 	hooks     []string
@@ -78,7 +77,7 @@ func Init(o InitOptions) error {
 		return err
 	}
 	recs := stacks.Recognise(root)
-	a, err := askInit(o, suggestions(recs))
+	a, err := askInit(o)
 	if err != nil {
 		return err
 	}
@@ -88,7 +87,7 @@ func Init(o InitOptions) error {
 			return err
 		}
 	}
-	r := initReport{chosen: a.chosen, providers: ps, noReview: a.noReview, taken: a.taken, left: a.left, tests: testGlobs(recs)}
+	r := initReport{chosen: a.chosen, providers: ps, noReview: a.noReview, stacks: recs, tests: stacks.TestGlobs(recs)}
 	if err := applyInit(root, o, &r); err != nil {
 		return err
 	}
@@ -101,23 +100,18 @@ func Init(o InitOptions) error {
 
 // initAnswers are what init asks on a terminal, before it writes anything.
 type initAnswers struct {
-	chosen      []string
-	noReview    bool
-	taken, left []suggestion
+	chosen   []string
+	noReview bool
 }
 
 // askInit: the questions share one reader, so none loses another's input.
-func askInit(o InitOptions, sugs []suggestion) (initAnswers, error) {
+func askInit(o InitOptions) (initAnswers, error) {
 	in := bufio.NewReader(o.Stdin)
 	chosen, err := chooseProviders(o.Provider, o.TTY, in, o.Stdout)
 	if err != nil {
 		return initAnswers{}, err
 	}
-	a := initAnswers{chosen: chosen, noReview: askNoReview(o, in, chosen), left: sugs}
-	if o.TTY {
-		a.taken, a.left = askStacks(in, o.Stdout, sugs)
-	}
-	return a, nil
+	return initAnswers{chosen: chosen, noReview: askNoReview(o, in, chosen)}, nil
 }
 
 func initFiles(r initReport) (map[string]string, error) {

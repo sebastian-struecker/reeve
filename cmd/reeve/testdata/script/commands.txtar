@@ -1,0 +1,57 @@
+# An agent drafts the commands after reeve init. A draft without a lint
+# line for a recognised stack runs nothing; a line that fails, or a lint
+# line that changes the tree, keeps the draft from being written; a draft
+# whose lines all pass is written to the working tree's config, keeping
+# its other keys, and never committed.
+
+initrepo repo
+cd repo
+cp $WORK/go.mod go.mod
+cp $WORK/Makefile Makefile
+exec git add .
+exec git commit -q -m code
+reeve init --provider none
+stdout 'have your agent draft them with reeve commands'
+
+stdin $WORK/nolint.yaml
+! reeve commands --write
+stdout '"no lint line: reeve recognised go \(go.mod\), make \(Makefile\), so it needs one"'
+! stderr running
+
+stdin $WORK/bad.yaml
+! reeve commands --write
+stdout '"ok": false'
+stdout '"why": "exit 2"'
+stdout '"why": "it changed the tree'
+stderr '^reeve commands: running test \(make missing\)$'
+! grep 'make check' .reeve/config.yaml
+
+stdin $WORK/good.yaml
+reeve commands --write
+stdout '"ok": true'
+stdout '"written": ".reeve/config.yaml"'
+grep '^providers: \[\]$' .reeve/config.yaml
+grep '^    - make check$' .reeve/config.yaml
+exec git status --porcelain
+stdout '^\?\? .reeve/'
+exec git log --oneline
+stdout -count=2 '^[0-9a-f]+ '
+
+-- go.mod --
+module example.com/x
+-- Makefile --
+check:
+	@true
+-- nolint.yaml --
+commands:
+  test: make check
+-- bad.yaml --
+commands:
+  lint:
+    - make check
+    - touch made.txt
+  test: make missing
+-- good.yaml --
+commands:
+  lint: make check
+  test: make check

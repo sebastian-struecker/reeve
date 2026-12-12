@@ -9,7 +9,7 @@ import (
 // surface is every command; help, version and the test-only commands stay
 // out of the table.
 var surface = []string{"init", "start", "status", "setup", "test", "lint", "audit", "check", "done",
-	"answer", "approve", "report", "clean", "remove", "hook", "rules"}
+	"answer", "approve", "report", "clean", "remove", "hook", "rules", "commands"}
 
 // The dispatch table has exactly the surface's commands.
 func TestCommands(t *testing.T) {

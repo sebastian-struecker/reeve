@@ -4,9 +4,3 @@ files: [Package.swift, Package.resolved, Podfile, Podfile.lock]
 rebuilt: [.build, Pods]
 tests: ["**/Tests/**/*.swift"]
 detect: Package.swift
-
-test: swift test
-lint:
-  - {any_file: &swiftlint [.swiftlint.yml, .swiftlint.yaml], cmd: swiftlint}
-analyze:
-  - {any_file: *swiftlint, cmd: swiftlint}

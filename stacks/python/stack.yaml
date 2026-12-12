@@ -4,26 +4,3 @@ files: [pyproject.toml, poetry.lock, uv.lock, Pipfile, Pipfile.lock, requirement
 rebuilt: [.venv, __pycache__, .pytest_cache, .mypy_cache, .ruff_cache]
 tests: ["**/test_*.py", "**/*_test.py"]
 detect: pyproject.toml
-
-vars:
-  runner:
-    - {file: uv.lock, value: "uv run --frozen "} # never re-lock or sync on the way
-    - {file: poetry.lock, value: "poetry run "}
-    - {value: ""}
-
-# A tool counts when it is a quoted dependency or has a [tool.x] table.
-test:
-  - {matches: &pytest '["'']pytest\b|\[tool\.pytest\b', cmd: "{runner}pytest"}
-  - {dir: tests, cmd: "{runner}pytest"}
-audit: "{runner}pip-audit"
-lint:
-  - {matches: &ruff '["'']ruff\b|\[tool\.ruff\b', cmd: "{runner}ruff check ."}
-analyze:
-  - {matches: *ruff, cmd: "{runner}ruff check ."}
-  - {matches: '["'']mypy\b|\[tool\.mypy\b', cmd: "{runner}mypy ."}
-# --all-packages: at a uv workspace's root, its members' too.
-setup:
-  - {file: uv.lock, cmd: uv sync --frozen --all-packages}
-  - {file: poetry.lock, cmd: poetry install --no-interaction}
-workspace:
-  - {matches: '(?m)^\[tool\.uv\.workspace\]'}

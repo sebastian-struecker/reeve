@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/sebastian-struecker/reeve/internal/gitx"
 )
 
 // Temporary folders are named prefix<pid>-… after the reeve that made them.
@@ -39,4 +41,21 @@ func RemoveDead(dir, prefix string) {
 			os.RemoveAll(p)
 		}
 	}
+}
+
+// RemoveDeadWorktrees removes the temporary worktrees, and their folders,
+// that a killed reeve left under prefix<pid>-… (there is no signal
+// handler), then prunes git's worktree list.
+func RemoveDeadWorktrees(root, prefix string) {
+	if list, err := gitx.Worktrees(root); err == nil {
+		for _, w := range list {
+			parent := filepath.Dir(w.Path)
+			if DeadPid(filepath.Base(parent), prefix) {
+				gitx.RemoveWorktree(root, w.Path, true)
+				os.RemoveAll(parent)
+			}
+		}
+	}
+	RemoveDead(os.TempDir(), prefix)
+	gitx.PruneWorktrees(root)
 }

@@ -16,14 +16,6 @@ func counted(ignored ignoredFunc) (ignoredFunc, *int) {
 	}, &calls
 }
 
-func keys(recs []Recognition) []string {
-	var out []string
-	for _, r := range recs {
-		out = append(out, r.Key)
-	}
-	return out
-}
-
 func TestRecogniseSubfolders(t *testing.T) {
 	t.Parallel()
 	ign, calls := counted(ignoring("dist"))
@@ -53,7 +45,7 @@ func TestRecogniseSubfolders(t *testing.T) {
 		t.Fatalf("%d git calls, want 1", *calls)
 	}
 	web := recs[4]
-	if web.Dir != "web" || web.File != "web/package.json" || own(web)["test"] != "npm run test" {
+	if web.Dir != "web" || web.File != "web/package.json" {
 		t.Fatalf("node@web: %+v", web)
 	}
 }
@@ -87,47 +79,6 @@ func TestRecogniseLocationsWithGit(t *testing.T) {
 	}
 	if got := keys(Recognise(dir)); !reflect.DeepEqual(got, []string{"go", "node@web"}) {
 		t.Fatalf("in git: %v", got)
-	}
-}
-
-// A path value found at the root works from the location.
-func TestRecogniseLookupAtRoot(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name  string
-		files map[string]string
-		key   string
-		want  cmds
-	}{
-		{"a member uses the root's pnpm", map[string]string{"pnpm-lock.yaml": "", "web/package.json": `{"scripts": {"test": "jest"}}`},
-			"node@web", cmds{"test": "pnpm run test"}},
-		{"the location's own lockfile comes first", map[string]string{"pnpm-lock.yaml": "", "web/yarn.lock": "", "web/package.json": `{"scripts": {"test": "jest"}}`},
-			"node@web", cmds{"test": "yarn run test"}},
-		{"a member's own poetry.lock beats the root's uv.lock", map[string]string{"uv.lock": "", "svc/poetry.lock": "", "svc/pyproject.toml": "[tool.mypy]\n"},
-			"python@svc", cmds{"lint": "poetry run mypy ."}},
-		{"a uv member uses the root's uv.lock", map[string]string{"uv.lock": "", "svc/pyproject.toml": "[tool.pytest]\n[tool.mypy]\n"},
-			"python@svc", cmds{"test": "uv run --frozen pytest", "lint": "uv run --frozen mypy ."}},
-		{"a root gradlew becomes ../gradlew", map[string]string{"gradlew": "", "app/build.gradle.kts": "plugins { application; id(\"io.gitlab.arturbosch.detekt\") }\n"},
-			"gradle@app", cmds{"test": "../gradlew test", "lint": "../gradlew detekt"}},
-		{"the location's own gradlew stays ./gradlew", map[string]string{"gradlew": "", "app/gradlew": "", "app/build.gradle.kts": ""},
-			"gradle@app", cmds{"test": "./gradlew test"}},
-		{"values without ./ aren't rewritten", map[string]string{"app/build.gradle": ""},
-			"gradle@app", cmds{"test": "gradle test"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			var got cmds
-			recs := recognise(fixture(t, c.files), ignoring())
-			for _, r := range recs {
-				if r.Key == c.key {
-					got = byKey([]Recognition{r})[r.Key]
-				}
-			}
-			if !reflect.DeepEqual(got, c.want) {
-				t.Fatalf("%s: got %v, want %v", c.key, got, c.want)
-			}
-		})
 	}
 }
 

@@ -1,8 +1,6 @@
 package flow
 
 import (
-	"bufio"
-	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,107 +12,15 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-// Boundary: the stacks recognised in a real tree, and their suggestions: a
-// folder's line in that folder, and a Makefile whose targets Go already
-// runs offers nothing. A workspace's install comes first, on its own, and
-// not with the root's stack or a member; a folder with its own lockfile
-// installs there.
-func TestSuggestions(t *testing.T) {
-	testenv.Integration(t)
-	t.Parallel()
-	root := testenv.Repo(t, map[string]string{
-		"go.mod":               "module x\n",
-		"Makefile":             "test:\n\tgo test ./...\n",
-		"package.json":         `{"workspaces": ["web"]}`,
-		"package-lock.json":    "",
-		"web/package.json":     `{"scripts": {"test": "vitest run"}}`,
-		"tools/package.json":   "{}",
-		"tools/pnpm-lock.yaml": "",
-	})
-	var got []string
-	for _, s := range suggestions(stacks.Recognise(root)) {
-		for _, sl := range []string{"test", config.SetupSlot} {
-			if line, ok := s.lines[sl]; ok {
-				got = append(got, s.key+" "+sl+": "+line.String())
-			}
-		}
-	}
-	want := "workspace setup: npm ci|go test: make test|node@tools setup: tools: pnpm install --frozen-lockfile|node@web test: web: npm run test"
-	if strings.Join(got, "|") != want {
-		t.Errorf("got %q", got)
-	}
-}
-
-// Setup shows first; a folder's lines show without the folder, as the key
-// names it.
-func TestSuggestionText(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		s    suggestion
-		want string
-	}{
-		{"setup first", suggestion{key: "node@web", file: "web/package.json", lines: map[string]config.Line{
-			"test": {Dir: "web", Run: "npm test"}, "setup": {Dir: "web", Run: "npm ci"}}},
-			"node@web (web/package.json): setup: npm ci; test: npm test"},
-		{"a workspace's install", workspaceSuggestions([]config.Line{{Run: "pnpm install --frozen-lockfile"}})[0],
-			"workspace (the root's lockfile): setup: pnpm install --frozen-lockfile"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			if got := c.s.text(); got != c.want {
-				t.Errorf("got  %q\nwant %q", got, c.want)
-			}
-		})
-	}
-}
-
-func TestAskStacks(t *testing.T) {
-	t.Parallel()
-	sugs := []suggestion{
-		{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}}},
-		{key: "node@web", file: "web/package.json", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm test"}}},
-	}
-	tests := []struct {
-		name, answers string
-		taken, left   string
-	}{
-		{"Enter and y take", "\ny\n", "go,node@web", ""},
-		{"n leaves one", "n\n\n", "node@web", "go"},
-		{"input that runs out takes no more", "\n", "go", "node@web"},
-		{"no input takes nothing", "", "", "go,node@web"},
-	}
-	keys := func(ss []suggestion) string {
-		var out []string
-		for _, s := range ss {
-			out = append(out, s.key)
-		}
-		return strings.Join(out, ",")
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			var out bytes.Buffer
-			taken, left := askStacks(bufio.NewReader(strings.NewReader(tt.answers)), &out, sugs)
-			if keys(taken) != tt.taken || keys(left) != tt.left {
-				t.Errorf("taken %q, left %q; asked:\n%s", keys(taken), keys(left), out.String())
-			}
-			if !strings.Contains(out.String(), "  go (go.mod): test: go test ./...\nAdd these to commands:? [Y/n] ") {
-				t.Errorf("asked:\n%s", out.String())
-			}
-		})
-	}
-}
-
 // Boundary: the config.yaml reeve init writes in a real repo after the
-// questions on a terminal.
-func TestInitTakesCommandsOnATerminal(t *testing.T) {
+// questions on a terminal: the stacks' test globs, and no commands, which
+// it no longer asks about.
+func TestInitOnATerminalWritesNoCommands(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
-	repo := testenv.Repo(t, map[string]string{"go.mod": "module x\n"})
-	// Go without review: y; the go stack: Enter.
-	out, _, err := initIn(repo, ProviderNone, InitOptions{TTY: true, Stdin: strings.NewReader("y\n\n")})
+	repo := testenv.Repo(t, map[string]string{"go.mod": "module x\n", "web/package.json": "{}\n"})
+	// Go without review: y; nothing more is asked.
+	out, _, err := initIn(repo, ProviderNone, InitOptions{TTY: true, Stdin: strings.NewReader("y\n")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,24 +29,22 @@ func TestInitTakesCommandsOnATerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, err := config.ParseConfig("config.yaml", data)
-	if err != nil || len(c.Commands.Of("test")) != 1 || len(c.Reviewers) != 0 || !reflect.DeepEqual(c.Tests, []string{"**/*_test.go"}) {
+	want := []string{"**/*_test.go", "**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}", "**/__tests__/**"}
+	if err != nil || len(c.Commands.Of("test")) != 0 || len(c.Reviewers) != 0 || !reflect.DeepEqual(c.Tests, want) {
 		t.Fatalf("config %+v, %v:\n%s", c, err, data)
 	}
-	if !strings.Contains(out, "  commands go (go.mod): test: ") || strings.Contains(out, "reeve suggests these commands") {
+	if !strings.Contains(out, "  stacks   go (go.mod), node@web (web/package.json)\n") {
 		t.Errorf("stdout:\n%s", out)
 	}
 }
 
-func TestTestGlobs(t *testing.T) {
+func TestStacksText(t *testing.T) {
 	t.Parallel()
-	goStack := &stacks.Stack{Tests: []string{"**/*_test.go"}}
-	node := &stacks.Stack{Tests: []string{"**/*.test.ts", "**/__tests__/**"}}
-	recs := []stacks.Recognition{{Key: "go", Stack: goStack}, {Key: "node@web", Stack: node}, {Key: "go@api", Stack: goStack}}
-	want := []string{"**/*_test.go", "**/*.test.ts", "**/__tests__/**"}
-	if got := testGlobs(recs); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %q, want %q", got, want)
+	s := &stacks.Stack{}
+	if got := stacksText([]stacks.Recognition{{Key: "go", Stack: s, File: "go.mod"}, {Key: "node@web", Stack: s, File: "web/package.json"}}); got != "go (go.mod), node@web (web/package.json)" {
+		t.Errorf("%q", got)
 	}
-	if got := testGlobs(nil); got != nil {
+	if got := stacksText(nil); got != "" {
 		t.Errorf("none: %q", got)
 	}
 }

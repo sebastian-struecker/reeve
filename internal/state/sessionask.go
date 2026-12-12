@@ -73,11 +73,19 @@ func oneLine(s string) string {
 	return b.String()
 }
 
-// SessionTicket is the hook's note that the agent's tool is putting the
-// session ask with ID to the human; reeve approve --in-session takes it.
+// SessionTicket is the hook's note that the agent's tool is asking the
+// human whether Command may run, in Session. The hook keeps the approval
+// when that same call has run (PostToolUse), so only a yes approves.
 type SessionTicket struct {
-	ID    string    `json:"id"`
-	Until time.Time `json:"until"`
+	ID      string    `json:"id"`
+	Session string    `json:"session"`
+	Command string    `json:"command"`
+	Until   time.Time `json:"until"`
+}
+
+// Matches: the call that ran is the one the human was asked about.
+func (t SessionTicket) Matches(session, command string, now time.Time) bool {
+	return t.ID != "" && t.Session == session && t.Command == strings.TrimSpace(command) && now.Before(t.Until)
 }
 
 func (w *WorkDir) SessionTicket(branch string) string {
@@ -88,16 +96,12 @@ func (w *WorkDir) SaveSessionTicket(branch string, t SessionTicket) error {
 	return WriteJSON(w.SessionTicket(branch), t)
 }
 
-// TakeSessionTicket removes the ticket and reports whether it was for id
-// and still valid at now. Once taken it is gone, so one prompt approves once.
-func (w *WorkDir) TakeSessionTicket(branch, id string, now time.Time) (bool, error) {
+// LoadSessionTicket is the zero ticket when there is none.
+func (w *WorkDir) LoadSessionTicket(branch string) (SessionTicket, error) {
 	var t SessionTicket
-	found, err := ReadJSON(w.SessionTicket(branch), &t)
-	if err != nil || !found {
-		return false, err
-	}
-	if err := fsx.Remove(w.SessionTicket(branch)); err != nil {
-		return false, err
-	}
-	return t.ID == id && now.Before(t.Until), nil
+	_, err := ReadJSON(w.SessionTicket(branch), &t)
+	return t, err
 }
+
+// DropSessionTicket: once used, a ticket is gone, so one prompt approves once.
+func (w *WorkDir) DropSessionTicket(branch string) error { return fsx.Remove(w.SessionTicket(branch)) }

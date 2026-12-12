@@ -251,7 +251,7 @@ func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (i
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")
 		return ExitFail, nil
 	}
-	if err := t.work.SaveApprovals(t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"), "")); err != nil {
+	if err := t.work.SaveApprovals(t.branch, state.WithApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"), "")); err != nil {
 		return ExitFail, err
 	}
 	fmt.Fprintf(o.Stdout, "Approved %d %s. %s\n", len(waiting), textx.Plural(len(waiting), "item", "items"), a.after)
@@ -298,13 +298,4 @@ func stalePending(p state.Pending, tip, branch string) error {
 	}
 	return fmt.Errorf("the last reeve done on %s checked %s, but the branch is at %s now; run reeve done there again (the agent does), then reeve approve",
 		branch, short(p.Head), short(tip))
-}
-
-// withApprovals adds the items to what was approved before.
-func withApprovals(approved []state.Approval, items []state.Item, when, via string) []state.Approval {
-	out := append([]state.Approval(nil), approved...)
-	for _, it := range items {
-		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when, Via: via})
-	}
-	return out
 }

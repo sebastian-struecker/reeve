@@ -2,10 +2,8 @@ package done
 
 import (
 	"bytes"
-	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/state"
@@ -13,23 +11,23 @@ import (
 )
 
 // Boundary: git, for main's config and the branch's tip, and the files under
-// .git/reeve/ the hook writes and reeve approve --in-session reads.
+// .git/reeve/. reeve approve --in-session checks that it names what waits,
+// and keeps nothing: the hook keeps the approval after the human allowed it.
 func TestApproveInSession(t *testing.T) {
 	testenv.Integration(t)
 	t.Parallel()
+	tests := allItems(nil, []string{"a_test.go"}, nil)
 	for _, tc := range []struct {
-		name   string
-		cfg    string
-		items  []state.Item
-		ticket bool
-		id     string // "" is the session ask's
-		want   string // part of the error; "" approves
+		name  string
+		cfg   string
+		items []state.Item
+		id    string // "" is the session ask's
+		want  string // part of the error; "" passes
 	}{
-		{"with the hook's ticket", "approvals: session\n", allItems(nil, []string{"a_test.go"}, nil), true, "", ""},
-		{"without a ticket", "approvals: session\n", allItems(nil, []string{"a_test.go"}, nil), false, "", "wasn't asked about this in the session"},
-		{"another id", "approvals: session\n", allItems(nil, []string{"a_test.go"}, nil), true, "0000", "isn't what waits on feature/x now"},
-		{"approvals: ask on main", "", allItems(nil, []string{"a_test.go"}, nil), true, "", "approvals on main isn't session"},
-		{"a change only the terminal approves", "approvals: session\n", []state.Item{{Kind: state.ItemAsk, Part: "the change to Makefile", Key: "k", Terminal: true}}, true, "", "only the human approves, in their terminal"},
+		{"what waits", "approvals: session\n", tests, "", ""},
+		{"another id", "approvals: session\n", tests, "0000", "isn't what waits on feature/x now; run exactly: reeve approve --in-session"},
+		{"approvals: ask on main", "", tests, "", "approvals on main isn't session"},
+		{"a change only the terminal approves", "approvals: session\n", []state.Item{{Kind: state.ItemAsk, Part: "the change to Makefile", Key: "k", Terminal: true}}, "", "only the human approves, in their terminal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -41,31 +39,22 @@ func TestApproveInSession(t *testing.T) {
 				t.Fatal(err)
 			}
 			a, _ := state.DecideSessionAsk("feature/x", tip, p, nil)
-			clock := newFakeClock()
-			if tc.ticket {
-				if err := w.SaveSessionTicket("feature/x", state.SessionTicket{ID: a.ID, Until: clock.now().Add(time.Hour)}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			id := a.ID
 			if tc.id != "" {
-				id = tc.id
+				a.ID = tc.id
 			}
 			var out bytes.Buffer
-			code, err := Approve(ApproveOptions{Dir: dir, InSession: true, ID: id, What: a.Summary, Stdout: &out, Now: clock.now})
-			got, _ := w.LoadApprovals("feature/x")
-			if tc.want != "" {
-				if code != ExitFail || err == nil || !strings.Contains(err.Error(), tc.want) || got != nil {
-					t.Fatalf("want %q: %d, %v, %+v", tc.want, code, err, got)
+			code, err := Approve(ApproveOptions{Dir: dir, InSession: true, ID: a.ID, What: a.Summary, Stdout: &out, Now: newFakeClock().now})
+			if got, _ := w.LoadApprovals("feature/x"); got != nil {
+				t.Fatalf("the command kept %+v", got)
+			}
+			if tc.want == "" {
+				if code != ExitOK || err != nil || !strings.Contains(out.String(), "reeve's hook keeps this approval if the human allowed this command") {
+					t.Fatalf("%d, %v\n%s", code, err, out.String())
 				}
 				return
 			}
-			if code != ExitOK || err != nil || len(got) != 1 || got[0].Via != state.ViaSession || !strings.Contains(out.String(), "Approved 1 item in the session") {
-				t.Fatalf("%d, %v, %+v\n%s", code, err, got, out.String())
-			}
-			// The ticket is gone: a second run approves nothing more.
-			if _, err := Approve(ApproveOptions{Dir: dir, InSession: true, ID: id, What: a.Summary, Stdout: &out, Now: clock.now}); err == nil || errors.Is(err, errNoTicket) {
-				t.Fatalf("again: %v", err)
+			if code != ExitFail || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q: %d, %v", tc.want, code, err)
 			}
 		})
 	}

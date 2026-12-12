@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 func (c *fakeClock) sleep(d time.Duration) {
@@ -62,7 +64,7 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 	r.d.sleep = func(d time.Duration) {
 		clock.sleep(d)
 		if sleeps++; sleeps == 3 { // the human runs reeve approve
-			if err := r.work.SaveApprovals(r.branch, withApprovals(nil, r.waiting(), "now", "")); err != nil {
+			if err := r.work.SaveApprovals(r.branch, state.WithApprovals(nil, r.waiting(), "now", "")); err != nil {
 				t.Error(err)
 			}
 		}

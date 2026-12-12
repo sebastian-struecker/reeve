@@ -193,17 +193,19 @@ reeve approve --in-session --id 3f9a2c1b07de --what 'approve on fix/tidy: deleti
 ```
 
 and the agent runs it. reeve's hook has the agent's tool ask you whether
-the command may run, and the command says what you approve. Allow it and
-the approval is kept, as with `reeve approve`; the agent's next
-`reeve done` pushes. Deny it and nothing is kept.
+the command may run, and the command says what you approve. Allow it and,
+once that call has run, the hook keeps the approval, as `reeve approve`
+would; the agent's next `reeve done` pushes. Deny it and nothing is kept.
 
 The hook asks only for exactly that command, run alone, with the agent's
 own description of the call, if the tool shows one, empty or the same
 words as `--what`; anything else it denies, naming the command to run. So
 what you read in the prompt is what you approve. `--id` holds for exactly
 what waits: after another commit, or another item, `reeve done` names a
-new one. The command keeps the approval only with the hook's note that
-you were asked, which it takes, so one prompt approves once.
+new one. The command itself keeps nothing: the hook notes which call in
+which session it asked you about, and keeps the approval only after that
+call has run, so a command run any other way approves nothing, and one
+prompt approves once.
 
 It covers deleted test files, dropped or changed `commands:` lines, test
 globs and reviewers, and possible secrets. A change to a file a check runs
@@ -215,7 +217,8 @@ The hook asks only where the tool can promise that you see the question.
 In Claude Code that is the `default`, `acceptEdits` and `auto` permission
 modes; in `bypassPermissions`, `dontAsk` and `plan`, or in a `claude -p`
 run, it denies and names `reeve approve` in your terminal. A tool other
-than Claude Code asks you only once its driver makes that promise
+than Claude Code asks you only once its driver makes that promise and its
+plugin reports a call after it runs
 ([providers/README.md](../providers/README.md#the-driver)).
 
 ## Secrets scan

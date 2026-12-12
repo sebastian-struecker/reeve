@@ -46,11 +46,11 @@ func TestNeedsApproval(t *testing.T) {
 		}, true, "turning approvals off and deleting 1 test file"},
 		{"approved", approvals, func(r *run) {
 			r.asks, r.secretHits = oneAsk, []secrets.Hit{oneHit}
-			r.approved = withApprovals(nil, r.items(), "2026-12-01 09:00", "")
+			r.approved = state.WithApprovals(nil, r.items(), "2026-12-01 09:00", "")
 		}, false, ""},
 		{"approved, then a test file deleted too", approvals, func(r *run) {
 			r.asks = oneAsk
-			r.approved = withApprovals(nil, r.items(), "2026-12-01 09:00", "")
+			r.approved = state.WithApprovals(nil, r.items(), "2026-12-01 09:00", "")
 			r.testDeletes = []string{"a_test.go"}
 		}, true, "deleting 1 test file"},
 	} {
@@ -116,7 +116,7 @@ func TestApprovalsRoundTrip(t *testing.T) {
 	if got, err := w.LoadApprovals("feature/x"); err != nil || got != nil {
 		t.Fatalf("none yet: %v %v", got, err)
 	}
-	want := withApprovals(nil, allItems(oneAsk, nil, nil), "2026-12-01 09:00", "")
+	want := state.WithApprovals(nil, allItems(oneAsk, nil, nil), "2026-12-01 09:00", "")
 	if err := w.SaveApprovals("feature/x", want); err != nil {
 		t.Fatal(err)
 	}
@@ -251,12 +251,12 @@ func TestView(t *testing.T) {
 func TestApprovedRecords(t *testing.T) {
 	t.Parallel()
 	items := allItems(oneAsk, []string{"a_test.go"}, nil)
-	approved := withApprovals(nil, items[:1], "2026-12-01 09:00", "")
+	approved := state.WithApprovals(nil, items[:1], "2026-12-01 09:00", "")
 	want := []string{"Makefile changed on this branch, and main's test (make) run it: approved with reeve approve at 2026-12-01 09:00"}
 	if got := approvedRecords(items, approved); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
 	}
-	approved = withApprovals(nil, items[1:], "2026-12-01 09:00", state.ViaSession)
+	approved = state.WithApprovals(nil, items[1:], "2026-12-01 09:00", state.ViaSession)
 	want = []string{"a_test.go: approved in the agent's session at 2026-12-01 09:00"}
 	if got := approvedRecords(items, approved); !reflect.DeepEqual(got, want) {
 		t.Errorf("in the session: got %q", got)

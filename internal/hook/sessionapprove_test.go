@@ -3,6 +3,7 @@ package hook
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
@@ -89,5 +90,61 @@ func TestShownIs(t *testing.T) {
 		if got := shownIs(tc.shown, "s"); got != tc.want {
 			t.Errorf("shownIs(%q) = %v, want %v", tc.shown, got, tc.want)
 		}
+	}
+}
+
+// The approval is kept after the call the human was asked about has run,
+// and for no other: the reviewer's case is a prompt denied, then the same
+// command wrapped so the PreToolUse guard doesn't see it.
+func TestSessionPost(t *testing.T) {
+	t.Parallel()
+	ask := state.SessionAsk{ID: "abc123", Summary: "approve on feature/x: deleting test file a_test.go",
+		Command: "reeve approve --in-session --id abc123 --what 'approve on feature/x: deleting test file a_test.go' feature/x"}
+	session := goodConfig + "approvals: session\n"
+	for _, tc := range []struct {
+		name    string
+		cfg     string
+		session string // the session that ran it
+		command string
+		later   time.Duration
+		why     string // what waits changed
+		kept    bool
+	}{
+		{"the call the human allowed", session, "s1", ask.Command, 0, "", true},
+		{"wrapped in a shell after a no", session, "s1", "sh -c " + `"` + strings.ReplaceAll(ask.Command, "'", "") + `"`, 0, "", false},
+		{"chained", session, "s1", ask.Command + "; true", 0, "", false},
+		{"in another session", session, "s2", ask.Command, 0, "", false},
+		{"after the ticket ran out", session, "s1", ask.Command, state.TicketTTL, "", false},
+		{"what waits changed since", session, "s1", ask.Command, 0, "the last reeve done on feature/x checked another commit", false},
+		{"approvals: ask on main by then", goodConfig, "s1", ask.Command, 0, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFacts(t, session)
+			f.sessAsk = ask
+			pre := bashPayload(t, root, ask.Command)
+			pre.HumanAsked = true
+			if out := f.pre(pre); out == nil || out.Ask == "" {
+				t.Fatalf("pre: %+v", out)
+			}
+			if tk := f.tickets[0]; tk.Session != "s1" || tk.Command != ask.Command {
+				t.Fatalf("ticket %+v", tk)
+			}
+			f.cfg, f.sessWhy = settings(t, tc.cfg), tc.why
+			post := bashPayload(t, root, tc.command)
+			post.Session = tc.session
+			c := &call{in: post, f: f, at: testTime.Add(tc.later)}
+			post.Event = PostToolUse
+			o := sessionPost(c)
+			if tc.kept != (len(f.kept) == 1) {
+				t.Fatalf("kept %v, want %v: %+v", f.kept, tc.kept, o.res)
+			}
+			if tc.kept && (o.res == nil || !strings.Contains(o.res.Context, "the human approved 1 item in the session")) {
+				t.Fatalf("got %+v", o.res)
+			}
+			if tc.kept && len(f.tickets) != 0 {
+				t.Fatal("a used ticket stays")
+			}
+		})
 	}
 }

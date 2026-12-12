@@ -1,7 +1,7 @@
 # approvals: session end to end: the agent's reeve done names the command
 # that asks the human in its session; the hook has Claude Code ask them
-# (in a permission mode that does) and keeps a ticket; the command keeps
-# the approval only with that ticket, and the agent's rerun pushes.
+# (in a permission mode that does) and keeps the approval after that call
+# has run, which only their yes allows; the agent's rerun pushes.
 
 initrepo repos/app
 exec git init -q --bare $WORK/remote.git
@@ -26,27 +26,41 @@ cp stdout $WORK/out
 exec sh -c 'sed -n "s/^  \(reeve approve --in-session .*\)/\1/p" "$WORK/out" > "$WORK/cmd"'
 grep '^reeve approve --in-session --id [0-9a-f]{12} --what ''approve on chore/tidy: deleting test file old_test.go'' chore/tidy$' $WORK/cmd
 
-# Run without the hook's prompt, it approves nothing.
-! exec sh $WORK/cmd
-stderr 'the human wasn''t asked about this in the session'
+# The command itself keeps nothing.
+exec sh $WORK/cmd
+stdout 'reeve''s hook keeps this approval if the human allowed this command'
+exits 3 reeve done
 
-# The hook: in bypassPermissions nobody is asked, so it denies; in auto
-# mode Claude Code asks the human.
-exec sh $WORK/payload.sh bypassPermissions
+# In bypassPermissions nobody is asked, so the hook denies; in auto mode
+# Claude Code asks the human.
+exec sh $WORK/payload.sh PreToolUse bypassPermissions
 stdin $WORK/payload.json
 reeve hook --provider claude PreToolUse
 stdout '"permissionDecision":"deny"'
 stdout 'can''t put the question to the human'
-exec sh $WORK/payload.sh auto
+exec sh $WORK/payload.sh PreToolUse auto
 stdin $WORK/payload.json
 reeve hook --provider claude PreToolUse
 stdout '"permissionDecision":"ask","permissionDecisionReason":"reeve: approve on chore/tidy: deleting test file old_test.go"'
 
-# The human allowed it: the command runs and keeps the approval, once.
+# Say the human said no, and the agent ran the command wrapped, which the
+# guard doesn't read: the call that ran isn't the one asked about.
+exec sh $WORK/payload.sh PostToolUse auto wrapped
+stdin $WORK/payload.json
+reeve hook --provider claude PostToolUse
+! stdout 'approved'
+exits 3 reeve done
+
+# Asked again, the human allows it: after the call, the hook keeps it.
+exec sh $WORK/payload.sh PreToolUse auto
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"ask"'
 exec sh $WORK/cmd
-stdout 'Approved 1 item in the session.'
-! exec sh $WORK/cmd
-stderr 'nothing on chore/tidy waits for approval'
+exec sh $WORK/payload.sh PostToolUse auto
+stdin $WORK/payload.json
+reeve hook --provider claude PostToolUse
+stdout 'the human approved 1 item in the session; run reeve done again'
 
 reeve done
 stdout 'pushed chore/tidy to origin'
@@ -64,8 +78,11 @@ reviewers: []
 -- old-test --
 package app
 -- payload.sh --
-# The PreToolUse payload of the agent running $WORK/cmd in mode $1.
+# The payload of hook event $1 in permission mode $2 for the agent running
+# $WORK/cmd, or with $3 = wrapped, running it in sh -c.
 cmd=$(cat "$WORK/cmd")
 desc=$(printf '%s' "$cmd" | sed -n "s/.*--what '\(.*\)' .*/\1/p")
-printf '{"session_id":"s1","cwd":"%s","hook_event_name":"PreToolUse","permission_mode":"%s","tool_name":"Bash","tool_input":{"command":"%s","description":"%s"}}' \
-	"$PWD" "$1" "$cmd" "$desc" > "$WORK/payload.json"
+run=$cmd
+[ "$3" = wrapped ] && run="sh -c \\\"$(printf '%s' "$cmd" | sed "s/'//g")\\\""
+printf '{"session_id":"s1","cwd":"%s","hook_event_name":"%s","permission_mode":"%s","tool_name":"Bash","tool_input":{"command":"%s","description":"%s"}}' \
+	"$PWD" "$1" "$2" "$run" "$desc" > "$WORK/payload.json"

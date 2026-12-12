@@ -51,6 +51,15 @@ func (w *WorkDir) SaveApprovals(branch string, approved []Approval) error {
 	return WriteJSON(w.Approvals(branch), approvalsFile{Approved: approved})
 }
 
+// WithApprovals adds the items to what was approved before.
+func WithApprovals(approved []Approval, items []Item, when, via string) []Approval {
+	out := append([]Approval(nil), approved...)
+	for _, it := range items {
+		out = append(out, Approval{Key: it.Key, Shown: it.Shown, When: when, Via: via})
+	}
+	return out
+}
+
 // Approved reports whether an approval holds for key.
 func Approved(approved []Approval, key string) bool {
 	for _, a := range approved {

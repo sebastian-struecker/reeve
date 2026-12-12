@@ -10,8 +10,8 @@ versions, and each such change is listed here.
   session instead of your terminal. When `reeve done` needs you, the
   agent's run names one command, `reeve approve --in-session …`, which
   says what you approve; the agent runs it, and Claude Code asks you
-  whether it may. Allow it and the approval is kept; the next `reeve done`
-  pushes. It covers deleted test files, dropped or changed `commands:`
+  whether it may. Allow it and, once it has run, reeve's hook keeps the
+  approval; the next `reeve done` pushes. It covers deleted test files, dropped or changed `commands:`
   lines, test globs and reviewers, and possible secrets; a change to a
   file a check runs, or to `approvals:` itself, still needs `reeve approve`
   in your terminal. In Claude Code's `bypassPermissions`, `dontAsk` and

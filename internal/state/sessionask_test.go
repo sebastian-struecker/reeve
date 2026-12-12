@@ -60,32 +60,45 @@ func TestSessionAskID(t *testing.T) {
 	}
 }
 
-func TestTakeSessionTicket(t *testing.T) {
-	testenv.Integration(t) // the file system
+func TestSessionTicketMatches(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	tk := SessionTicket{ID: "abc", Session: "claude/s1", Command: "reeve approve --in-session x", Until: now.Add(TicketTTL)}
 	for _, tc := range []struct {
-		name string
-		id   string
-		at   time.Time
-		want bool
+		name, session, command string
+		at                     time.Time
+		want                   bool
 	}{
-		{"its id, in time", "abc", now, true},
-		{"another id", "xyz", now, false},
-		{"too late", "abc", now.Add(TicketTTL), false},
+		{"the call it names", "claude/s1", "reeve approve --in-session x", now, true},
+		{"with spaces around it", "claude/s1", " reeve approve --in-session x\n", now, true},
+		{"another session", "claude/s2", "reeve approve --in-session x", now, false},
+		{"another command", "claude/s1", "sh -c 'reeve approve --in-session x'", now, false},
+		{"too late", "claude/s1", "reeve approve --in-session x", now.Add(TicketTTL), false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			w := &WorkDir{Dir: t.TempDir()}
-			if err := w.SaveSessionTicket("fix/y", SessionTicket{ID: "abc", Until: now.Add(TicketTTL)}); err != nil {
-				t.Fatal(err)
-			}
-			if ok, err := w.TakeSessionTicket("fix/y", tc.id, tc.at); ok != tc.want || err != nil {
-				t.Fatalf("got %v, %v", ok, err)
-			}
-			if ok, err := w.TakeSessionTicket("fix/y", "abc", now); ok || err != nil {
-				t.Fatalf("a ticket is taken once: got %v, %v", ok, err)
-			}
-		})
+		if got := tk.Matches(tc.session, tc.command, tc.at); got != tc.want {
+			t.Errorf("%s: got %v", tc.name, got)
+		}
+	}
+	if (SessionTicket{}).Matches("", "", now) {
+		t.Error("no ticket matches nothing")
+	}
+}
+
+func TestSessionTicketFile(t *testing.T) {
+	testenv.Integration(t) // the file system
+	t.Parallel()
+	w := &WorkDir{Dir: t.TempDir()}
+	tk := SessionTicket{ID: "abc", Session: "s1", Command: "c", Until: time.Date(2026, 12, 12, 11, 0, 0, 0, time.UTC)}
+	if err := w.SaveSessionTicket("fix/y", tk); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.LoadSessionTicket("fix/y"); err != nil || got != tk {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if err := w.DropSessionTicket("fix/y"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.LoadSessionTicket("fix/y"); err != nil || got.ID != "" {
+		t.Fatalf("dropped: %+v, %v", got, err)
 	}
 }

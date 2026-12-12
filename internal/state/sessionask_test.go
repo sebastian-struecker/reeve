@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,15 @@ func TestDecideSessionAsk(t *testing.T) {
 	secret := Item{Kind: ItemSecret, Part: "k.go", Shown: "k.go:3: aws", Key: "ks"}
 	line := Item{Kind: ItemAsk, Part: "the change to commands.test", Shown: "commands.test: go test ./... dropped", Key: "ka"}
 	makefile := Item{Kind: ItemAsk, Part: "the change to Makefile", Shown: "Makefile changed", Key: "km", Terminal: true}
+	var many []Item
+	var fortyShown []string
+	for i := range 100 {
+		f := fmt.Sprintf("src/feature_%03d/component_%03d.test.ts", i, i)
+		many = append(many, Item{Kind: ItemTest, Part: f, Shown: f, Key: f})
+		if i < 40 {
+			fortyShown = append(fortyShown, "deleting test file "+f)
+		}
+	}
 	for _, tc := range []struct {
 		name     string
 		head     string
@@ -30,6 +40,8 @@ func TestDecideSessionAsk(t *testing.T) {
 		{"nothing waits", "tip", []Item{test}, []Approval{{Key: "kt"}}, "", "nothing on fix/y waits"},
 		{"a stale pending file", "old", []Item{test}, nil, "", "run reeve done again"},
 		{"a change only the terminal approves", "tip", []Item{test, makefile}, nil, "", "the change to Makefile only the human approves, in their terminal: `reeve approve fix/y`"},
+		{"too long to read in a prompt", "tip", many, nil, "", "100 items are too many to read in a prompt; the human approves them in their terminal: `reeve approve fix/y`"},
+		{"many, but short enough", "tip", many[:40], nil, "approve on fix/y: " + strings.Join(fortyShown, "; "), ""},
 		{"control characters escaped", "tip", []Item{{Kind: ItemTest, Shown: "a\nb_test.go", Key: "k"}}, nil, `approve on fix/y: deleting test file a\x0ab_test.go`, ""},
 		{"bidi overrides escaped", "tip", []Item{{Kind: ItemSecret, Shown: "a\u202eog.txt", Key: "k"}}, nil, `approve on fix/y: possible secret a\u202eog.txt (a false positive)`, ""},
 	} {

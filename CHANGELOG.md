@@ -11,6 +11,10 @@ versions, and each such change is listed here.
   block names the `reeve approve --in-session …` command, and once you
   allowed it the delete goes through. Before, only `reeve approve
   --test-delete` in your terminal could.
+- An in-session approval too long for Claude Code's prompt to show in full
+  (a few dozen test files) isn't offered; `reeve done` and the hook name
+  `reeve approve` in your terminal instead. Claude Code withholds a
+  command past about 4,000 characters but still offers Yes.
 
 ## 0.25.0
 

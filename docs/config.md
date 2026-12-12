@@ -217,6 +217,11 @@ runs (a Makefile, a script) is too long for a prompt, and a change to
 `approvals:` is about the approvals themselves: those still need
 `reeve approve <branch>` in your terminal, and `reeve done` says so.
 
+What you approve is listed in the command's `--what`, which the prompt
+shows in full; the hook's own line above it may be cut short. A command
+too long for a prompt to show (a few dozen test files) isn't offered: you
+approve those in your terminal.
+
 The hook asks only where the tool can promise that you see the question.
 In Claude Code that is the `default`, `acceptEdits` and `auto` permission
 modes; in `bypassPermissions`, `dontAsk` and `plan`, or in a `claude -p`

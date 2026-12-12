@@ -82,7 +82,9 @@ this reeve wrote it (`reeve init --git-hooks` overwrites that).
 - **reference-transaction** stops an agent from moving `main` (a commit,
   reset, merge or `update-ref`), since reeve reads its rules from there,
   except to fast-forward it to the remote's `main`, which it asks the
-  remote for on the spot. It needs git 2.28 or later.
+  remote for on the spot. It needs git 2.28 or later, and git 2.46 or
+  later to also stop `git symbolic-ref` from pointing `main` elsewhere,
+  since older git runs no hook for that.
 
 `reeve clean`, `reeve start` and `reeve done` (but not `reeve done
 --draft`, which stays offline) make that fast-forward themselves, so once

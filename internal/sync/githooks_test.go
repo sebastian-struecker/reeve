@@ -353,6 +353,20 @@ func humanEnv() []string {
 	})
 }
 
+// gitAtLeast reports whether the git on PATH is major.minor or later.
+func gitAtLeast(t *testing.T, major, minor int) bool {
+	t.Helper()
+	out, err := exec.Command("git", "version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var maj, min int
+	if _, err := fmt.Sscanf(string(out), "git version %d.%d", &maj, &min); err != nil {
+		t.Fatalf("git version %q: %v", out, err)
+	}
+	return maj > major || maj == major && min >= minor
+}
+
 func gitDir(t *testing.T, repo string) string {
 	t.Helper()
 	return filepath.Join(repo, testenv.Git(t, repo, "rev-parse", "--git-common-dir"))
@@ -386,6 +400,10 @@ func TestReferenceTransactionKeepsMainFromAgents(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			// Before 2.46, git ran no reference-transaction hook for symbolic refs.
+			if tc.args[0] == "symbolic-ref" && !gitAtLeast(t, 2, 46) {
+				t.Skip("git before 2.46 runs no reference-transaction hook for symbolic-ref")
+			}
 			repo := hookedRepo(t)
 			for _, args := range tc.setup {
 				gitEnv(t, repo, humanEnv(), true, args...)

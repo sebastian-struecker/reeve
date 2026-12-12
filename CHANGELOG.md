@@ -6,6 +6,10 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- docs/hooks.md says that stopping an agent's `git symbolic-ref` on
+  `main` needs git 2.46 or later: older git runs no
+  reference-transaction hook for it.
+
 ## 0.26.0
 
 - With `approvals: session`, deleting a test file `main` has can be

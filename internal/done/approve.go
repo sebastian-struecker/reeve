@@ -3,9 +3,11 @@ package done
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/secrets"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
@@ -97,7 +99,8 @@ func (r *run) waitForYou() int {
 		return ExitNeedsYou
 	}
 	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
-	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, until, waits)))
+	hint := approveHint(r.branch, until, waits) + sessionOffNote(r.o.Agent, r.settings.Approvals, r.waiting())
+	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), hint))
 	if waits {
 		r.savePending() // for reeve approve, now
 		if code, done := r.awaitApproval(until); done {
@@ -123,6 +126,15 @@ func approveHint(branch string, deadline time.Time, waits bool) string {
 		return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; reeve done waits for it until %s, then pushes.", branch, deadline.Format("15:04"))
 	}
 	return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; then run reeve done again.", branch)
+}
+
+// sessionOffNote tells an agent that approvals: session would let it ask for
+// this in its session, so it can tell the human, who alone sets it on main.
+func sessionOffNote(agent bool, a config.Approvals, items []state.Item) string {
+	if !agent || a.InSession() || slices.ContainsFunc(items, func(it state.Item) bool { return it.Terminal }) {
+		return ""
+	}
+	return " (With `approvals: session` in .reeve/config.yaml on main, you could ask the human for this in the session instead; only the human sets that, on main.)"
 }
 
 // sessionAsk is what the agent may ask the human for in its session, with

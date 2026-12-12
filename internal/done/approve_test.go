@@ -334,6 +334,36 @@ func TestNeedsYouText(t *testing.T) {
 	}
 }
 
+// An agent whose approval could be asked in the session hears of
+// approvals: session; a human's run, a repo already on it and a change only
+// the terminal approves don't.
+func TestSessionOffNote(t *testing.T) {
+	t.Parallel()
+	test := state.Item{Kind: state.ItemTest, Shown: "a_test.go"}
+	terminal := state.Item{Kind: state.ItemAsk, Shown: "Makefile", Terminal: true}
+	for _, tc := range []struct {
+		name  string
+		agent bool
+		a     config.Approvals
+		items []state.Item
+		want  bool
+	}{
+		{"an agent, approvals: ask", true, config.ApprovalsAsk, []state.Item{test}, true},
+		{"an agent, approvals unset", true, "", []state.Item{test}, true},
+		{"a human's run", false, config.ApprovalsAsk, []state.Item{test}, false},
+		{"already session", true, config.ApprovalsSession, []state.Item{test}, false},
+		{"a change only the terminal approves", true, config.ApprovalsAsk, []state.Item{test, terminal}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := sessionOffNote(tc.agent, tc.a, tc.items)
+			if (got != "") != tc.want || (tc.want && !strings.Contains(got, "`approvals: session`")) {
+				t.Errorf("got %q", got)
+			}
+		})
+	}
+}
+
 // allItems are the items of asks, deletes (without main's content) and hits.
 func allItems(asks []ask, deletes []string, hits []secrets.Hit) []state.Item {
 	return append(append(askItems(asks), testItems(deletes, nil)...), secretItems(hits)...)

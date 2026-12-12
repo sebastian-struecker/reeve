@@ -36,6 +36,8 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"answer"}, `reeve answer: usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"},
 		{[]string{"answer", "-x", "fixed"}, "reeve answer: usage: reeve answer"},
 		{[]string{"report", "a", "b"}, "reeve report: usage: reeve report [branch]\n"},
+		{[]string{"commands", "x"}, "reeve commands: usage: reeve commands [--write]"},
+		{[]string{"commands", "--timeout", "soon"}, "invalid value \"soon\" for flag -timeout"},
 		{[]string{"rules", "--provider", "nope"}, `reeve rules: provider "nope" is not one of claude`},
 	}
 	for _, tt := range tests {

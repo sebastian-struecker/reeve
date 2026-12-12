@@ -75,10 +75,11 @@ worktree; an agent that runs it is told to move its session there instead
 (Claude Code's EnterWorktree tool), and to leave it again with
 ExitWorktree before it starts another session or runs `reeve clean`. When the work is ready, the agent
 runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
-shell lines; reeve recognises common stacks (Go, Node, Python, Gradle…),
-and on a terminal `reeve init` offers each one's suggested commands and
-writes the ones you take, with the stacks' test file globs
-([docs/stacks.md](docs/stacks.md)):
+shell lines. `reeve init` writes the test file globs of the stacks it
+recognises (Go, Node, Python, Gradle…); an agent drafts the commands from
+the repo's CI and build files with `reeve commands` (in Claude Code,
+`/reeve:setup`), reeve checks and runs each line before it writes them,
+and you commit them ([docs/stacks.md](docs/stacks.md)):
 
 ```yaml
 commands:
@@ -133,6 +134,7 @@ behaviour for a chore.
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |
 | `reeve setup`                             | Prepare this worktree, such as installing dependencies.           |
+| `reeve commands [--write]`                | Run an agent's draft of `commands:` (stdin); write it once every line passed. |
 | `reeve rules`                             | Print the rules the hooks inject, for agents without a plugin.    |
 | `reeve clean`                             | Update main from the remote; remove the merged sessions.          |
 | `reeve remove`                            | Take reeve out of this repo.                                      |

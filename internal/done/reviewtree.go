@@ -97,19 +97,6 @@ func (r *run) installed(name string) bool {
 	return err == nil
 }
 
-// removeStaleReviewTrees removes the review worktrees and temporary folders a
-// killed reeve done left (there is no signal handler), then prunes git's
-// worktree list.
-func (r *run) removeStaleReviewTrees() {
-	if list, err := gitx.Worktrees(r.root); err == nil {
-		for _, w := range list {
-			parent := filepath.Dir(w.Path)
-			if state.DeadPid(filepath.Base(parent), reviewPrefix) {
-				gitx.RemoveWorktree(r.root, w.Path, true)
-				os.RemoveAll(parent)
-			}
-		}
-	}
-	state.RemoveDead(os.TempDir(), reviewPrefix)
-	gitx.PruneWorktrees(r.root)
-}
+// removeStaleReviewTrees removes the review worktrees a killed reeve done
+// left.
+func (r *run) removeStaleReviewTrees() { state.RemoveDeadWorktrees(r.root, reviewPrefix) }

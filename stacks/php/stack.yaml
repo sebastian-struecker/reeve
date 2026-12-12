@@ -4,6 +4,3 @@ files: [composer.json, composer.lock]
 rebuilt: [vendor]
 tests: ["**/*Test.php"]
 detect: composer.json
-
-setup:
-  - {file: composer.lock, cmd: composer install --no-interaction}

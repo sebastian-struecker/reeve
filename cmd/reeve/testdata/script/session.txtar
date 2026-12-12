@@ -77,7 +77,8 @@ stdout '^removed feature/ship \(merged into main\)$'
 env CLAUDECODE=
 
 # A worktree starts with main's commands.setup run; reeve setup runs it again.
-exec sh -c 'cat $WORK/setup.yaml >> .reeve/config.yaml'
+# (The setup line replaces init's empty commands:.)
+exec sh -c 'grep -v "^commands:$" .reeve/config.yaml > $WORK/c && cat $WORK/c $WORK/setup.yaml > .reeve/config.yaml'
 exec git commit -q -am 'set up dependencies'
 exec git push -q --no-verify origin main
 reeve start deps --type feature

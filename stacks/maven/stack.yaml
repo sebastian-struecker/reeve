@@ -4,10 +4,3 @@ files: [pom.xml]
 rebuilt: [target]
 tests: ["**/src/test/**", "**/src/*Test/**"]
 detect: pom.xml
-
-vars:
-  mvn:
-    - {file: mvnw, value: ./mvnw}
-    - {value: mvn}
-
-test: "{mvn} test"

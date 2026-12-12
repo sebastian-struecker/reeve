@@ -94,13 +94,11 @@ builds their repos (`Repo`, `Git`, `Write`, `Stub`).
 ### Add a stack
 
 1. Add `stacks/<id>/stack.yaml`, as in [stacks/README.md](stacks/README.md):
-   its name, its `order` (the order of `reeve init`'s suggestions), its
-   dependency files, its test file globs and, if reeve can find its commands, the file it
-   is recognised by and the options for each slot (`test`, `lint`,
-   `audit`, `analyze`). No Go change.
+   its name, its `order`, the file it is recognised by (`detect`), its
+   dependency files, its test file globs and the folders its tools
+   rebuild. No Go change; a stack holds no commands.
 2. With `detect`: add a fixture repo under `internal/stacks/testdata/<id>/`
-   and the commands it should give to `fixtureCommands` in
-   `stacks_test.go`. With dependency files: add them to the list in
+   holding the detect file. With dependency files: add them to the list in
    `TestDependencyFiles`.
 3. Add the id to the order in `TestShippedStacks`; `make check` loads and
    validates every shipped stack.

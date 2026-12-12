@@ -1,4 +1,5 @@
-# reeve init on a repo with code: it suggests commands for what it recognises, writes
+# reeve init on a repo with code: it names the stacks it recognises and
+# points to reeve commands for the checks, writes
 # exactly its files, enables the plugin at local scope through claude,
 # logs itself, and prints the commit to make on main. It never commits.
 # On a terminal it asks which plugins to install.
@@ -13,8 +14,8 @@ exec git commit -q -m code
 
 reeve init --provider claude
 stdout 'reeve is set up in this repo\.'
-stdout '^reeve suggests these commands; add the ones you want to commands: in .reeve/config.yaml:$'
-stdout '^  go \(go.mod\): test: go test ./...; lint: go vet ./...'
+stdout '^  stacks   go \(go.mod\), node \(package.json\)$'
+stdout '^  - set commands: test and lint in .reeve/config.yaml: have your agent draft them with reeve commands'
 stdout 'git add .reeve .gitignore && git commit -m "chore: set up reeve"$'
 ! stderr .
 

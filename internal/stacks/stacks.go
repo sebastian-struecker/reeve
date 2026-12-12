@@ -48,21 +48,3 @@ func IsRebuilt(p string) bool {
 	folder, ok := strings.CutSuffix(p, "/")
 	return ok && slices.Contains(rebuiltFolders(), path.Base(folder))
 }
-
-// Analyze is the slot of a stack's analyzers; Suggest adds them to lint.
-const Analyze = "analyze"
-
-// joinCmds drops repeats, since a stack's lint and its analyzers may name
-// the same tool. Its inputs are lines reeve builds itself, never a repo's
-// scripts, so splitting on " && " never cuts a quoted argument.
-func joinCmds(cmds ...string) string {
-	var parts []string
-	for _, c := range cmds {
-		for _, p := range strings.Split(c, " && ") {
-			if p != "" && !slices.Contains(parts, p) {
-				parts = append(parts, p)
-			}
-		}
-	}
-	return strings.Join(parts, " && ")
-}

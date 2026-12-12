@@ -14,7 +14,10 @@ const configHeader = `# reeve settings for this repo. reeve reads them from main
 const commandsComment = `# The repo's checks: reeve done runs each line of test, lint and audit
 # (a {dir, run} line in that folder, any other from the repo root), and
 # format_check after each edit ({file} is the edited file). reeve start
-# runs setup in each new worktree, such as installing dependencies.
+# runs setup in each new worktree, such as installing dependencies. An
+# agent can draft them with reeve commands; reeve runs each before it
+# writes them here.
+commands:
 `
 
 const testsComment = `# The test files, as globs from the repo root: an agent deleting one that
@@ -28,10 +31,6 @@ reviewers: []
 `
 
 func renderConfig(r initReport) (string, error) {
-	block, err := commandsBlock(r.taken)
-	if err != nil {
-		return "", err
-	}
 	tests, err := testsBlock(r.tests)
 	if err != nil {
 		return "", err
@@ -44,7 +43,6 @@ func renderConfig(r initReport) (string, error) {
 		b.WriteString(noReviewers)
 	}
 	b.WriteString(commandsComment)
-	b.WriteString(block)
 	if tests != "" {
 		b.WriteString(testsComment)
 		b.WriteString(tests)

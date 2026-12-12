@@ -12,6 +12,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/providertest"
+	"github.com/sebastian-struecker/reeve/internal/stacks"
 	reevesync "github.com/sebastian-struecker/reeve/internal/sync"
 )
 
@@ -84,30 +85,26 @@ func TestHooksPathNote(t *testing.T) {
 func TestInitSummary(t *testing.T) {
 	t.Parallel()
 	fake, _ := provider.Get(providertest.ID)
-	goSug := suggestion{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}}}
+	goStack := &stacks.Stack{ID: "go"}
+	recs := []stacks.Recognition{{Key: "go", Stack: goStack, File: "go.mod"}, {Key: "go@api", Stack: goStack, Dir: "api", File: "api/go.mod"}}
 	tests := []struct {
 		name    string
 		r       initReport
 		want    []string // in this order
 		without []string
 	}{
-		{"set up, then the suggestions, then the commit",
-			initReport{left: []suggestion{goSug}, tests: []string{"**/*_test.go"}},
-			[]string{"reeve is set up in this repo.", "  tests    **/*_test.go\n", "reeve suggests these commands", "  go (go.mod): test: go test ./...",
-				"\nBefore your first reeve done:\n  - set commands: test and lint in .reeve/config.yaml (reeve's suggestions are above); without them reeve done skips those checks\n",
+		{"set up, the stacks and tests, then the commands to set, then the commit",
+			initReport{stacks: recs, tests: []string{"**/*_test.go"}, providers: []*provider.Provider{fake}},
+			[]string{"reeve is set up in this repo.", "  stacks   go (go.mod), go@api (api/go.mod)\n", "  tests    **/*_test.go\n",
+				"\nBefore your first reeve done:\n  - set commands: test and lint in .reeve/config.yaml: have your agent draft them with reeve commands (the plugin's setup skill), or write them yourself; without them reeve done skips those checks\n",
 				"\nCommit this on main yourself (reeve never commits):"},
 			nil},
-		{"nothing suggested", initReport{},
-			[]string{"  tests    no test files recognised; list their globs under tests: in .reeve/config.yaml\n",
-				"  - set commands: test and lint in .reeve/config.yaml; without them reeve done skips those checks\n"},
-			[]string{"reeve suggests these commands", "suggestions are above"}},
-		{"a taken suggestion fills its slots", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
-			taken: []suggestion{{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}}}}},
-			[]string{"  - set commands: lint in .reeve/config.yaml; without them"},
-			nil},
-		{"a complete setup has no list", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake},
-			taken: []suggestion{{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "go vet ./..."}}}}},
-			nil, []string{"Before your first reeve done"}},
+		{"no stack and no plugin", initReport{},
+			[]string{"  tests    no test files recognised; list their globs under tests: in .reeve/config.yaml\n", "  - set commands: test and lint in .reeve/config.yaml: have your agent draft them with reeve commands, or"},
+			[]string{"  stacks", "the plugin's setup skill"}},
+		{"with a provider's reviewers, only the commands are left", initReport{chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
+			[]string{"Before your first reeve done:\n  - set commands: test and lint"},
+			[]string{"set reviewers:"}},
 		{"the commit adds .gitignore only with reeve's block", initReport{hasBlock: true, chosen: []string{providertest.ID}, providers: []*provider.Provider{fake}},
 			[]string{"  .gitignore  reeve's block ignores " + providertest.SettingsFile, "  git add .reeve .gitignore && git commit -m"},
 			nil},
@@ -148,34 +145,6 @@ func TestInitSummary(t *testing.T) {
 				if strings.Contains(got, w) {
 					t.Errorf("has %q:\n%s", w, got)
 				}
-			}
-		})
-	}
-}
-
-func TestFoundText(t *testing.T) {
-	t.Parallel()
-	goSug := suggestion{key: "go", file: "go.mod", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "go vet ./..."}}}
-	webSug := suggestion{key: "node@web", file: "web/package.json", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm test"}}}
-	tests := []struct {
-		name        string
-		taken, left []suggestion
-		want        string
-	}{
-		{"nothing found", nil, nil, ""},
-		{"none taken", nil, []suggestion{goSug, webSug},
-			"reeve suggests these commands; add the ones you want to commands: in .reeve/config.yaml:\n" +
-				"  go (go.mod): test: go test ./...; lint: go vet ./...\n  node@web (web/package.json): test: npm test\n"},
-		{"all taken", []suggestion{goSug}, nil, "  commands go (go.mod): test: go test ./...; lint: go vet ./...\n"},
-		{"some taken", []suggestion{goSug}, []suggestion{webSug},
-			"  commands go (go.mod): test: go test ./...; lint: go vet ./...\n" +
-				"reeve suggests these commands; add the ones you want to commands: in .reeve/config.yaml:\n  node@web (web/package.json): test: npm test\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := foundText(tt.taken, tt.left); got != tt.want {
-				t.Errorf("got  %q\nwant %q", got, tt.want)
 			}
 		})
 	}

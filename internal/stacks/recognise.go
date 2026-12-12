@@ -2,7 +2,10 @@ package stacks
 
 import (
 	"path"
+	"path/filepath"
+	"slices"
 
+	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 )
 
@@ -11,8 +14,6 @@ type Recognition struct {
 	Stack *Stack
 	Dir   string // the location, a slash path; "" for the root
 	File  string // the detect file, relative to the repo root
-
-	root string
 }
 
 // Recognise lists the root first, then each subfolder by name, each
@@ -32,15 +33,19 @@ func recognise(root string, ignored ignoredFunc) []Recognition {
 	return out
 }
 
+// recogniseAt: a stack is at dir when one of its detect files is, the
+// first that is being the one recognised.
 func recogniseAt(root, dir string) []Recognition {
 	var out []Recognition
 	for i := range All() {
 		s := &All()[i]
-		_, from, ok := s.open(root, dir)
-		if !ok {
+		j := slices.IndexFunc(s.Detect, func(f string) bool {
+			return fsx.IsFile(filepath.Join(root, filepath.FromSlash(dir), f))
+		})
+		if j < 0 {
 			continue
 		}
-		r := Recognition{Key: s.ID, Stack: s, Dir: dir, File: path.Join(dir, from), root: root}
+		r := Recognition{Key: s.ID, Stack: s, Dir: dir, File: path.Join(dir, s.Detect[j])}
 		if dir != "" {
 			r.Key = s.ID + "@" + dir
 		}
@@ -49,17 +54,13 @@ func recogniseAt(root, dir string) []Recognition {
 	return out
 }
 
-func foldLint(cmds map[string]string) map[string]string {
-	out := map[string]string{}
-	for sl, c := range cmds {
-		switch {
-		case sl == Analyze:
-		case sl == "lint":
-			c = joinCmds(c, cmds[Analyze])
-			fallthrough
-		default:
-			if c != "" {
-				out[sl] = c
+// TestGlobs are recs' test file globs, each once, in recs' order.
+func TestGlobs(recs []Recognition) []string {
+	var out []string
+	for _, r := range recs {
+		for _, p := range r.Stack.Tests {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
 			}
 		}
 	}

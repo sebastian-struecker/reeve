@@ -3,12 +3,3 @@ order: 10
 files: [go.mod, go.sum]
 tests: ["**/*_test.go"]
 detect: go.mod
-
-test: go test ./...
-lint:
-  - {any_file: [.golangci.yml, .golangci.yaml, .golangci.toml, .golangci.json], cmd: golangci-lint run}
-  - {cmd: go vet ./...}
-audit: govulncheck ./...
-analyze:
-  - {cmd: go vet ./...}
-  - {file: staticcheck.conf, cmd: staticcheck ./...}

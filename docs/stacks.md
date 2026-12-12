@@ -3,71 +3,84 @@
 reeve runs the checks your repo sets in `commands:` in
 `.reeve/config.yaml`: plain shell lines, which it never guesses. A stack is
 a kind of project reeve recognises (Go, Node, Python and so on); it uses
-them for three things: `reeve init` suggests commands (setup included) and
-test file globs from them, and they name your dependency files.
+them for four things: `reeve init` writes their test file globs, they
+name your dependency files and the folders `reeve clean` may delete with
+a merged worktree, and `reeve commands` wants a test and a lint line
+where it finds one.
 
 ## Recognised stacks
 
-| Stack           | Recognised by                                 | Suggests                             |
-| --------------- | --------------------------------------------- | ------------------------------------ |
-| Go              | `go.mod`                                      | test, lint, audit (govulncheck)      |
-| Gradle          | `build.gradle(.kts)`, `settings.gradle(.kts)` | test, lint                           |
-| Maven           | `pom.xml`                                     | test                                 |
-| Python          | `pyproject.toml`                              | test, lint, audit (pip-audit), setup |
-| Swift           | `Package.swift`                               | test, lint                           |
-| Node/TypeScript | `package.json`                                | test, lint, audit, setup             |
-| Make            | `Makefile`                                    | its test, lint and audit targets     |
-| Docker          | `Dockerfile`                                  | lint (hadolint)                      |
-| Ruby            | `Gemfile`                                     | the folder's entry points only       |
-| Rust            | `Cargo.toml`                                  | the folder's entry points only       |
-| PHP             | `composer.json`                               | entry points, setup (Composer)       |
-
-reeve has no checks of its own for Ruby, Rust and PHP: `reeve init`
-offers only the folder's Makefile or justfile targets and `scripts/<slot>`,
-and writes their test file globs. For PHP it also offers setup.
+| Stack           | Recognised by                                 | Test files                                      |
+| --------------- | --------------------------------------------- | ----------------------------------------------- |
+| Go              | `go.mod`                                      | `**/*_test.go`                                  |
+| Gradle          | `build.gradle(.kts)`, `settings.gradle(.kts)` | `**/src/test/**`, `**/src/*Test/**`             |
+| Maven           | `pom.xml`                                     | `**/src/test/**`, `**/src/*Test/**`             |
+| Python          | `pyproject.toml`                              | `**/test_*.py`, `**/*_test.py`                  |
+| Swift           | `Package.swift`                               | `**/Tests/**/*.swift`                           |
+| Node/TypeScript | `package.json`                                | `**/*.{test,spec}.{js,ts,…}`, `**/__tests__/**` |
+| Make            | `Makefile`                                    |                                                 |
+| Docker          | `Dockerfile`                                  |                                                 |
+| Ruby            | `Gemfile`                                     | `**/*_spec.rb`, `**/*_test.rb`                  |
+| Rust            | `Cargo.toml`                                  | `**/tests/**/*.rs`                              |
+| PHP             | `composer.json`                               | `**/*Test.php`                                  |
 
 ## Where reeve looks
 
 At the repo root and in each top-level folder that isn't hidden, ignored
-by git, `node_modules`, `vendor`, `testdata` or `buildSrc`.
+by git, `node_modules`, `vendor`, `testdata` or `buildSrc`. A stack in a
+folder is named `<stack>@<folder>` (`node@web`).
 
-## Suggestions
+## Writing the commands
 
-On a terminal, `reeve init` offers each recognised stack's top command
-per slot and writes the ones you take into `commands:`. A folder's
-command is written with its `dir:`. The project's own entry points come
-first (Makefile and justfile targets, `scripts/<slot>`), then reeve's
-command for the stack; a line an earlier stack already offered isn't
-offered again. A workspace root's `npm run test` may already run a
-member's tests; say no to the member's line then.
+`reeve init` writes an empty `commands:` and the recognised stacks' test
+file globs, and names the stacks it found:
 
 ```
 $ reeve init
-…
-reeve done runs the commands in config.yaml's commands:; reeve suggests:
-  go (go.mod): test: make test; lint: go vet ./...; audit: govulncheck ./...
-Add these to commands:? [Y/n]
-  node@web (web/package.json): test: npm run test
-Add these to commands:? [Y/n] n
+reeve is set up in this repo.
+  created  .reeve/config.yaml
+  …
+  stacks   go (go.mod), node@web (web/package.json)
+  tests    **/*_test.go, **/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}, **/__tests__/**
 ```
 
-```yaml
+Fill `commands:` yourself, or have an agent draft it. Every line is the
+repo's; edit them freely.
+
+### Have an agent draft them
+
+An agent that reads the repo's CI workflows, Makefile and scripts finds
+the lines the repo already runs, whether reeve recognises its stacks or
+not. The Claude Code plugin's `setup` skill (`/reeve:setup`) does this;
+any agent can do the same with `reeve commands`, which reads a draft on
+stdin, a `commands:` block as it will stand in the config:
+
+```sh
+reeve commands --write <<'EOF'
 commands:
+  lint: make lint
   test:
-    - make test
-  lint:
-    - go vet ./...
-  audit:
-    - govulncheck ./...
-tests:
-  - '**/*_test.go'
-  - '**/*.{test,spec}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}'
-  - '**/__tests__/**'
+    - go test ./...
+    - {dir: web, run: npm test}
+EOF
 ```
 
-Without a terminal, `reeve init` writes no commands and prints the
-suggestions instead. It writes the recognised stacks' test file globs
-to `tests:` either way. Every line is the repo's; edit them freely.
+Where reeve recognises a stack, the draft needs a test line and a lint
+line, or nothing runs. reeve then runs each line once, setup first, in a
+temporary worktree of the last commit: a line passes when it exits 0, and
+a lint line only when it leaves the tree as it was. An audit that finds
+something still passes, since its advisories change outside the repo; one
+whose tool can't run doesn't. It answers in JSON, line by line (`ok` or
+`failed`, with the reason and the end of the output), and exits 0 only
+when every line passed. `--timeout` (10m) limits each line.
+
+With `--write`, once every line passes, it sets `commands:` in the
+working tree's `.reeve/config.yaml`, keeping its other keys, comments and
+`format_check`. The draft replaces every slot, so a slot it leaves out is
+removed; a draft without lines is refused. Ctrl-C stops the run and
+writes nothing. It never commits: you read the diff and commit it on
+main, as after `reeve init`. That commit is the gate; the agent's run
+only shows that the lines work.
 
 ## Checks
 
@@ -153,31 +166,13 @@ others, Ctrl-C does, and the session is made either way. Setup isn't a
 check: `reeve done` doesn't run it, and a branch may change it without
 your approval.
 
-`reeve init` offers the stack's install command, from the lockfile and
-never rewriting it:
-
-| Stack  | When                                       | Setup |
-| ------ | ------------------------------------------ | ----- |
-| Node   | `pnpm-lock.yaml`                           | `pnpm install --frozen-lockfile` |
-|        | `yarn.lock`                                | `yarn install --immutable` with a `.yarnrc.yml` (Berry), else `--frozen-lockfile` |
-|        | `bun.lock` or `bun.lockb`                  | `bun install --frozen-lockfile` |
-|        | `package-lock.json`, `npm-shrinkwrap.json` | `npm ci` |
-|        | no lockfile                                | `npm install --no-package-lock` |
-| Python | `uv.lock`                                  | `uv sync --frozen --all-packages` |
-|        | `poetry.lock`                              | `poetry install --no-interaction` |
-| PHP    | `composer.lock`                            | `composer install --no-interaction` |
-
-The other stacks fetch their dependencies when they build, or install
-them outside the worktree, so they need none. A Makefile `setup` target or
-`scripts/setup` isn't offered: it may do more than install.
-
-**In a monorepo** a folder with its own lockfile installs in that folder.
-One without uses the root's lockfile when the root is a workspace
-(`pnpm-workspace.yaml`, `"workspaces"` in `package.json`,
-`[tool.uv.workspace]` in `pyproject.toml`): `reeve init` offers that
-install once, at the root, as `workspace (the root's lockfile)`.
-Otherwise a Node folder gets `npm install --no-package-lock` of its own,
-and a Python one gets no line: add it yourself.
+Install from the lockfile without rewriting it (`npm ci`,
+`pnpm install --frozen-lockfile`, `uv sync --frozen`,
+`composer install --no-interaction`). In a monorepo, a folder with its
+own lockfile installs in that folder; a workspace (`pnpm-workspace.yaml`,
+`"workspaces"` in `package.json`, `[tool.uv.workspace]`) installs once,
+at the root. Stacks that fetch their dependencies when they build need no
+line.
 
 ## Test files
 

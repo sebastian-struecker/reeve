@@ -25,7 +25,10 @@ func TestRenderConfigGolden(t *testing.T) {
 # The repo's checks: reeve done runs each line of test, lint and audit
 # (a {dir, run} line in that folder, any other from the repo root), and
 # format_check after each edit ({file} is the edited file). reeve start
-# runs setup in each new worktree, such as installing dependencies.
+# runs setup in each new worktree, such as installing dependencies. An
+# agent can draft them with reeve commands; reeve runs each before it
+# writes them here.
+commands:
 `
 	if got := mustRender(t, initReport{chosen: []string{"claude"}}); got != want {
 		t.Errorf("config:\n%s\nwant:\n%s", got, want)
@@ -44,24 +47,7 @@ func TestRenderConfigParses(t *testing.T) {
 	}
 }
 
-// The commands taken on init's terminal, in the order taken, below the comment.
-func TestRenderConfigTakenCommands(t *testing.T) {
-	t.Parallel()
-	out := mustRender(t, initReport{taken: []suggestion{
-		{key: "go", lines: map[string]config.Line{"test": {Run: "go test ./..."}, "lint": {Run: "true"}}},
-		{key: "node@web", lines: map[string]config.Line{"test": {Dir: "web", Run: "npm run test"}, "setup": {Run: "pnpm install --frozen-lockfile"}}},
-	}})
-	want := commandsComment + "commands:\n  test:\n    - go test ./...\n    - dir: web\n      run: npm run test\n  lint:\n    - \"true\"\n  setup:\n    - pnpm install --frozen-lockfile\n"
-	if !strings.HasSuffix(out, want) {
-		t.Fatalf("got:\n%s", out)
-	}
-	c, err := config.ParseConfig("config.yaml", []byte(out))
-	if err != nil || len(c.Commands.Of("test")) != 2 || c.Commands.Of("lint")[0].Run != "true" {
-		t.Fatalf("%+v %v", c, err)
-	}
-}
-
-// The recognised stacks' test globs go under tests:, after the commands.
+// The recognised stacks' test globs go under tests:, after commands:.
 func TestRenderConfigTests(t *testing.T) {
 	t.Parallel()
 	out := mustRender(t, initReport{tests: []string{"**/*_test.go", "**/__tests__/**"}})
@@ -77,11 +63,18 @@ func TestRenderConfigTests(t *testing.T) {
 	}
 }
 
-// Without any taken, reeve init writes no commands: at all.
+// reeve init writes an empty commands:, below its comment, for an agent
+// or the human to fill in place.
 func TestRenderConfigNoCommands(t *testing.T) {
 	t.Parallel()
-	if out := mustRender(t, initReport{}); strings.Contains(out, "\ncommands:") {
-		t.Fatalf("empty:\n%s", out)
+	out := mustRender(t, initReport{})
+	c, err := config.ParseConfig("config.yaml", []byte(out))
+	if err != nil || !strings.Contains(out, "\ncommands:\n") || len(c.Commands.Of("test")) != 0 {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	filled := strings.Replace(out, "\ncommands:\n", "\ncommands:\n  test: go test ./...\n", 1)
+	if c, err := config.ParseConfig("config.yaml", []byte(filled)); err != nil || len(c.Commands.Of("test")) != 1 {
+		t.Fatalf("filled in by hand: %+v, %v:\n%s", c, err, filled)
 	}
 }
 

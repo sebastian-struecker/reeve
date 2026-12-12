@@ -113,7 +113,9 @@ waits and asks y/N, and the waiting run pushes. If you don't get to it in
 time, the run exits 3 and the agent's next `reeve done` pushes. A run that
 fails for other reasons names what will need you too, so you can approve
 while the agent fixes the rest. An approval holds for exactly what you saw:
-a later change to it asks again. The task type, `feature`, `fix` or
+a later change to it asks again. With `approvals: session` the agent asks
+you in its own session instead, and you allow one command that says what
+you approve ([docs/config.md](docs/config.md#approving-in-the-session)). The task type, `feature`, `fix` or
 `chore`, tells the reviewers what to check: tests for a feature's new
 behaviour, a test that reproduces the bug a fix fixes, unchanged
 behaviour for a chore.

@@ -97,7 +97,8 @@ later, over reeve's hooks, `reeve done` refuses until it is unset.
 reeve treats a call as an agent's when a provider's agent variables are set
 (`CLAUDECODE` for Claude Code), `REEVE_AGENT=1` is set, or it runs below one
 of the tool's processes. An agent can't use the human-only flags or
-`reeve remove` or `reeve approve`. When something needs your approval,
+`reeve remove` or `reeve approve`, but for `reeve approve --in-session`
+with `approvals: session` ([config.md](config.md#approving-in-the-session)). When something needs your approval,
 `reeve done` names the `reeve approve` command for you, waits a few minutes
 for it, and exits 3 if it doesn't come.
 

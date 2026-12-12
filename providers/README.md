@@ -47,6 +47,15 @@ What can't be data is Go, in `internal/provider/<id>/`, registered in
 
 - `Decode` reads one hook payload into `event.Call`; `Encode` writes
   `event.Result` in the tool's format.
+- For `approvals: session`, `Decode` sets `HumanAsked` on a call only
+  when an `Ask` answer to it is sure to reach the person now (Claude Code:
+  a `PreToolUse` in the `default`, `acceptEdits` or `auto` permission
+  mode), and puts in `Shown` any text the agent wrote that the tool's
+  prompt shows beside the command (Claude Code: the Bash description).
+  `Encode` then writes `Ask` as the tool's "ask the user". A driver that
+  never sets `HumanAsked` never gets an `Ask`, and the agent's in-session
+  approvals are refused; a provider without `blocks_before` never gets
+  one either.
 - `CheckInstall`, `Install`, `Uninstall` and `Enabled` run the tool's CLI
   to enable the plugin for one clone. Only layer 1 starts programs, so the
   driver does this itself.

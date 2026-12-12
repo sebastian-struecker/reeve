@@ -34,7 +34,7 @@ reviewers:
 | `version`       | The config format, `1`. reeve reads only this version. |
 | `providers`     | The agent tools whose plugins this repo uses. |
 | `commits`       | How reeve words the commits it makes: `conventional` or `plain`. |
-| `approvals`     | `ask` (the default) or `off`; see [What a branch may change](#what-a-branch-may-change). |
+| `approvals`     | `ask` (the default), `session` or `off`; see [What a branch may change](#what-a-branch-may-change) and [Approving in the session](#approving-in-the-session). |
 | `commands`      | The checks below. |
 | `tests`         | Your test files, as globs from the repo root; see [stacks.md](stacks.md#test-files). |
 | `bare`          | Commands the agent must not run (`go build` blocks `go build ./...`), each with what to use instead. |
@@ -129,7 +129,7 @@ you before a branch:
   ([stacks.md](stacks.md#approval) says how reeve finds them);
 - drops or changes a reviewer `main` has (its `run` or `lens`), counting
   the providers' defaults when the branch sets no `reviewers:`;
-- sets `approvals: off`;
+- sets `approvals: off`, or `session` where main asks;
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
@@ -180,6 +180,43 @@ shows every test file main has there and asks once. A path with brackets,
 such as `app/[id]`, names that folder and is also read as a glob. Once you
 approve it, the guard lets the deletion through and `reeve done` doesn't
 ask about it again, unless main changes the file meanwhile.
+
+### Approving in the session
+
+With `approvals: session` on `main`, the agent can ask you in its own
+session, which helps where you have no terminal, as in a cloud session or
+on your phone. When `reeve done` needs you, an agent's run doesn't wait:
+it names one command, such as
+
+```
+reeve approve --in-session --id 3f9a2c1b07de --what 'approve on fix/tidy: deleting test file old_test.go' fix/tidy
+```
+
+and the agent runs it. reeve's hook has the agent's tool ask you whether
+the command may run, and the command says what you approve. Allow it and
+the approval is kept, as with `reeve approve`; the agent's next
+`reeve done` pushes. Deny it and nothing is kept.
+
+The hook asks only for exactly that command, run alone, with the agent's
+own description of the call, if the tool shows one, empty or the same
+words as `--what`; anything else it denies, naming the command to run. So
+what you read in the prompt is what you approve. `--id` holds for exactly
+what waits: after another commit, or another item, `reeve done` names a
+new one. The command keeps the approval only with the hook's note that
+you were asked, which it takes, so one prompt approves once.
+
+It covers deleted test files, dropped or changed `commands:` lines, test
+globs and reviewers, and possible secrets. A change to a file a check runs
+(a Makefile, a script) is too long for a prompt, and a change to
+`approvals:` is about the approvals themselves: those still need
+`reeve approve <branch>` in your terminal, and `reeve done` says so.
+
+The hook asks only where the tool can promise that you see the question.
+In Claude Code that is the `default`, `acceptEdits` and `auto` permission
+modes; in `bypassPermissions`, `dontAsk` and `plan`, or in a `claude -p`
+run, it denies and names `reeve approve` in your terminal. A tool other
+than Claude Code asks you only once its driver makes that promise
+([providers/README.md](../providers/README.md#the-driver)).
 
 ## Secrets scan
 

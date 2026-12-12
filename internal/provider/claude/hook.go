@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/sebastian-struecker/reeve/internal/event"
 )
 
 type input struct {
-	SessionID     string `json:"session_id"`
-	Cwd           string `json:"cwd"`
-	HookEventName string `json:"hook_event_name"`
+	SessionID      string `json:"session_id"`
+	Cwd            string `json:"cwd"`
+	HookEventName  string `json:"hook_event_name"`
+	PermissionMode string `json:"permission_mode"`
 
 	// PreToolUse, PostToolUse
 	ToolName  string          `json:"tool_name"`
@@ -21,10 +23,17 @@ type input struct {
 
 type toolInput struct {
 	Command      string `json:"command"`       // Bash
+	Description  string `json:"description"`   // Bash: shown under the command when Claude Code asks
 	FilePath     string `json:"file_path"`     // Edit, Write, Read, MultiEdit
 	NotebookPath string `json:"notebook_path"` // NotebookEdit (unverified, doc.go)
 	SearchPath   string `json:"path"`          // Grep, Glob
 }
+
+// askingModes are the permission modes in which a PreToolUse "ask" reaches
+// the person: tested in the app for auto; the docs say auto sends a hook's
+// ask to the prompt, not its classifier. bypassPermissions may skip it and
+// dontAsk denies it; plan and any mode reeve doesn't know count as no one.
+var askingModes = []string{"default", "manual", "acceptEdits", "auto"}
 
 var kinds = map[string]event.Kind{
 	"Read":         event.Read,
@@ -58,6 +67,8 @@ func parseHook(data []byte) (*event.Call, error) {
 	}
 	if c.Kind == event.Shell {
 		c.Command = t.Command
+		c.Shown = []string{t.Description}
+		c.HumanAsked = in.HookEventName == event.PreToolUse && slices.Contains(askingModes, in.PermissionMode)
 	} else {
 		c.Path = cmp.Or(t.FilePath, t.NotebookPath, t.SearchPath)
 	}
@@ -84,6 +95,8 @@ func encodeHook(eventName string, r *event.Result) ([]byte, error) {
 	switch {
 	case r.Deny != "":
 		o.HookSpecificOutput = &specific{HookEventName: eventName, PermissionDecision: "deny", PermissionDecisionReason: r.Deny}
+	case r.Ask != "":
+		o.HookSpecificOutput = &specific{HookEventName: eventName, PermissionDecision: "ask", PermissionDecisionReason: r.Ask}
 	case r.Context != "":
 		o.HookSpecificOutput = &specific{HookEventName: eventName, AdditionalContext: r.Context}
 	}

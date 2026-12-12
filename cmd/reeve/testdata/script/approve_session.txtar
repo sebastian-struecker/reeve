@@ -1,0 +1,71 @@
+# approvals: session end to end: the agent's reeve done names the command
+# that asks the human in its session; the hook has Claude Code ask them
+# (in a permission mode that does) and keeps a ticket; the command keeps
+# the approval only with that ticket, and the agent's rerun pushes.
+
+initrepo repos/app
+exec git init -q --bare $WORK/remote.git
+cd repos/app
+reeve init
+cp $WORK/config.yaml .reeve/config.yaml
+cp $WORK/old-test old_test.go
+exec git add -A
+exec git commit -q -m 'Set up reeve'
+exec git remote add origin $WORK/remote.git
+
+reeve start tidy --type chore
+cd ../app-worktrees/tidy
+exec git rm -q old_test.go
+exec git commit -q -m 'drop the old test'
+
+# The agent's run doesn't wait: it names the command to run.
+env CLAUDECODE=1
+exits 3 reeve done
+stdout '^Needs you: deleting 1 test file to approve. Ask the human in this session: run exactly this command, alone, described as `approve on chore/tidy: deleting test file old_test.go` or not at all'
+cp stdout $WORK/out
+exec sh -c 'sed -n "s/^  \(reeve approve --in-session .*\)/\1/p" "$WORK/out" > "$WORK/cmd"'
+grep '^reeve approve --in-session --id [0-9a-f]{12} --what ''approve on chore/tidy: deleting test file old_test.go'' chore/tidy$' $WORK/cmd
+
+# Run without the hook's prompt, it approves nothing.
+! exec sh $WORK/cmd
+stderr 'the human wasn''t asked about this in the session'
+
+# The hook: in bypassPermissions nobody is asked, so it denies; in auto
+# mode Claude Code asks the human.
+exec sh $WORK/payload.sh bypassPermissions
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"deny"'
+stdout 'can''t put the question to the human'
+exec sh $WORK/payload.sh auto
+stdin $WORK/payload.json
+reeve hook --provider claude PreToolUse
+stdout '"permissionDecision":"ask","permissionDecisionReason":"reeve: approve on chore/tidy: deleting test file old_test.go"'
+
+# The human allowed it: the command runs and keeps the approval, once.
+exec sh $WORK/cmd
+stdout 'Approved 1 item in the session.'
+! exec sh $WORK/cmd
+stderr 'nothing on chore/tidy waits for approval'
+
+reeve done
+stdout 'pushed chore/tidy to origin'
+reeve report
+stdout 'old_test.go: approved in the agent''s session at '
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+approvals: session
+commands:
+  test: "true"
+tests: ["**/*_test.go"]
+reviewers: []
+-- old-test --
+package app
+-- payload.sh --
+# The PreToolUse payload of the agent running $WORK/cmd in mode $1.
+cmd=$(cat "$WORK/cmd")
+desc=$(printf '%s' "$cmd" | sed -n "s/.*--what '\(.*\)' .*/\1/p")
+printf '{"session_id":"s1","cwd":"%s","hook_event_name":"PreToolUse","permission_mode":"%s","tool_name":"Bash","tool_input":{"command":"%s","description":"%s"}}' \
+	"$PWD" "$1" "$cmd" "$desc" > "$WORK/payload.json"

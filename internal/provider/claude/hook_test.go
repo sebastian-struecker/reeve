@@ -85,6 +85,42 @@ func TestPathKeys(t *testing.T) {
 	}
 }
 
+// HumanAsked only in the permission modes where Claude Code puts a hook's
+// ask to the person; the description is what the prompt shows under the
+// command.
+func TestDecodeHumanAsked(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		event, mode, tool string
+		want              bool
+	}{
+		{"PreToolUse", "default", "Bash", true},
+		{"PreToolUse", "manual", "Bash", true},
+		{"PreToolUse", "acceptEdits", "Bash", true},
+		{"PreToolUse", "auto", "Bash", true},
+		{"PreToolUse", "bypassPermissions", "Bash", false},
+		{"PreToolUse", "dontAsk", "Bash", false},
+		{"PreToolUse", "plan", "Bash", false},
+		{"PreToolUse", "", "Bash", false},
+		{"PreToolUse", "someNewMode", "Bash", false},
+		{"PostToolUse", "default", "Bash", false},
+		{"PreToolUse", "default", "Write", false},
+	} {
+		payload := `{"hook_event_name":"` + tc.event + `","permission_mode":"` + tc.mode + `","tool_name":"` + tc.tool +
+			`","tool_input":{"command":"reeve approve","description":"approve on b: x","file_path":"/r/a"}}`
+		in, err := parseHook([]byte(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in.HumanAsked != tc.want {
+			t.Errorf("%s %s %s: HumanAsked %v", tc.event, tc.mode, tc.tool, in.HumanAsked)
+		}
+		if tc.tool == "Bash" && (len(in.Shown) != 1 || in.Shown[0] != "approve on b: x") {
+			t.Errorf("%s %s: Shown %q", tc.event, tc.mode, in.Shown)
+		}
+	}
+}
+
 func TestEncodeHook(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -93,6 +129,7 @@ func TestEncodeHook(t *testing.T) {
 		want  string
 	}{
 		{event.PreToolUse, event.Result{Deny: "no"}, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}`},
+		{event.PreToolUse, event.Result{Ask: "may I"}, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"may I"}}`},
 		{event.SessionStart, event.Result{Context: "hi"}, `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"hi"}}`},
 		{event.PostToolUse, event.Result{Block: "fix it"}, `{"decision":"block","reason":"fix it"}`},
 		{event.PreToolUse, event.Result{Deny: "no", Message: "warn"}, `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"},"systemMessage":"warn"}`},

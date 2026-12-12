@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.24.0
+
 - `approvals: session` lets the agent ask you for an approval in its own
   session instead of your terminal. When `reeve done` needs you, the
   agent's run names one command, `reeve approve --in-session …`, which

@@ -64,13 +64,6 @@ func TestApproveThenRerunPushes(t *testing.T) {
 	}
 }
 
-func TestPrintableEscapesControlCharacters(t *testing.T) {
-	t.Parallel()
-	if got := printable("+a\x1b[2K\tb\n+c\r"); got != `+a\x1b[2K`+"\tb\n"+`+c\x0d` {
-		t.Fatalf("got %q", got)
-	}
-}
-
 func TestStepKey(t *testing.T) {
 	t.Parallel()
 	st := slots.Step{Slot: "test", Line: config.Line{Run: "go test ./..."}}

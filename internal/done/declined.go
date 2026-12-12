@@ -60,7 +60,7 @@ func codeSpan(s string) string {
 
 // oneLine keeps reviewer and agent text on its list item.
 func oneLine(s string) string {
-	return printable(strings.Join(strings.Fields(s), " "))
+	return textx.Printable(strings.Join(strings.Fields(s), " "))
 }
 
 // writeDeclined keeps the snippet for the pull request beside the report, or

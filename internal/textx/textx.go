@@ -4,6 +4,7 @@ package textx
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 func Plural(n int, one, many string) string {
@@ -37,4 +38,28 @@ func Tail(s string, n int) string {
 		return strings.Join(lines, "\n")
 	}
 	return fmt.Sprintf("… (%d lines cut)\n%s", len(lines)-n, strings.Join(lines[len(lines)-n:], "\n"))
+}
+
+// Printable escapes what would show as other than it is: control
+// characters but newline and tab, and Unicode format characters (bidi
+// overrides, zero-width), so text from a branch can't hide or reorder
+// what the human reads.
+func Printable(s string) string { return escape(s, "\n\t") }
+
+// PrintableLine is Printable on one line: it escapes newline and tab too.
+func PrintableLine(s string) string { return escape(s, "") }
+
+func escape(s, keep string) string {
+	var b strings.Builder
+	for _, c := range s {
+		switch {
+		case strings.ContainsRune(keep, c), !unicode.IsControl(c) && !unicode.Is(unicode.Cf, c):
+			b.WriteRune(c)
+		case c <= 0xff:
+			fmt.Fprintf(&b, "\\x%02x", c)
+		default:
+			fmt.Fprintf(&b, "\\u%04x", c)
+		}
+	}
+	return b.String()
 }

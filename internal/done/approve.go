@@ -164,7 +164,7 @@ func view(items []state.Item) string {
 				fmt.Fprintf(&b, "\n%s\n", sec.title)
 				first = false
 			}
-			fmt.Fprintf(&b, "  %s\n", printable(it.Shown))
+			fmt.Fprintf(&b, "  %s\n", textx.Printable(it.Shown))
 		}
 	}
 	return b.String()
@@ -182,22 +182,8 @@ func approvedRecords(items []state.Item, approved []state.Approval) []string {
 	var out []string
 	for _, it := range items {
 		if w, ok := when[it.Key]; ok {
-			out = append(out, fmt.Sprintf("%s: approved %s at %s", printable(it.Shown), how[it.Key], w))
+			out = append(out, fmt.Sprintf("%s: approved %s at %s", textx.Printable(it.Shown), how[it.Key], w))
 		}
 	}
 	return out
-}
-
-// printable escapes control characters other than newline and tab, so a
-// path or a reason can't hide lines of what is being approved.
-func printable(s string) string {
-	var b strings.Builder
-	for _, c := range s {
-		if c != '\n' && c != '\t' && (c < 0x20 || c == 0x7f || (c >= 0x80 && c < 0xa0)) {
-			fmt.Fprintf(&b, "\\x%02x", c)
-			continue
-		}
-		b.WriteRune(c)
-	}
-	return b.String()
 }

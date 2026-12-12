@@ -31,6 +31,7 @@ func TestDecideSessionAsk(t *testing.T) {
 		{"a stale pending file", "old", []Item{test}, nil, "", "run reeve done again"},
 		{"a change only the terminal approves", "tip", []Item{test, makefile}, nil, "", "the change to Makefile only the human approves, in their terminal: `reeve approve fix/y`"},
 		{"control characters escaped", "tip", []Item{{Kind: ItemTest, Shown: "a\nb_test.go", Key: "k"}}, nil, `approve on fix/y: deleting test file a\x0ab_test.go`, ""},
+		{"bidi overrides escaped", "tip", []Item{{Kind: ItemSecret, Shown: "a\u202eog.txt", Key: "k"}}, nil, `approve on fix/y: possible secret a\u202eog.txt (a false positive)`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

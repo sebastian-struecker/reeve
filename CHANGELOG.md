@@ -17,6 +17,9 @@ versions, and each such change is listed here.
   in your terminal. In Claude Code's `bypassPermissions`, `dontAsk` and
   `plan` modes nobody would be asked, so reeve refuses it there. A branch
   that sets `approvals: session` where main asks is itself asked about.
+- What you approve, in `reeve approve`, the report and the in-session
+  prompt, shows Unicode bidi overrides and zero-width characters escaped,
+  so a file name or a config value can't reorder or hide part of it.
 
 ## 0.23.0
 

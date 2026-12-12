@@ -56,3 +56,21 @@ func TestTail(t *testing.T) {
 		})
 	}
 }
+
+func TestPrintable(t *testing.T) {
+	t.Parallel()
+	u := func(hex string) string { return `\` + "u" + hex } // a \u escape, as escape writes it
+	for _, tc := range []struct{ in, want, line string }{
+		{"plain é", "plain é", "plain é"},
+		{"+a\x1b[2K\tb\n+c\r", `+a\x1b[2K` + "\tb\n" + `+c\x0d`, `+a\x1b[2K\x09b\x0a+c\x0d`},
+		{"\xc2\x85 \xc2\xad", `\x85 \xad`, `\x85 \xad`},
+		{"a\xe2\x80\xaeb\xe2\x80\x8bc\xef\xbb\xbf", "a" + u("202e") + "b" + u("200b") + "c" + u("feff"), "a" + u("202e") + "b" + u("200b") + "c" + u("feff")},
+	} {
+		if got := Printable(tc.in); got != tc.want {
+			t.Errorf("Printable(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		if got := PrintableLine(tc.in); got != tc.line {
+			t.Errorf("PrintableLine(%q) = %q, want %q", tc.in, got, tc.line)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/sebastian-struecker/reeve/internal/fsx"
 	"github.com/sebastian-struecker/reeve/internal/runx"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // SessionAsk is what an agent may ask the human to approve in its own
@@ -38,13 +39,13 @@ func DecideSessionAsk(branch, tip string, p Pending, approved []Approval) (Sessi
 			terminal = append(terminal, it.Part)
 		}
 		keys = append(keys, it.Key)
-		shown = append(shown, oneLine(itemSummary(it)))
+		shown = append(shown, textx.PrintableLine(itemSummary(it)))
 	}
 	if len(terminal) > 0 {
 		return SessionAsk{}, fmt.Sprintf("%s only the human approves, in their terminal: `reeve approve %s`", strings.Join(terminal, ", "), branch)
 	}
 	id := ApprovalKey(append([]string{"session", branch}, keys...)...)[:12]
-	summary := "approve on " + branch + ": " + strings.Join(shown, "; ")
+	summary := "approve on " + textx.PrintableLine(branch) + ": " + strings.Join(shown, "; ")
 	cmd := "reeve approve --in-session --id " + id + " --what " + runx.ShellQuote(summary) + " " + runx.ShellQuote(branch)
 	return SessionAsk{ID: id, Summary: summary, Command: cmd}, ""
 }
@@ -57,20 +58,6 @@ func itemSummary(it Item) string {
 		return "possible secret " + it.Shown + " (a false positive)"
 	}
 	return it.Shown
-}
-
-// oneLine escapes control characters, newlines too, so a path or a reason
-// can't hide part of the summary.
-func oneLine(s string) string {
-	var b strings.Builder
-	for _, c := range s {
-		if c < 0x20 || c == 0x7f || (c >= 0x80 && c < 0xa0) {
-			fmt.Fprintf(&b, "\\x%02x", c)
-			continue
-		}
-		b.WriteRune(c)
-	}
-	return b.String()
 }
 
 // SessionTicket is the hook's note that the agent's tool is asking the

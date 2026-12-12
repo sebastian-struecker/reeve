@@ -19,8 +19,11 @@ func testDeleteReason(c *call, open, targets []string, branch string) (string, e
 		return reasonTestDelete(open, targets, branch), nil
 	}
 	a, why, err := c.f.waitTestDeletes(branch, open)
-	if err != nil || why != "" {
+	if err != nil {
 		return reasonTestDelete(open, targets, branch), err
+	}
+	if why != "" {
+		return reasonTestDelete(open, targets, branch) + " Not in this session: " + why + ".", nil
 	}
 	return reasonTestDeleteSession(open, targets, branch, a), nil
 }

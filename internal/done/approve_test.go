@@ -297,6 +297,7 @@ func TestWaitForYouInSession(t *testing.T) {
 		{"a human's run", session, false, nil, "The human runs `reeve approve feature/x` in their terminal"},
 		{"approvals: ask", approvals, true, nil, "The human runs `reeve approve feature/x` in their terminal"},
 		{"a change only the terminal approves", session, true, []ask{{Part: "the change to Makefile", Detail: "d", Key: "k", Terminal: true}}, "The human runs `reeve approve feature/x` in their terminal"},
+		{"says why not in the session", session, true, []ask{{Part: "the change to Makefile", Detail: "d", Key: "k", Terminal: true}}, "(Not in the session: the change to Makefile only the human approves, in their terminal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

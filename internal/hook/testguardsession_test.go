@@ -53,6 +53,9 @@ func TestTestGuardInSession(t *testing.T) {
 			if got := strings.Contains(reason, "\n  "+ask.Command+"\n(Or they run `reeve approve --test-delete main_test.go feature/x`"); got != tc.session {
 				t.Errorf("names the session command: %v, want %v: %q", got, tc.session, reason)
 			}
+			if tc.why != "" && !strings.Contains(reason, " Not in this session: "+tc.why+".") {
+				t.Errorf("doesn't say why not in the session: %q", reason)
+			}
 			if got := slices.Equal(f.waited, []string{"main_test.go"}); got != tc.waits {
 				t.Errorf("waited %v", f.waited)
 			}

@@ -28,7 +28,9 @@ func (a SessionAsk) Instruction() string {
 // maxSessionCommand is the longest command the session asks with. The
 // command, whose --what lists everything, is what the human reads: Claude
 // Code (2.1.341) shows one of 4012 bytes in full but withholds one of 4186,
-// still offering Yes, and cuts a hook's reason after some 10 lines.
+// still offering Yes. The limit is the command's alone: one of 2910 bytes
+// with a description as long showed in full in an 80x24 terminal, scrolling,
+// while the description and a hook's reason were cut.
 const maxSessionCommand = 3000
 
 // TicketTTL is how long the human has to answer the prompt.
@@ -59,7 +61,8 @@ func DecideSessionAsk(branch, tip string, p Pending, approved []Approval) (Sessi
 	summary := "approve on " + textx.PrintableLine(branch) + ": " + strings.Join(shown, "; ")
 	cmd := "reeve approve --in-session --id " + id + " --what " + runx.ShellQuote(summary) + " " + runx.ShellQuote(branch)
 	if len(cmd) > maxSessionCommand {
-		return SessionAsk{}, fmt.Sprintf("%d items are too many to read in a prompt; the human approves them in their terminal: `reeve approve %s`", len(waiting), branch)
+		return SessionAsk{}, fmt.Sprintf("what waits on %s (%d %s) is too long to read in a prompt; the human approves it in their terminal: `reeve approve %s`",
+			branch, len(waiting), textx.Plural(len(waiting), "item", "items"), branch)
 	}
 	return SessionAsk{ID: id, Summary: summary, Command: cmd}, ""
 }

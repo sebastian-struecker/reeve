@@ -51,7 +51,8 @@ that call is denied, as one reeve can't read is.
   `reeve approve --test-delete <path> <branch>`, and the agent may then
   delete it; otherwise `reeve done` waits for `reeve approve`. With
   `approvals: session` the block also names the command that asks you in
-  the agent's session ([config.md](config.md#approving-in-the-session)).
+  the agent's session, when what it approves fits in a prompt
+  ([config.md](config.md#approving-in-the-session)).
   The path may be a folder or a quoted glob (`'src/**/*.test.ts'`), and
   the flag repeats, so one approval covers a whole move of tests; a
   blocked command that takes several away names them all in one command.

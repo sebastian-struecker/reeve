@@ -23,8 +23,9 @@ versions, and each such change is listed here.
 - `reeve commands` lets an agent draft the repo's `commands:`: it reads a
   draft on stdin, wants a test and a lint line where it recognises a
   stack, runs each line once in a temporary worktree and, with `--write`,
-  writes them to `.reeve/config.yaml` for you to commit. The Claude Code
-  plugin's new `setup` skill (`/reeve:setup`) drives it.
+  writes them to `.reeve/config.yaml` for you to commit. A slot the draft
+  leaves out keeps its lines. The Claude Code plugin's new `commands`
+  skill (`/reeve:commands`) drives it.
 - `reeve init` no longer suggests commands or asks about them: it names
   the stacks it recognised, writes their test file globs and an empty
   `commands:`, and points to `reeve commands`. The stacks no longer carry

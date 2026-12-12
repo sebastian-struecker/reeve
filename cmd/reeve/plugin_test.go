@@ -148,15 +148,15 @@ func TestCommandsOnlyRunReeve(t *testing.T) {
 	}
 }
 
-// The setup skill drafts through reeve commands alone: it never writes the
+// The commands skill drafts through reeve commands alone: it never writes the
 // config itself or commits.
-func TestSetupSkill(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(pluginDir, "skills", "setup", "SKILL.md"))
+func TestCommandsSkill(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(pluginDir, "skills", "commands", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := strings.SplitN(string(data), "---\n", 3)
-	if len(parts) != 3 || !strings.Contains(parts[1], "name: setup\n") || !strings.Contains(parts[1], "allowed-tools: Bash(reeve commands:*), Read, Grep, Glob\n") {
+	if len(parts) != 3 || !strings.Contains(parts[1], "name: commands\n") || !strings.Contains(parts[1], "allowed-tools: Bash(reeve commands:*), Read, Grep, Glob\n") {
 		t.Fatalf("frontmatter:\n%s", parts[0]+parts[1])
 	}
 	for _, c := range regexp.MustCompile("`reeve ([a-z]+)[^`]*`").FindAllStringSubmatch(parts[2], -1) {

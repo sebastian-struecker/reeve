@@ -4,7 +4,7 @@ Four layers. A package imports only from its own layer or below.
 
 ```mermaid
 flowchart TD
-    L4["4 · cmd/reeve"] --> L3["3 · flow, hook, slots, done, review, sync, propose"]
+    L4["4 · cmd/reeve"] --> L3["3 · flow, hook, slots, done, review, sync, draft"]
     L3 --> L2["2 · config, state, stacks, secrets"]
     L2 --> L1["1 · fsx, gitx, textx, event, providers, provider, runx"]
     L1 -->|only layer 1 starts programs| X(["git, claude, the repo's commands"])
@@ -31,7 +31,7 @@ flowchart TD
 | 3 | `internal/done` | `reeve done`: rebase, cheap stage (the secrets scan first, then test files, lint, audit), reviewers ∥ tests, answers, approvals (dropped or changed command lines, test globs and reviewers, changes to what the checks run, deleted test files, possible secrets) kept by what they approve, report; `reeve answer`, `reeve approve` (`--in-session` checks what it names; the hook keeps it), `reeve report` |
 | 3 | `internal/review` | the reviewer brief, running reviewer `run:` lines (through `runx`), parsing and merging findings |
 | 3 | `internal/sync` | keeping repo files in step: reeve's `.gitignore` block, the git hooks of `reeve init --git-hooks`, the drift check (shown by `reeve check` and done's report) |
-| 3 | `internal/propose` | `reeve commands`: an agent's draft of `commands:`, checked against the floor (a test and a lint line where a stack is recognised), each line run once in a temporary worktree of HEAD, and written to the working tree's config, never committed |
+| 3 | `internal/draft` | `reeve commands`: an agent's draft of `commands:`, laid over the config's other slots, checked against the floor (a test and a lint line where a stack is recognised), each line run once in a temporary worktree of HEAD, and written to the working tree's config, never committed |
 | 4 | `cmd/reeve` | thin CLI: parses arguments, tells an agent's call from a human's (`REEVE_AGENT=1`, a provider's `agent_env` set, or its `agent_process` among reeve's parent processes) and refuses an agent the human-only flags and commands, calls layer 3; for `reeve hook` it reads and writes the provider's format through its driver (`--provider`, `claude` when not given) |
 
 `internal/testbuild` (builds reeve for tests), `internal/testenv` (isolates a package's tests and builds their repos), `internal/providertest` (a fake second provider) and `internal/archtest` are test helpers, outside the layers. So is `scripts/archive`, which writes the release archives so that the same tree always gives the same bytes.

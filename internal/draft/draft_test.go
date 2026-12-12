@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import (
 	"reflect"
@@ -49,5 +49,24 @@ func TestFloorProblems(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestMerged(t *testing.T) {
+	t.Parallel()
+	cur := config.Commands{
+		Test:        config.Lines{{Run: "make test"}},
+		Audit:       config.Lines{{Run: "make audit"}},
+		FormatCheck: "gofmt -l {file}",
+	}
+	d := config.Commands{Test: config.Lines{{Run: "go test ./..."}, {Run: "go test ./..."}}, Lint: config.Lines{{Run: "go vet ./..."}}}
+	want := config.Commands{
+		Test:        config.Lines{{Run: "go test ./..."}},
+		Lint:        config.Lines{{Run: "go vet ./..."}},
+		Audit:       config.Lines{{Run: "make audit"}},
+		FormatCheck: "gofmt -l {file}",
+	}
+	if got := merged(cur, d); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

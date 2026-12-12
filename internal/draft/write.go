@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import (
 	"bytes"
@@ -9,8 +9,9 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
-// renderConfig is data with c's lines in commands:, its comments, other
-// keys and format_check kept; it must still parse.
+// renderConfig is data with the slots c gives replaced in commands:, its
+// comments, other keys, other slots and format_check kept; it must still
+// parse.
 func renderConfig(data []byte, c config.Commands) ([]byte, error) {
 	if _, err := config.ParseConfig(config.ConfigPath, data); err != nil {
 		return nil, err
@@ -33,8 +34,8 @@ func renderConfig(data []byte, c config.Commands) ([]byte, error) {
 	return out, err
 }
 
-// setCommands sets each line slot inside commands:, so its comments and
-// format_check stay; a slot the draft leaves empty goes.
+// setCommands sets each slot the draft gives inside commands:, so its
+// comments, format_check and the slots the draft leaves out stay.
 func setCommands(top *yaml.Node, c config.Commands) error {
 	m := valueOf(top, "commands")
 	if m == nil || m.Kind != yaml.MappingNode {
@@ -44,7 +45,6 @@ func setCommands(top *yaml.Node, c config.Commands) error {
 	for _, sl := range config.LineSlots {
 		lines := config.Lines(c.Of(sl))
 		if len(lines) == 0 {
-			deleteKey(m, sl)
 			continue
 		}
 		if err := setValue(m, sl, lines); err != nil {
@@ -78,15 +78,6 @@ func valueOf(m *yaml.Node, key string) *yaml.Node {
 		}
 	}
 	return nil
-}
-
-func deleteKey(m *yaml.Node, key string) {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			m.Content = append(m.Content[:i], m.Content[i+2:]...)
-			return
-		}
-	}
 }
 
 func encode(doc *yaml.Node) ([]byte, error) {

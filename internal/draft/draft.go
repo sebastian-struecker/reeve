@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import (
 	"bytes"
@@ -35,46 +35,78 @@ type Result struct {
 	Written  string    `json:"written,omitempty"` // the config file, once written
 }
 
-// Propose checks the draft, runs its lines unless the floor already fails,
-// and with Write writes them to the working tree's config, never committed.
-func Propose(o Options) (Result, error) {
+// Run checks the draft laid over the config's other slots, runs those
+// lines unless the floor already fails, and with Write writes the draft's
+// slots to the working tree's config, never committed.
+func Run(o Options) (Result, error) {
 	root, err := gitx.RepoRoot(o.Dir)
 	if err != nil {
 		return Result{}, err
 	}
-	cmds, err := parseDraft(o.Input)
+	d, err := parseDraft(o.Input)
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := renderFile(root, cmds); err != nil { // config's own checks, before anything runs
+	cur, err := readConfig(root)
+	if err != nil {
 		return Result{}, err
 	}
-	r := Result{Problems: floorProblems(stacks.Recognise(root), cmds), Lines: []Verdict{}}
+	if _, err := renderConfig(cur, d); err != nil { // config's own checks, before anything runs
+		return Result{}, err
+	}
+	cfg, err := config.ParseConfig(config.ConfigPath, cur)
+	if err != nil {
+		return Result{}, err
+	}
+	all := merged(cfg.Commands, d)
+	r := Result{Problems: floorProblems(stacks.Recognise(root), all), Lines: []Verdict{}}
 	if len(r.Problems) > 0 {
 		return r, nil
 	}
-	if r, err = runLines(root, cmds, o); err != nil || !r.OK || !o.Write {
+	if r, err = runLines(root, all, o); err != nil || !r.OK || !o.Write {
 		return r, err
 	}
-	// Read again: the config may have changed while the lines ran.
-	out, err := renderFile(root, cmds)
-	if err != nil {
-		return r, err
-	}
-	r.Written = config.ConfigPath
-	return r, os.WriteFile(filepath.Join(root, config.ConfigPath), out, 0o644)
+	return r, write(root, d, &r)
 }
 
-// renderFile is the working tree's config with c's lines.
-func renderFile(root string, c config.Commands) ([]byte, error) {
-	cur, err := os.ReadFile(filepath.Join(root, config.ConfigPath))
+// write renders the draft into the config as it is now: it may have
+// changed while the lines ran.
+func write(root string, d config.Commands, r *Result) error {
+	cur, err := readConfig(root)
+	if err != nil {
+		return err
+	}
+	out, err := renderConfig(cur, d)
+	if err != nil {
+		return err
+	}
+	// The file exists, so it keeps its mode.
+	if err := os.WriteFile(filepath.Join(root, config.ConfigPath), out, 0o644); err != nil {
+		return err
+	}
+	r.Written = config.ConfigPath
+	return nil
+}
+
+// readConfig is the working tree's config file.
+func readConfig(root string) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(root, config.ConfigPath))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New(config.ConfigPath + " is missing: run reeve init first")
 	}
-	if err != nil {
-		return nil, err
+	return data, err
+}
+
+// merged is cur's lines with each slot the draft gives replaced by the
+// draft's: what the config holds once the draft is written.
+func merged(cur, d config.Commands) config.Commands {
+	out := cur
+	for sl, lines := range map[string]*config.Lines{config.SetupSlot: &out.Setup, "test": &out.Test, "lint": &out.Lint, "audit": &out.Audit} {
+		if l := d.Of(sl); len(l) > 0 {
+			*lines = l
+		}
 	}
-	return renderConfig(cur, c)
+	return out
 }
 
 // parseDraft refuses any key but commands:, format_check, which runs on
@@ -99,7 +131,6 @@ func parseDraft(data []byte) (config.Commands, error) {
 			return d.Commands, nil
 		}
 	}
-	// It replaces every slot, so none would delete the config's lines.
 	return config.Commands{}, errors.New("the draft has no lines")
 }
 

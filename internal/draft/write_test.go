@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import (
 	"strings"
@@ -7,8 +7,8 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 )
 
-// The draft's lines replace the config's; its comments, other keys and
-// format_check stay.
+// The draft's slots replace the config's; its comments, other keys, other
+// slots and format_check stay.
 func TestRenderConfig(t *testing.T) {
 	t.Parallel()
 	in := "# reeve settings\n" + config.VersionLine() + "providers: [claude]\n# The checks\ncommands:\n  test: make test\n  audit: old-audit\n  # after each edit\n  format_check: gofmt -l {file}\ntests: ['**/*_test.go']\n"
@@ -36,8 +36,11 @@ func TestRenderConfig(t *testing.T) {
 			t.Errorf("lost %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(string(out), "make test") || strings.Contains(string(out), "old-audit") {
-		t.Errorf("kept an old line:\n%s", out)
+	if strings.Contains(string(out), "make test") {
+		t.Errorf("kept the replaced test line:\n%s", out)
+	}
+	if l := got.Commands.Of("audit"); len(l) != 1 || l[0].Run != "old-audit" {
+		t.Errorf("lost the audit the draft left out: %v", l)
 	}
 }
 

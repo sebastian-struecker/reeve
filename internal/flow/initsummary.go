@@ -56,7 +56,7 @@ func setupText(r initReport) string {
 func beforeDoneText(r initReport) string {
 	how := "reeve commands"
 	if len(r.providers) > 0 {
-		how += " (the plugin's setup skill)"
+		how += " (/reeve:commands)"
 	}
 	todo := []string{fmt.Sprintf("set commands: %s in %s: have your agent draft them with %s, or write them yourself; without them reeve done skips those checks",
 		strings.Join(config.RequiredCommands(), " and "), config.ConfigPath, how)}

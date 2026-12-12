@@ -78,7 +78,7 @@ runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
 shell lines. `reeve init` writes the test file globs of the stacks it
 recognises (Go, Node, Python, Gradle…); an agent drafts the commands from
 the repo's CI and build files with `reeve commands` (in Claude Code,
-`/reeve:setup`), reeve checks and runs each line before it writes them,
+`/reeve:commands`), reeve checks and runs each line before it writes them,
 and you commit them ([docs/stacks.md](docs/stacks.md)):
 
 ```yaml

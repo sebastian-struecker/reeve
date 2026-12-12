@@ -51,9 +51,9 @@ repo's; edit them freely.
 
 An agent that reads the repo's CI workflows, Makefile and scripts finds
 the lines the repo already runs, whether reeve recognises its stacks or
-not. The Claude Code plugin's `setup` skill (`/reeve:setup`) does this;
+not. The Claude Code plugin's `commands` skill (`/reeve:commands`) does this;
 any agent can do the same with `reeve commands`, which reads a draft on
-stdin, a `commands:` block as it will stand in the config:
+stdin, a `commands:` block with the slots it drafts:
 
 ```sh
 reeve commands --write <<'EOF'
@@ -66,7 +66,8 @@ EOF
 ```
 
 Where reeve recognises a stack, the draft needs a test line and a lint
-line, or nothing runs. reeve then runs each line once, setup first, in a
+line, counting the config's own, or nothing runs. reeve then runs each
+line of the draft and of the slots it leaves out once, setup first, in a
 temporary worktree of the last commit: a line passes when it exits 0, and
 a lint line only when it leaves the tree as it was. An audit that finds
 something still passes, since its advisories change outside the repo; one
@@ -74,10 +75,10 @@ whose tool can't run doesn't. It answers in JSON, line by line (`ok` or
 `failed`, with the reason and the end of the output), and exits 0 only
 when every line passed. `--timeout` (10m) limits each line.
 
-With `--write`, once every line passes, it sets `commands:` in the
-working tree's `.reeve/config.yaml`, keeping its other keys, comments and
-`format_check`. The draft replaces every slot, so a slot it leaves out is
-removed; a draft without lines is refused. Ctrl-C stops the run and
+With `--write`, once every line passes, it sets the draft's slots in the
+working tree's `.reeve/config.yaml`, keeping its other keys, comments,
+`format_check` and the slots the draft leaves out; to remove one, edit
+the file. A draft without lines is refused. Ctrl-C stops the run and
 writes nothing. It never commits: you read the diff and commit it on
 main, as after `reeve init`. That commit is the gate; the agent's run
 only shows that the lines work.

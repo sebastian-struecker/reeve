@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/sebastian-struecker/reeve/internal/propose"
+	"github.com/sebastian-struecker/reeve/internal/draft"
 )
 
 const commandsUsage = "usage: reeve commands [--write] [--timeout 10m] < draft.yaml"
@@ -29,7 +29,7 @@ func runCommands(_ host, dir string, args []string, stdout, stderr io.Writer) in
 	if err != nil {
 		return fail(stderr, "commands", err)
 	}
-	r, err := propose.Propose(propose.Options{Dir: dir, Input: in, Write: *write, Timeout: *timeout, Progress: stderr})
+	r, err := draft.Run(draft.Options{Dir: dir, Input: in, Write: *write, Timeout: *timeout, Progress: stderr})
 	if err != nil {
 		return fail(stderr, "commands", err)
 	}

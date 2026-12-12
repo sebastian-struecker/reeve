@@ -1,12 +1,12 @@
 ---
-name: setup
+name: commands
 description: Draft this repo's reeve commands (the setup, test, lint and audit lines in .reeve/config.yaml) from its CI, build files and scripts, have reeve run each line, and write them for the human to commit. Use when the human asks to set up reeve's commands, or when reeve says commands: test or lint are missing.
 allowed-tools: Bash(reeve commands:*), Read, Grep, Glob
 ---
 You draft the commands reeve's quality gate runs. reeve runs every line before it writes them; the human reviews and commits them. Never edit `.reeve/config.yaml` yourself and never commit: `reeve commands --write` writes it.
 
 1. Read how the repo checks itself today, in this order: the CI workflows (`.github/workflows/`, `.gitlab-ci.yml` and the like), the Makefile or justfile, the manifests' scripts (`package.json`, `pyproject.toml`, ...), CONTRIBUTING and the README. Prefer what CI runs over what you would guess. Note where each line came from.
-2. Write a `commands:` block, as it will stand in the config. It replaces every slot: one you leave out is removed from the config, so carry over any lines from `.reeve/config.yaml` you keep. The slots:
+2. Write a `commands:` block with the slots you draft. Each slot you give replaces that slot in `.reeve/config.yaml`; one you leave out keeps its lines, and reeve runs those too. To remove a slot, tell the human. The slots:
    - `setup` runs first in each new worktree: install from the lockfile without rewriting it (`npm ci`, `uv sync --frozen`). It checks nothing.
    - `lint` runs first in reeve done and blocks the push when it fails. It only checks: no `--fix` or `--write`.
    - `test` runs beside the reviewers and blocks the push when it fails. Give each project folder a test line that runs there.

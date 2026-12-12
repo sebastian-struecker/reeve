@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import "fmt"
 
@@ -44,7 +44,7 @@ func verdictAfterRun(v Verdict, o outcome) Verdict {
 	switch {
 	case o.missingDir:
 		v.Status, v.Why = StatusFailed, fmt.Sprintf("dir %s is not in the last commit", v.Dir)
-	case o.signaled && !o.timedOut:
+	case o.signaled:
 		v.Status, v.Why, v.Output = StatusFailed, "interrupted", o.output
 	case o.timedOut:
 		v.Status, v.Why, v.Output = StatusFailed, "timed out", o.output

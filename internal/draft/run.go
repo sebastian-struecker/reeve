@@ -1,4 +1,4 @@
-package propose
+package draft
 
 import (
 	"bytes"
@@ -25,7 +25,8 @@ const treePrefix = "reeve-commands-"
 const outputLines = 40
 
 // shell runs line in dir; the real one is runx.ShellEnv. signaled: the line
-// was killed, or reeve got a signal (Ctrl-C) while it ran.
+// was killed, or reeve got a signal (Ctrl-C) while it ran; a timeout is
+// ErrTimeout, not signaled, so the run goes on.
 type shell func(dir, line string, timeout time.Duration, out io.Writer) (code int, signaled bool, err error)
 
 func realShell(dir, line string, timeout time.Duration, out io.Writer) (int, bool, error) {

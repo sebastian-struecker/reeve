@@ -36,7 +36,7 @@ var layers = map[string]int{
 	"internal/done":            3,
 	"internal/review":          3,
 	"internal/sync":            3,
-	"internal/propose":         3,
+	"internal/draft":           3,
 	"cmd/reeve":                4,
 }
 

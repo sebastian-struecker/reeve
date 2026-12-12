@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.26.0
+
 - With `approvals: session`, deleting a test file `main` has can be
   approved in the agent's session before any `reeve done`: the hook's
   block names the `reeve approve --in-session …` command, and once you

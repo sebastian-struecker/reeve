@@ -85,7 +85,7 @@ func TestParseConfigErrors(t *testing.T) {
 		{"unknown nested key", VersionLine() + "commands:\n  tset: x\n", []string{".reeve/config.yaml", `"commands.tset"`}},
 		{"unknown reviewer key", VersionLine() + "reviewers:\n  - id: a\n    model: x\n", []string{`"reviewers[0].model"`}},
 		{"bad commits", VersionLine() + "commits: angular\n", []string{".reeve/config.yaml", `"angular"`, "conventional", "plain"}},
-		{"bad approvals", VersionLine() + "approvals: sometimes\n", []string{".reeve/config.yaml", `approvals "sometimes"`, "ask", "off"}},
+		{"bad approvals", VersionLine() + "approvals: sometimes\n", []string{".reeve/config.yaml", `approvals "sometimes"`, "ask", "session", "off"}},
 		{"blank approvals", VersionLine() + "approvals: \"\"\n", []string{`approvals ""`}},
 		{"wrong type", VersionLine() + "reviewers: opus\n", []string{".reeve/config.yaml"}},
 		{"not yaml", "version: [1\n", []string{".reeve/config.yaml"}},
@@ -154,6 +154,7 @@ func TestApprovals(t *testing.T) {
 		{"", "", true},
 		{"approvals:\n", "", true},
 		{"approvals: ask\n", ApprovalsAsk, true},
+		{"approvals: session\n", ApprovalsSession, true},
 		{"approvals: off\n", ApprovalsOff, false},
 	} {
 		t.Run(tt.yaml, func(t *testing.T) {
@@ -331,6 +332,26 @@ func TestValidateTestPattern(t *testing.T) {
 	} {
 		if err := ValidateTestPattern(p); (err == nil) != ok {
 			t.Errorf("%q: %v", p, err)
+		}
+	}
+}
+
+func TestApprovalsLooser(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		a, b Approvals
+		want bool
+	}{
+		{ApprovalsOff, ApprovalsAsk, true},
+		{ApprovalsSession, ApprovalsAsk, true},
+		{ApprovalsSession, "", true},
+		{ApprovalsOff, ApprovalsSession, true},
+		{ApprovalsAsk, ApprovalsSession, false},
+		{"", ApprovalsAsk, false},
+		{ApprovalsSession, ApprovalsSession, false},
+	} {
+		if got := tt.a.Looser(tt.b); got != tt.want {
+			t.Errorf("%q.Looser(%q) = %v, want %v", tt.a, tt.b, got, tt.want)
 		}
 	}
 }

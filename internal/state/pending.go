@@ -12,6 +12,8 @@ type Item struct {
 	Part  string `json:"part"`  // in "Needs you": "the change to Makefile"
 	Shown string `json:"shown"` // what reeve approve shows
 	Key   string `json:"key"`
+	// Terminal: only reeve approve in the human's terminal approves it.
+	Terminal bool `json:"terminal,omitempty"`
 }
 
 const (

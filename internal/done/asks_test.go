@@ -198,9 +198,13 @@ func TestApprovalsAsk(t *testing.T) {
 		{config.ApprovalsAsk, config.ApprovalsOff, "turning approvals off"},
 		{config.ApprovalsOff, config.ApprovalsOff, ""},
 		{config.ApprovalsOff, "", ""},
+		{"", config.ApprovalsSession, "letting the session approve"},
+		{config.ApprovalsSession, config.ApprovalsOff, "turning approvals off"},
+		{config.ApprovalsSession, config.ApprovalsAsk, ""},
+		{config.ApprovalsSession, config.ApprovalsSession, ""},
 	} {
 		a, ok := approvalsAsk(tc.main, tc.branch)
-		if a.Part != tc.part || ok != (tc.part != "") {
+		if a.Part != tc.part || ok != (tc.part != "") || a.Terminal != ok {
 			t.Errorf("%q -> %q: got %+v, %v", tc.main, tc.branch, a, ok)
 		}
 	}

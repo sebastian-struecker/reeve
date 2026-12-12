@@ -62,7 +62,7 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 	r.d.sleep = func(d time.Duration) {
 		clock.sleep(d)
 		if sleeps++; sleeps == 3 { // the human runs reeve approve
-			if err := r.work.SaveApprovals(r.branch, withApprovals(nil, r.waiting(), "now")); err != nil {
+			if err := r.work.SaveApprovals(r.branch, withApprovals(nil, r.waiting(), "now", "")); err != nil {
 				t.Error(err)
 			}
 		}

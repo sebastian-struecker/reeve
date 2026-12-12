@@ -30,6 +30,10 @@ type ApproveOptions struct {
 	Stdout      io.Writer
 	TTY         bool // a human at a terminal; reeve approve asks nothing else
 	Now         func() time.Time
+	// InSession: the agent ran it, and its tool asked the human whether it
+	// may (the hook's ticket says so). ID and What are the session ask's.
+	InSession bool
+	ID, What  string
 }
 
 // errNoTerminal: only a human at a terminal approves.
@@ -48,6 +52,9 @@ func Approve(o ApproveOptions) (int, error) {
 	approved, err := t.work.LoadApprovals(t.branch)
 	if err != nil {
 		return ExitFail, err
+	}
+	if o.InSession {
+		return approveInSession(o, t, approved)
 	}
 	var a asking
 	if len(o.TestDeletes) > 0 {
@@ -244,7 +251,7 @@ func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (i
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")
 		return ExitFail, nil
 	}
-	if err := t.work.SaveApprovals(t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
+	if err := t.work.SaveApprovals(t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"), "")); err != nil {
 		return ExitFail, err
 	}
 	fmt.Fprintf(o.Stdout, "Approved %d %s. %s\n", len(waiting), textx.Plural(len(waiting), "item", "items"), a.after)
@@ -294,10 +301,10 @@ func stalePending(p state.Pending, tip, branch string) error {
 }
 
 // withApprovals adds the items to what was approved before.
-func withApprovals(approved []state.Approval, items []state.Item, when string) []state.Approval {
+func withApprovals(approved []state.Approval, items []state.Item, when, via string) []state.Approval {
 	out := append([]state.Approval(nil), approved...)
 	for _, it := range items {
-		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when})
+		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when, Via: via})
 	}
 	return out
 }

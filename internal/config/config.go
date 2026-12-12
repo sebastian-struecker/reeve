@@ -26,18 +26,38 @@ const (
 func (c CommitStyle) Valid() bool { return c == Conventional || c == Plain }
 
 // Approvals says whether reeve done asks the human about what a branch may
-// change; off turns each question into a note in the report.
+// change; off turns each question into a note in the report, and session
+// also lets the agent ask the human in its own session.
 type Approvals string
 
 const (
-	ApprovalsAsk Approvals = "ask"
-	ApprovalsOff Approvals = "off"
+	ApprovalsAsk     Approvals = "ask"
+	ApprovalsSession Approvals = "session"
+	ApprovalsOff     Approvals = "off"
 )
 
-func (a Approvals) Valid() bool { return a == ApprovalsAsk || a == ApprovalsOff }
+func (a Approvals) Valid() bool {
+	return a == ApprovalsAsk || a == ApprovalsSession || a == ApprovalsOff
+}
 
 // Asks: blank is the default, ask.
 func (a Approvals) Asks() bool { return a != ApprovalsOff }
+
+// InSession: the agent may ask the human for an approval in its session.
+func (a Approvals) InSession() bool { return a == ApprovalsSession }
+
+// Looser: a lets through what b would ask about; blank is ask.
+func (a Approvals) Looser(b Approvals) bool { return a.rank() < b.rank() }
+
+func (a Approvals) rank() int {
+	switch a {
+	case ApprovalsOff:
+		return 0
+	case ApprovalsSession:
+		return 1
+	}
+	return 2
+}
 
 // Config is config.yaml.
 type Config struct {
@@ -142,7 +162,7 @@ func checkConfig(name string, c *Config, raw map[string]any) error {
 		return fmt.Errorf("%s: commits %q is not one of conventional, plain", name, c.Commits)
 	}
 	if v, ok := raw["approvals"]; ok && v != nil && !c.Approvals.Valid() {
-		return fmt.Errorf("%s: approvals %q is not one of ask, off", name, c.Approvals)
+		return fmt.Errorf("%s: approvals %q is not one of ask, session, off", name, c.Approvals)
 	}
 	for _, p := range c.Tests {
 		if err := ValidateTestPattern(p); err != nil {

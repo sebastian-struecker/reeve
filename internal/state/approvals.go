@@ -13,7 +13,12 @@ type Approval struct {
 	Key   string `json:"key"`
 	Shown string `json:"shown"` // for a human reading the file
 	When  string `json:"when"`
+	// Via is how it was approved: "" for reeve approve in a terminal,
+	// ViaSession for the agent's session.
+	Via string `json:"via,omitempty"`
 }
+
+const ViaSession = "session"
 
 type approvalsFile struct {
 	Approved []Approval `json:"approved"`

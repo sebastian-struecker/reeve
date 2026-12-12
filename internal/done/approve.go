@@ -14,7 +14,7 @@ import (
 func askItems(asks []ask) []state.Item {
 	var out []state.Item
 	for _, a := range asks {
-		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key)})
+		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key), Terminal: a.Terminal})
 	}
 	return out
 }
@@ -91,6 +91,11 @@ func parts(items []state.Item) string {
 // waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
+	if a, ok := r.sessionAsk(); ok { // the agent asks; waiting would hold it up
+		fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), sessionHint(a, r.branch)))
+		r.steps = append(r.steps, s)
+		return ExitNeedsYou
+	}
 	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
 	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, until, waits)))
 	if waits {
@@ -118,6 +123,22 @@ func approveHint(branch string, deadline time.Time, waits bool) string {
 		return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; reeve done waits for it until %s, then pushes.", branch, deadline.Format("15:04"))
 	}
 	return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; then run reeve done again.", branch)
+}
+
+// sessionAsk is what the agent may ask the human for in its session, with
+// approvals: session.
+func (r *run) sessionAsk() (state.SessionAsk, bool) {
+	if !r.o.Agent || !r.settings.Approvals.InSession() {
+		return state.SessionAsk{}, false
+	}
+	a, why := state.DecideSessionAsk(r.branch, r.headSHA, state.Pending{Head: r.headSHA, Items: r.waiting()}, nil)
+	return a, why == ""
+}
+
+func sessionHint(a state.SessionAsk, branch string) string {
+	return fmt.Sprintf("Ask the human in this session: run exactly this command, alone, described as `%s` or not at all; "+
+		"your tool asks them to allow it. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
+		a.Summary, branch, a.Command)
 }
 
 func printLines(w io.Writer, lines []string) {
@@ -151,14 +172,17 @@ func view(items []state.Item) string {
 
 // approvedRecords are the report's lines for the items an approval holds for.
 func approvedRecords(items []state.Item, approved []state.Approval) []string {
-	when := map[string]string{}
+	when, how := map[string]string{}, map[string]string{}
 	for _, a := range approved {
-		when[a.Key] = a.When
+		when[a.Key], how[a.Key] = a.When, "with reeve approve"
+		if a.Via == state.ViaSession {
+			how[a.Key] = "in the agent's session"
+		}
 	}
 	var out []string
 	for _, it := range items {
 		if w, ok := when[it.Key]; ok {
-			out = append(out, fmt.Sprintf("%s: approved with reeve approve at %s", printable(it.Shown), w))
+			out = append(out, fmt.Sprintf("%s: approved %s at %s", printable(it.Shown), how[it.Key], w))
 		}
 	}
 	return out

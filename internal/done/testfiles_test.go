@@ -136,7 +136,7 @@ func TestWaitingRunRefusesAMovedBranch(t *testing.T) {
 		w, _ := state.Open(dir)
 		p, err := w.LoadPending("feature/x")
 		if err == nil {
-			err = w.SaveApprovals("feature/x", withApprovals(nil, p.Items, "now"))
+			err = w.SaveApprovals("feature/x", withApprovals(nil, p.Items, "now", ""))
 		}
 		if err != nil {
 			t.Error(err)

@@ -17,6 +17,9 @@ type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
 	Key    string // what an approval holds for
+	// Terminal: only reeve approve in the human's terminal approves it,
+	// as a long change doesn't fit a prompt in the agent's session.
+	Terminal bool
 }
 
 // plainAsk is an ask whose Detail says all that an approval holds for.

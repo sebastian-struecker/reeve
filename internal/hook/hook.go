@@ -190,6 +190,9 @@ func preToolUse(c *call) outcome {
 	var cmds []Cmd
 	if c.in.Kind == event.Shell {
 		cmds = effective(ParseCommands(c.in.Command))
+		if o, ok := sessionApproval(c, cmds); ok {
+			return o
+		}
 		if reason := commandGuards(c, cmds); reason != "" {
 			return outcome{res: deny(reason)}
 		}

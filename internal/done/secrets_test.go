@@ -153,7 +153,7 @@ func TestSecretsStepPassesApprovedHits(t *testing.T) {
 	if ok || !strings.Contains(out, "failed  secrets scan") || parts(r.waiting()) != "1 possible secret" {
 		t.Fatalf("not approved: ok %v, waiting %q\n%s", ok, parts(r.waiting()), out)
 	}
-	yes := withApprovals(nil, r.waiting(), "2026-12-01 09:00")
+	yes := withApprovals(nil, r.waiting(), "2026-12-01 09:00", "")
 	if ok, r, out = scan(yes); !ok || !strings.Contains(out, "1 possible secret approved by you") || r.needsApproval() {
 		t.Errorf("approved: ok %v\n%s", ok, out)
 	}

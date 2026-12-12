@@ -10,6 +10,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/event"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
@@ -100,6 +101,10 @@ type memFacts struct {
 	testAsks  int
 	approved  map[string]bool // test files the human approved deleting
 	errs      []error
+	sessAsk   state.SessionAsk // what waits for approval in the session
+	sessWhy   string
+	tickets   []state.SessionTicket
+	kept      []string // the session asks whose approval was kept, by id
 }
 
 // newFacts is /repo with cfg as main's config.yaml.
@@ -153,6 +158,35 @@ func (f *memFacts) unapprovedDeletes(_ string, files []string) ([]string, error)
 }
 
 func (f *memFacts) branch() string { return "feature/x" }
+
+func (f *memFacts) sessionAsk(string) (state.SessionAsk, string, error) {
+	return f.sessAsk, f.sessWhy, nil
+}
+
+func (f *memFacts) saveTicket(_ string, t state.SessionTicket) error {
+	f.tickets = append(f.tickets, t)
+	return nil
+}
+
+func (f *memFacts) loadTicket(string) (state.SessionTicket, error) {
+	if len(f.tickets) == 0 {
+		return state.SessionTicket{}, nil
+	}
+	return f.tickets[len(f.tickets)-1], nil
+}
+
+func (f *memFacts) dropTicket(string) error {
+	f.tickets = nil
+	return nil
+}
+
+func (f *memFacts) keepSessionApproval(_, id, _ string) (int, error) {
+	if f.sessWhy != "" || id != f.sessAsk.ID {
+		return 0, nil
+	}
+	f.kept = append(f.kept, id)
+	return 1, nil
+}
 
 func (f *memFacts) mainTestFiles() ([]string, error) {
 	f.testAsks++

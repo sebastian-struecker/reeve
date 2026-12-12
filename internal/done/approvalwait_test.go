@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 func (c *fakeClock) sleep(d time.Duration) {
@@ -62,7 +64,7 @@ func TestPollApprovalsSeesTheApproval(t *testing.T) {
 	r.d.sleep = func(d time.Duration) {
 		clock.sleep(d)
 		if sleeps++; sleeps == 3 { // the human runs reeve approve
-			if err := r.work.SaveApprovals(r.branch, withApprovals(nil, r.waiting(), "now")); err != nil {
+			if err := r.work.SaveApprovals(r.branch, state.WithApprovals(nil, r.waiting(), "now", "")); err != nil {
 				t.Error(err)
 			}
 		}
@@ -85,7 +87,7 @@ func TestWaitForYouGivesUp(t *testing.T) {
 	if got := clock.now().Sub(start); got != 5*time.Minute {
 		t.Errorf("waited %v", got)
 	}
-	if p, err := loadPending(r.work, r.branch); err != nil || len(p.Items) != 1 {
+	if p, err := r.work.LoadPending(r.branch); err != nil || len(p.Items) != 1 {
 		t.Errorf("pending for reeve approve: %+v %v", p, err)
 	}
 	for _, want := range []string{

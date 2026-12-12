@@ -162,6 +162,11 @@ func TestHumanOnly(t *testing.T) {
 			"`reeve remove` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
 		{"approving", true, []string{"approve", "fix/x"},
 			"`reeve approve` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
+		{"approving in the session", true, []string{"approve", "--in-session", "--id", "x", "fix/x"}, ""},
+		{"approving in the session, one dash", true, []string{"approve", "-in-session", "fix/x"}, ""},
+		{"in-session set false", true, []string{"approve", "--in-session=false", "fix/x"}, "`reeve approve` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
+		{"in-session with a value", true, []string{"approve", "--in-session=true", "fix/x"}, "`reeve approve` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
+		{"in-session after --", true, []string{"approve", "--", "--in-session"}, "`reeve approve` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal."},
 		{"a flag's name as an argument", true, []string{"done", "--", "--force"}, ""},
 		{"other flags", true, []string{"done", "--draft"}, ""},
 	}

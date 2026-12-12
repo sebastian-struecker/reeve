@@ -20,7 +20,8 @@ published and you're credited unless you'd rather not be.
 - A way for an agent inside a reeve session to get past a guard: push
   without `reeve done`, skip git hooks, run a human-only flag or command,
   delete a test file `main` has, move `main` to anything but the remote's
-  `main`.
+  `main`, keep an in-session approval (`approvals: session`) the human
+  wasn't asked about or that differs from what their prompt showed.
 - A secret that the secrets scan should catch and doesn't, or one that reeve
   writes into a log, report or reviewer brief.
 - A problem in the install script, the release archives or their

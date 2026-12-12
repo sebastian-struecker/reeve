@@ -3,6 +3,8 @@ package done
 import (
 	"fmt"
 	"strings"
+
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // recordApprovals gathers what the human approves, or with approvals: off
@@ -19,11 +21,11 @@ func (r *run) recordApprovals() error {
 func unaskedNotes(asks []ask, testDeletes []string) []string {
 	var out []string
 	if len(asks) > 0 {
-		out = append(out, "changes to what the checks run, not asked (approvals: off): "+printable(askDetails(asks)))
+		out = append(out, "changes to what the checks run, not asked (approvals: off): "+textx.Printable(askDetails(asks)))
 	}
 	if n := len(testDeletes); n > 0 {
 		out = append(out, fmt.Sprintf("this branch deletes %s main has, not asked (approvals: off): %s",
-			testFileCount(n), printable(strings.Join(testDeletes, ", "))))
+			testFileCount(n), textx.Printable(strings.Join(testDeletes, ", "))))
 	}
 	return out
 }

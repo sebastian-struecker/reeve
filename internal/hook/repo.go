@@ -29,6 +29,15 @@ type facts interface {
 	// human hasn't approved on branch with reeve approve --test-delete.
 	unapprovedDeletes(branch string, files []string) ([]string, error)
 	branch() string // the current branch, "" when detached or unknown
+	// sessionAsk is what the agent may ask the human to approve in the
+	// session on branch, or why there is nothing (state.DecideSessionAsk).
+	sessionAsk(branch string) (state.SessionAsk, string, error)
+	saveTicket(branch string, t state.SessionTicket) error
+	loadTicket(branch string) (state.SessionTicket, error)
+	dropTicket(branch string) error
+	// keepSessionApproval approves what waits, if it is still the session
+	// ask with id; n is how many items.
+	keepSessionApproval(branch, id, when string) (n int, err error)
 }
 
 // errNotReeve means main has no .reeve/config.yaml.

@@ -30,6 +30,10 @@ type ApproveOptions struct {
 	Stdout      io.Writer
 	TTY         bool // a human at a terminal; reeve approve asks nothing else
 	Now         func() time.Time
+	// InSession: the agent ran it, and its tool asked the human whether it
+	// may (the hook's ticket says so). ID and What are the session ask's.
+	InSession bool
+	ID, What  string
 }
 
 // errNoTerminal: only a human at a terminal approves.
@@ -49,6 +53,9 @@ func Approve(o ApproveOptions) (int, error) {
 	if err != nil {
 		return ExitFail, err
 	}
+	if o.InSession {
+		return approveInSession(o, t, approved)
+	}
 	var a asking
 	if len(o.TestDeletes) > 0 {
 		var ps []string
@@ -66,13 +73,13 @@ func Approve(o ApproveOptions) (int, error) {
 
 // asking is what reeve approve puts to the human.
 type asking struct {
-	items  []item
+	items  []state.Item
 	header string // above the items
 	after  string // after a yes
 }
 
 func pendingAsking(t target) (asking, error) {
-	p, err := loadPending(t.work, t.branch)
+	p, err := t.work.LoadPending(t.branch)
 	if err != nil {
 		return asking{}, err
 	}
@@ -229,7 +236,7 @@ func escapeGlob(s string) string {
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.
 func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (int, error) {
-	waiting := unapproved(a.items, approved)
+	waiting := state.Unapproved(a.items, approved)
 	if len(waiting) == 0 {
 		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", t.branch)
 		return ExitOK, nil
@@ -244,7 +251,7 @@ func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (i
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")
 		return ExitFail, nil
 	}
-	if err := t.work.SaveApprovals(t.branch, withApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"))); err != nil {
+	if err := t.work.SaveApprovals(t.branch, state.WithApprovals(approved, waiting, o.Now().Format("2006-01-02 15:04"), "")); err != nil {
 		return ExitFail, err
 	}
 	fmt.Fprintf(o.Stdout, "Approved %d %s. %s\n", len(waiting), textx.Plural(len(waiting), "item", "items"), a.after)
@@ -285,19 +292,10 @@ func approveTarget(o ApproveOptions) (target, error) {
 // stalePending: what waits was found on the commit the last reeve done
 // checked; after another commit the human would approve content they don't
 // see on the branch.
-func stalePending(p pendingFile, tip, branch string) error {
+func stalePending(p state.Pending, tip, branch string) error {
 	if len(p.Items) == 0 || p.Head == tip {
 		return nil
 	}
 	return fmt.Errorf("the last reeve done on %s checked %s, but the branch is at %s now; run reeve done there again (the agent does), then reeve approve",
 		branch, short(p.Head), short(tip))
-}
-
-// withApprovals adds the items to what was approved before.
-func withApprovals(approved []state.Approval, items []item, when string) []state.Approval {
-	out := append([]state.Approval(nil), approved...)
-	for _, it := range items {
-		out = append(out, state.Approval{Key: it.Key, Shown: it.Shown, When: when})
-	}
-	return out
 }

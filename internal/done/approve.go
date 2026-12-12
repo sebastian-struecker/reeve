@@ -11,68 +11,41 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// item is one thing only the human may approve: a change that weakens
-// main's checks, a test file main has that the branch deletes, or a
-// possible secret the branch adds. Key is a hash of exactly what is
-// approved, so an approval holds while that stays the same, however the
-// rest of the branch changes, and a new or changed item asks again.
-type item struct {
-	Kind  string `json:"kind"`  // kindAsk, kindTest or kindSecret
-	Part  string `json:"part"`  // in "Needs you": "the change to Makefile"
-	Shown string `json:"shown"` // what reeve approve shows
-	Key   string `json:"key"`
-}
-
-const (
-	kindAsk    = "ask"
-	kindTest   = "test"
-	kindSecret = "secret"
-)
-
-func askItems(asks []ask) []item {
-	var out []item
+func askItems(asks []ask) []state.Item {
+	var out []state.Item
 	for _, a := range asks {
-		out = append(out, item{Kind: kindAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(kindAsk, a.Key)})
+		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key), Terminal: a.Terminal})
 	}
 	return out
 }
 
 // testItems: an approval holds for the file as main has it.
-func testItems(deletes []string, onMain map[string][]byte) []item {
-	var out []item
+func testItems(deletes []string, onMain map[string][]byte) []state.Item {
+	var out []state.Item
 	for _, f := range deletes {
-		out = append(out, item{Kind: kindTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
+		out = append(out, state.Item{Kind: state.ItemTest, Part: f, Shown: f, Key: state.TestDeleteKey(f, onMain[f])})
 	}
 	return out
 }
 
-func secretItems(hits []secrets.Hit) []item {
-	var out []item
+func secretItems(hits []secrets.Hit) []state.Item {
+	var out []state.Item
 	for _, h := range hits {
-		out = append(out, item{Kind: kindSecret, Part: h.File, Shown: h.String(), Key: secretKey(h)})
+		out = append(out, state.Item{Kind: state.ItemSecret, Part: h.File, Shown: h.String(), Key: secretKey(h)})
 	}
 	return out
 }
 
 // secretKey leaves the line number out: the same line, moved, is the same
 // false positive.
-func secretKey(h secrets.Hit) string { return state.ApprovalKey(kindSecret, h.File, h.Pattern, h.Sum) }
-
-// unapproved keeps the items no approval holds for.
-func unapproved(items []item, approved []state.Approval) []item {
-	var out []item
-	for _, it := range items {
-		if !state.Approved(approved, it.Key) {
-			out = append(out, it)
-		}
-	}
-	return out
+func secretKey(h secrets.Hit) string {
+	return state.ApprovalKey(state.ItemSecret, h.File, h.Pattern, h.Sum)
 }
 
 // items are what the push needs approved: the asks and test deletions only
 // with approvals: ask, a possible secret always.
-func (r *run) items() []item {
-	var out []item
+func (r *run) items() []state.Item {
+	var out []state.Item
 	if r.settings.Approvals.Asks() {
 		out = append(askItems(r.asks), testItems(r.testDeletes, r.testsOnMain)...)
 	}
@@ -80,23 +53,23 @@ func (r *run) items() []item {
 }
 
 // waiting is what still needs the human before the push.
-func (r *run) waiting() []item { return unapproved(r.items(), r.approved) }
+func (r *run) waiting() []state.Item { return state.Unapproved(r.items(), r.approved) }
 
 func (r *run) needsApproval() bool { return len(r.waiting()) > 0 }
 
 const approvalStep = "approval"
 
 // parts names what is approved: "the change to Makefile and deleting 2 test files".
-func parts(items []item) string {
+func parts(items []state.Item) string {
 	var asks []string
 	var tests, secrets int
 	for _, it := range items {
 		switch it.Kind {
-		case kindAsk:
+		case state.ItemAsk:
 			asks = append(asks, it.Part)
-		case kindTest:
+		case state.ItemTest:
 			tests++
-		case kindSecret:
+		case state.ItemSecret:
 			secrets++
 		}
 	}
@@ -118,6 +91,11 @@ func parts(items []item) string {
 // waits for it (approvalwait.go). Exit 3 when no approval came.
 func (r *run) waitForYou() int {
 	s := Step{Name: approvalStep, Status: Wait, Note: "needs you"}
+	if a, ok := r.sessionAsk(); ok { // the agent asks; waiting would hold it up
+		fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), sessionHint(a, r.branch)))
+		r.steps = append(r.steps, s)
+		return ExitNeedsYou
+	}
 	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
 	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), approveHint(r.branch, until, waits)))
 	if waits {
@@ -147,6 +125,22 @@ func approveHint(branch string, deadline time.Time, waits bool) string {
 	return fmt.Sprintf("The human runs `reeve approve %s` in their terminal; then run reeve done again.", branch)
 }
 
+// sessionAsk is what the agent may ask the human for in its session, with
+// approvals: session.
+func (r *run) sessionAsk() (state.SessionAsk, bool) {
+	if !r.o.Agent || !r.settings.Approvals.InSession() {
+		return state.SessionAsk{}, false
+	}
+	a, why := state.DecideSessionAsk(r.branch, r.headSHA, state.Pending{Head: r.headSHA, Items: r.waiting()}, nil)
+	return a, why == ""
+}
+
+func sessionHint(a state.SessionAsk, branch string) string {
+	return fmt.Sprintf("Ask the human in this session: run exactly this command, alone, described as `%s` or not at all; "+
+		"your tool asks them to allow it. Then run reeve done again. (Or the human runs `reeve approve %s` in their terminal.)\n  %s",
+		a.Summary, branch, a.Command)
+}
+
 func printLines(w io.Writer, lines []string) {
 	for _, l := range lines {
 		fmt.Fprintln(w, l)
@@ -154,12 +148,12 @@ func printLines(w io.Writer, lines []string) {
 }
 
 // view is what reeve approve shows before its question.
-func view(items []item) string {
+func view(items []state.Item) string {
 	var b strings.Builder
 	for _, sec := range []struct{ kind, title string }{
-		{kindAsk, "Changes to what the checks run:"},
-		{kindTest, "Test files main has that this branch deletes or renames away:"},
-		{kindSecret, "Possible secrets this branch adds (approve only false positives):"},
+		{state.ItemAsk, "Changes to what the checks run:"},
+		{state.ItemTest, "Test files main has that this branch deletes or renames away:"},
+		{state.ItemSecret, "Possible secrets this branch adds (approve only false positives):"},
 	} {
 		first := true
 		for _, it := range items {
@@ -170,37 +164,26 @@ func view(items []item) string {
 				fmt.Fprintf(&b, "\n%s\n", sec.title)
 				first = false
 			}
-			fmt.Fprintf(&b, "  %s\n", printable(it.Shown))
+			fmt.Fprintf(&b, "  %s\n", textx.Printable(it.Shown))
 		}
 	}
 	return b.String()
 }
 
 // approvedRecords are the report's lines for the items an approval holds for.
-func approvedRecords(items []item, approved []state.Approval) []string {
-	when := map[string]string{}
+func approvedRecords(items []state.Item, approved []state.Approval) []string {
+	when, how := map[string]string{}, map[string]string{}
 	for _, a := range approved {
-		when[a.Key] = a.When
+		when[a.Key], how[a.Key] = a.When, "with reeve approve"
+		if a.Via == state.ViaSession {
+			how[a.Key] = "in the agent's session"
+		}
 	}
 	var out []string
 	for _, it := range items {
 		if w, ok := when[it.Key]; ok {
-			out = append(out, fmt.Sprintf("%s: approved with reeve approve at %s", printable(it.Shown), w))
+			out = append(out, fmt.Sprintf("%s: approved %s at %s", textx.Printable(it.Shown), how[it.Key], w))
 		}
 	}
 	return out
-}
-
-// printable escapes control characters other than newline and tab, so a
-// path or a reason can't hide lines of what is being approved.
-func printable(s string) string {
-	var b strings.Builder
-	for _, c := range s {
-		if c != '\n' && c != '\t' && (c < 0x20 || c == 0x7f || (c >= 0x80 && c < 0xa0)) {
-			fmt.Fprintf(&b, "\\x%02x", c)
-			continue
-		}
-		b.WriteRune(c)
-	}
-	return b.String()
 }

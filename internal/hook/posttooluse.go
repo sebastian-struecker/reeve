@@ -19,9 +19,14 @@ var errStopped = errors.New("stopped")
 
 const maxFormatOutput = 2000
 
-// postToolUse runs commands.format_check on the edited file, and speaks only
-// when it fails; the edit already happened, so its block only adds the reason.
+// postToolUse keeps an approval given in the session, after the command the
+// human allowed, and runs commands.format_check on the edited file, speaking
+// only when it fails; the edit already happened, so its block only adds the
+// reason.
 func postToolUse(c *call, r *Repo) outcome {
+	if c.in.Kind == event.Shell {
+		return sessionPost(c)
+	}
 	if c.in.Kind != event.Write {
 		return outcome{}
 	}

@@ -39,7 +39,10 @@ type Options struct {
 	// ApprovalUntil is when an agent's reeve done stops waiting for reeve
 	// approve, when only an approval keeps it from pushing; zero: no wait.
 	ApprovalUntil time.Time
-	deps          deps
+	// Agent: an agent runs this reeve done; with approvals: session it is
+	// told how to ask the human in its session.
+	Agent bool
+	deps  deps
 }
 
 // opened is what open reads before anything runs.

@@ -6,6 +6,21 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `approvals: session` lets the agent ask you for an approval in its own
+  session instead of your terminal. When `reeve done` needs you, the
+  agent's run names one command, `reeve approve --in-session …`, which
+  says what you approve; the agent runs it, and Claude Code asks you
+  whether it may. Allow it and, once it has run, reeve's hook keeps the
+  approval; the next `reeve done` pushes. It covers deleted test files, dropped or changed `commands:`
+  lines, test globs and reviewers, and possible secrets; a change to a
+  file a check runs, or to `approvals:` itself, still needs `reeve approve`
+  in your terminal. In Claude Code's `bypassPermissions`, `dontAsk` and
+  `plan` modes nobody would be asked, so reeve refuses it there. A branch
+  that sets `approvals: session` where main asks is itself asked about.
+- What you approve, in `reeve approve`, the report and the in-session
+  prompt, shows Unicode bidi overrides and zero-width characters escaped,
+  so a file name or a config value can't reorder or hide part of it.
+
 ## 0.23.0
 
 - On a terminal without `--provider`, `reeve init` asks `[Y/n]` for each

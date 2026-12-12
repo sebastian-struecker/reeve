@@ -1,6 +1,7 @@
 package done
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -117,11 +118,20 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 	return ask{Part: "the change to reviewers", Detail: detail, Key: strings.Join(append([]string{detail}, key...), "\x00")}, true
 }
 
-// approvalsAsk: approvals: off once merged turns these questions, this one
-// included, into notes.
+// approvalsAsk: a looser approvals: once merged turns these questions, this
+// one included, into notes or lets the session answer them. Only the
+// terminal approves it.
 func approvalsAsk(main, branch config.Approvals) (ask, bool) {
-	if !main.Asks() || branch.Asks() {
+	if !main.Asks() || !branch.Looser(main) {
 		return ask{}, false
 	}
-	return plainAsk("turning approvals off", "approvals: ask on main, off on this branch (it applies once merged)"), true
+	part := "turning approvals off"
+	if branch.Asks() {
+		part = "letting the session approve"
+	}
+	a := plainAsk(part, fmt.Sprintf("approvals: %s on main, %s on this branch (it applies once merged)", approvalsName(main), branch))
+	a.Terminal = true
+	return a, true
 }
+
+func approvalsName(a config.Approvals) config.Approvals { return cmp.Or(a, config.ApprovalsAsk) }

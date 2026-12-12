@@ -142,8 +142,8 @@ func (r *run) reviewAndAnswers() (int, error) {
 // approvalAhead names what a failed run will still need approved, so the
 // human can approve it now, while the agent fixes the rest. A possible
 // secret is left out: it fails the run itself, and its step says what to do.
-func approvalAhead(waiting []item, branch string) []string {
-	waiting = slices.DeleteFunc(slices.Clone(waiting), func(it item) bool { return it.Kind == kindSecret })
+func approvalAhead(waiting []state.Item, branch string) []string {
+	waiting = slices.DeleteFunc(slices.Clone(waiting), func(it state.Item) bool { return it.Kind == state.ItemSecret })
 	if len(waiting) == 0 {
 		return nil
 	}

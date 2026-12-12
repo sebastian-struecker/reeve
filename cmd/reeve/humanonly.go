@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
@@ -22,6 +23,9 @@ func humanOnly(agent bool, args []string) string {
 	g := d.Guards.HumanOnly
 	for _, hc := range g.Commands {
 		w := strings.Fields(hc)
+		if hc == "reeve approve" && inSession(args) {
+			continue // it approves only with the ticket of a prompt the human answered
+		}
 		if len(w) > 1 && w[0] == "reeve" && len(args) >= len(w)-1 && strings.Join(args[:len(w)-1], " ") == strings.Join(w[1:], " ") {
 			return fmt.Sprintf("`%s` is human-only, and an agent ran this reeve. Ask the human to run it in their own terminal.", hc)
 		}
@@ -34,4 +38,18 @@ func humanOnly(agent bool, args []string) string {
 		}
 	}
 	return ""
+}
+
+// inSession: reeve approve --in-session, which an agent may run. Only the
+// bare flag counts: --in-session=false is plain reeve approve, and after
+// "--" it is no flag.
+func inSession(args []string) bool {
+	if len(args) == 0 || args[0] != "approve" {
+		return false
+	}
+	flags := args[1:]
+	if i := slices.Index(flags, "--"); i >= 0 {
+		flags = flags[:i]
+	}
+	return slices.Contains(flags, "--in-session") || slices.Contains(flags, "-in-session")
 }

@@ -99,5 +99,6 @@ func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
 	detail := fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", "))
 	// An approval holds for this change: main's content and the branch's.
 	// Another edit, or main changing the file, asks again.
-	return ask{Part: "the change to " + file, Detail: detail, Key: strings.Join([]string{detail, runPart(file, m), runPart(file, h)}, "\x00")}, true
+	key := strings.Join([]string{detail, runPart(file, m), runPart(file, h)}, "\x00")
+	return ask{Part: "the change to " + file, Detail: detail, Key: key, Terminal: true}, true
 }

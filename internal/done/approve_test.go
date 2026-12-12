@@ -46,11 +46,11 @@ func TestNeedsApproval(t *testing.T) {
 		}, true, "turning approvals off and deleting 1 test file"},
 		{"approved", approvals, func(r *run) {
 			r.asks, r.secretHits = oneAsk, []secrets.Hit{oneHit}
-			r.approved = withApprovals(nil, r.items(), "2026-12-01 09:00")
+			r.approved = state.WithApprovals(nil, r.items(), "2026-12-01 09:00", "")
 		}, false, ""},
 		{"approved, then a test file deleted too", approvals, func(r *run) {
 			r.asks = oneAsk
-			r.approved = withApprovals(nil, r.items(), "2026-12-01 09:00")
+			r.approved = state.WithApprovals(nil, r.items(), "2026-12-01 09:00", "")
 			r.testDeletes = []string{"a_test.go"}
 		}, true, "deleting 1 test file"},
 	} {
@@ -116,20 +116,20 @@ func TestApprovalsRoundTrip(t *testing.T) {
 	if got, err := w.LoadApprovals("feature/x"); err != nil || got != nil {
 		t.Fatalf("none yet: %v %v", got, err)
 	}
-	want := withApprovals(nil, allItems(oneAsk, nil, nil), "2026-12-01 09:00")
+	want := state.WithApprovals(nil, allItems(oneAsk, nil, nil), "2026-12-01 09:00", "")
 	if err := w.SaveApprovals("feature/x", want); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := w.LoadApprovals("feature/x"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v %v", got, err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := loadPending(w, "feature/x"); err != nil || len(p.Items) != 1 || p.Head != "h" {
+	if p, err := w.LoadPending("feature/x"); err != nil || len(p.Items) != 1 || p.Head != "h" {
 		t.Fatalf("pending %+v %v", p, err)
 	}
-	if err := writePending(w, "feature/x", pendingFile{Head: "h"}); err != nil {
+	if err := w.SavePending("feature/x", state.Pending{Head: "h"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(w.Pending("feature/x")); !os.IsNotExist(err) {
@@ -184,12 +184,12 @@ func TestUnaskedNotes(t *testing.T) {
 func TestSavePendingOnlyOnceRead(t *testing.T) {
 	t.Parallel()
 	r, _ := fakeRun(t, approvals)
-	if err := writePending(r.work, r.branch, pendingFile{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
+	if err := r.work.SavePending(r.branch, state.Pending{Head: "h", Items: allItems(oneAsk, nil, nil)}); err != nil {
 		t.Fatal(err)
 	}
 	r.headSHA = "h2" // read, but the rest wasn't
 	r.savePending()
-	if p, _ := loadPending(r.work, r.branch); len(p.Items) != 1 || p.Head != "h" {
+	if p, _ := r.work.LoadPending(r.branch); len(p.Items) != 1 || p.Head != "h" {
 		t.Fatalf("a half-read run changed the pending file: %+v", p)
 	}
 	r.read = true
@@ -202,13 +202,13 @@ func TestSavePendingOnlyOnceRead(t *testing.T) {
 func TestStalePending(t *testing.T) {
 	t.Parallel()
 	items := allItems(oneAsk, nil, nil)
-	if err := stalePending(pendingFile{Head: "aaa", Items: items}, "aaa", "fix/y"); err != nil {
+	if err := stalePending(state.Pending{Head: "aaa", Items: items}, "aaa", "fix/y"); err != nil {
 		t.Errorf("same commit: %v", err)
 	}
-	if err := stalePending(pendingFile{Head: "aaa"}, "bbb", "fix/y"); err != nil {
+	if err := stalePending(state.Pending{Head: "aaa"}, "bbb", "fix/y"); err != nil {
 		t.Errorf("nothing waits: %v", err)
 	}
-	err := stalePending(pendingFile{Head: "aaaaaaaaaa", Items: items}, "bbbbbbbbbb", "fix/y")
+	err := stalePending(state.Pending{Head: "aaaaaaaaaa", Items: items}, "bbbbbbbbbb", "fix/y")
 	if err == nil || err.Error() != "the last reeve done on fix/y checked aaaaaaa, but the branch is at bbbbbbb now; run reeve done there again (the agent does), then reeve approve" {
 		t.Errorf("moved: %v", err)
 	}
@@ -251,10 +251,15 @@ func TestView(t *testing.T) {
 func TestApprovedRecords(t *testing.T) {
 	t.Parallel()
 	items := allItems(oneAsk, []string{"a_test.go"}, nil)
-	approved := withApprovals(nil, items[:1], "2026-12-01 09:00")
+	approved := state.WithApprovals(nil, items[:1], "2026-12-01 09:00", "")
 	want := []string{"Makefile changed on this branch, and main's test (make) run it: approved with reeve approve at 2026-12-01 09:00"}
 	if got := approvedRecords(items, approved); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %q", got)
+	}
+	approved = state.WithApprovals(nil, items[1:], "2026-12-01 09:00", state.ViaSession)
+	want = []string{"a_test.go: approved in the agent's session at 2026-12-01 09:00"}
+	if got := approvedRecords(items, approved); !reflect.DeepEqual(got, want) {
+		t.Errorf("in the session: got %q", got)
 	}
 }
 
@@ -275,6 +280,38 @@ func TestWaitForYou(t *testing.T) {
 
 // The step's line comes first, then the held verdict, then "Needs you", so
 // the verdict isn't followed by more step lines.
+// With approvals: session an agent's run names the command that asks the
+// human in its session, and doesn't wait; a human's run, or a change only
+// the terminal approves, names reeve approve.
+func TestWaitForYouInSession(t *testing.T) {
+	t.Parallel()
+	session := config.VersionLine() + "approvals: session\nreviewers: []\n"
+	for _, tc := range []struct {
+		name   string
+		config string
+		agent  bool
+		asks   []ask
+		want   string
+	}{
+		{"an agent's run", session, true, nil, "Ask the human in this session: run exactly this command, alone, described as `approve on feature/x: deleting test file a_test.go` or not at all"},
+		{"a human's run", session, false, nil, "The human runs `reeve approve feature/x` in their terminal"},
+		{"approvals: ask", approvals, true, nil, "The human runs `reeve approve feature/x` in their terminal"},
+		{"a change only the terminal approves", session, true, []ask{{Part: "the change to Makefile", Detail: "d", Key: "k", Terminal: true}}, "The human runs `reeve approve feature/x` in their terminal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r, out := fakeRun(t, tc.config)
+			r.o.Agent, r.asks, r.testDeletes = tc.agent, tc.asks, []string{"a_test.go"}
+			if code := r.waitForYou(); code != ExitNeedsYou || !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("code %d, out %q", code, out.String())
+			}
+			if tc.want[0] == 'A' && !strings.Contains(out.String(), "\n  reeve approve --in-session --id ") {
+				t.Errorf("no command: %q", out.String())
+			}
+		})
+	}
+}
+
 func TestNeedsYouText(t *testing.T) {
 	t.Parallel()
 	s := Step{Name: "approval", Status: Wait, Note: "needs you"}
@@ -298,6 +335,6 @@ func TestNeedsYouText(t *testing.T) {
 }
 
 // allItems are the items of asks, deletes (without main's content) and hits.
-func allItems(asks []ask, deletes []string, hits []secrets.Hit) []item {
+func allItems(asks []ask, deletes []string, hits []secrets.Hit) []state.Item {
 	return append(append(askItems(asks), testItems(deletes, nil)...), secretItems(hits)...)
 }

@@ -26,11 +26,21 @@ type Call struct {
 	Kind     Kind
 	Path     string
 	Command  string
+	// HumanAsked: the provider's driver promises that an Ask answer to this
+	// call reaches a person now (by the tool's permission mode, say). A
+	// driver that can't promise it leaves it false.
+	HumanAsked bool
+	// Shown is text the agent wrote that the tool shows the human beside
+	// Command when it asks them, such as a description.
+	Shown string
 }
 
 // The zero Result says nothing.
 type Result struct {
-	Deny    string // PreToolUse: block the call, telling the agent why
+	Deny string // PreToolUse: block the call, telling the agent why
+	// Ask: PreToolUse, only when the call's HumanAsked is set: the tool asks
+	// the human whether the call may run. Some tools don't show the text.
+	Ask     string
 	Block   string // PostToolUse: the call ran; tell the agent this beside its result
 	Context string
 	Message string // shown to the user

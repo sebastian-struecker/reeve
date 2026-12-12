@@ -115,7 +115,7 @@ func TestDecodeHumanAsked(t *testing.T) {
 		if in.HumanAsked != tc.want {
 			t.Errorf("%s %s %s: HumanAsked %v", tc.event, tc.mode, tc.tool, in.HumanAsked)
 		}
-		if tc.tool == "Bash" && (len(in.Shown) != 1 || in.Shown[0] != "approve on b: x") {
+		if tc.tool == "Bash" && in.Shown != "approve on b: x" {
 			t.Errorf("%s %s: Shown %q", tc.event, tc.mode, in.Shown)
 		}
 	}

@@ -17,22 +17,22 @@ func TestSessionApproval(t *testing.T) {
 		name    string
 		cfg     string
 		command string
-		shown   []string
+		shown   string
 		human   bool
 		why     string
 		ask     bool
 		deny    string // part of the reason, when it denies
 	}{
-		{"the exact command", session, ask.Command, nil, true, "", true, ""},
-		{"described as the summary", session, ask.Command, []string{ask.Summary}, true, "", true, ""},
-		{"with spaces around it", session, "  " + ask.Command + "\n", nil, true, "", true, ""},
-		{"approvals: ask on main", goodConfig, ask.Command, nil, true, "", false, "approvals on main isn't `session`"},
-		{"no person to ask", session, ask.Command, nil, false, "", false, "can't put the question to the human"},
-		{"nothing to ask for", session, ask.Command, nil, true, "nothing on feature/x waits for approval", false, "nothing on feature/x waits"},
-		{"another description", session, ask.Command, []string{"harmless cleanup"}, true, "", false, "run exactly this command"},
-		{"chained with another command", session, ask.Command + " && rm a_test.go", nil, true, "", false, ask.Command},
-		{"another id", session, strings.Replace(ask.Command, "abc123", "abc124", 1), nil, true, "", false, ask.Command},
-		{"plain reeve approve stays human-only", session, "reeve approve feature/x", nil, true, "", false, "`reeve approve` is human-only"},
+		{"the exact command", session, ask.Command, "", true, "", true, ""},
+		{"described as the summary", session, ask.Command, ask.Summary, true, "", true, ""},
+		{"with spaces around it", session, "  " + ask.Command + "\n", "", true, "", true, ""},
+		{"approvals: ask on main", goodConfig, ask.Command, "", true, "", false, "approvals on main isn't `session`"},
+		{"no person to ask", session, ask.Command, "", false, "", false, "can't put the question to the human"},
+		{"nothing to ask for", session, ask.Command, "", true, "nothing on feature/x waits for approval", false, "nothing on feature/x waits"},
+		{"another description", session, ask.Command, "harmless cleanup", true, "", false, "run exactly this command"},
+		{"chained with another command", session, ask.Command + " && rm a_test.go", "", true, "", false, ask.Command},
+		{"another id", session, strings.Replace(ask.Command, "abc123", "abc124", 1), "", true, "", false, ask.Command},
+		{"plain reeve approve stays human-only", session, "reeve approve feature/x", "", true, "", false, "`reeve approve` is human-only"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -72,24 +72,6 @@ func TestSessionApprovalNeedsBlocksBefore(t *testing.T) {
 	out := f.pre(in)
 	if out == nil || out.Ask != "" || !strings.Contains(out.Context, "can't put the question to the human") || len(f.tickets) != 0 {
 		t.Fatalf("got %+v", out)
-	}
-}
-
-func TestShownIs(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		shown []string
-		want  bool
-	}{
-		{nil, true},
-		{[]string{""}, true},
-		{[]string{"s"}, true},
-		{[]string{"s", "t"}, false},
-		{[]string{"S"}, false},
-	} {
-		if got := shownIs(tc.shown, "s"); got != tc.want {
-			t.Errorf("shownIs(%q) = %v, want %v", tc.shown, got, tc.want)
-		}
 	}
 }
 

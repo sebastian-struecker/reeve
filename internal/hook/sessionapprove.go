@@ -81,21 +81,11 @@ func decideSession(in *event.Call, g sessionGathered) *event.Result {
 		return deny("reeve: run it in the session's worktree, on its branch.")
 	case g.why != "":
 		return deny("reeve: " + g.why + ".")
-	case strings.TrimSpace(in.Command) != g.ask.Command || !shownIs(in.Shown, g.ask.Summary):
+	case strings.TrimSpace(in.Command) != g.ask.Command || (in.Shown != "" && in.Shown != g.ask.Summary):
 		return deny(fmt.Sprintf("reeve: to ask the human in this session, run exactly this command, alone, described as `%s` or not at all:\n%s",
 			g.ask.Summary, g.ask.Command))
 	}
 	return &event.Result{Ask: "reeve: " + g.ask.Summary}
-}
-
-// shownIs: every text the tool shows beside the command is empty or the summary.
-func shownIs(shown []string, summary string) bool {
-	for _, s := range shown {
-		if s != "" && s != summary {
-			return false
-		}
-	}
-	return true
 }
 
 // sessionPost keeps the approval the human gave: the call that ran is the
@@ -122,17 +112,21 @@ func sessionPost(c *call) outcome {
 	return outcome{res: addContext(fmt.Sprintf("reeve: the human approved %d %s in the session; run reeve done again.", n, textx.Plural(n, "item", "items")))}
 }
 
-func (r *Repo) sessionAsk(branch string) (state.SessionAsk, string, error) {
+// sessionState reads what DecideSessionAsk decides on.
+func (r *Repo) sessionState(branch string) (p state.Pending, approved []state.Approval, tip string, err error) {
 	w := r.WorkDir()
-	approved, err := w.LoadApprovals(branch)
-	if err != nil {
-		return state.SessionAsk{}, "", err
+	if approved, err = w.LoadApprovals(branch); err != nil {
+		return
 	}
-	p, err := w.LoadPending(branch)
-	if err != nil {
-		return state.SessionAsk{}, "", err
+	if p, err = w.LoadPending(branch); err != nil {
+		return
 	}
-	tip, err := gitx.RevParse(r.root(), gitx.BranchRef(branch))
+	tip, err = gitx.RevParse(r.root(), gitx.BranchRef(branch))
+	return
+}
+
+func (r *Repo) sessionAsk(branch string) (state.SessionAsk, string, error) {
+	p, approved, tip, err := r.sessionState(branch)
 	if err != nil {
 		return state.SessionAsk{}, "", err
 	}
@@ -153,16 +147,7 @@ func (r *Repo) dropTicket(branch string) error { return r.WorkDir().DropSessionT
 // keepSessionApproval approves what waits on branch, if it is still what the
 // session ask with id named; it returns how many items it approved.
 func (r *Repo) keepSessionApproval(branch, id, when string) (int, error) {
-	w := r.WorkDir()
-	approved, err := w.LoadApprovals(branch)
-	if err != nil {
-		return 0, err
-	}
-	p, err := w.LoadPending(branch)
-	if err != nil {
-		return 0, err
-	}
-	tip, err := gitx.RevParse(r.root(), gitx.BranchRef(branch))
+	p, approved, tip, err := r.sessionState(branch)
 	if err != nil {
 		return 0, err
 	}
@@ -170,5 +155,5 @@ func (r *Repo) keepSessionApproval(branch, id, when string) (int, error) {
 		return 0, nil
 	}
 	waiting := state.Unapproved(p.Items, approved)
-	return len(waiting), w.SaveApprovals(branch, state.WithApprovals(approved, waiting, when, state.ViaSession))
+	return len(waiting), r.WorkDir().SaveApprovals(branch, state.WithApprovals(approved, waiting, when, state.ViaSession))
 }

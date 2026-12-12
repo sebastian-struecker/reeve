@@ -67,7 +67,7 @@ func parseHook(data []byte) (*event.Call, error) {
 	}
 	if c.Kind == event.Shell {
 		c.Command = t.Command
-		c.Shown = []string{t.Description}
+		c.Shown = t.Description
 		c.HumanAsked = in.HookEventName == event.PreToolUse && slices.Contains(askingModes, in.PermissionMode)
 	} else {
 		c.Path = cmp.Or(t.FilePath, t.NotebookPath, t.SearchPath)

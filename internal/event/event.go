@@ -32,7 +32,7 @@ type Call struct {
 	HumanAsked bool
 	// Shown is text the agent wrote that the tool shows the human beside
 	// Command when it asks them, such as a description.
-	Shown []string
+	Shown string
 }
 
 // The zero Result says nothing.

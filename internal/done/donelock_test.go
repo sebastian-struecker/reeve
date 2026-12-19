@@ -13,7 +13,8 @@ import (
 // changes anything, and once the lock is free reeve done runs and gives it back.
 func TestDoneWaitsForNoOtherDoneOnTheBranch(t *testing.T) {
 	testenv.Integration(t)
-	t.Parallel()
+	// Not parallel: a child another test forks shares the lock's open file
+	// until it execs, so the lock can outlive its release for a moment.
 	dir := session(t, config.VersionLine()+"providers: [claude]\nreviewers: []\n")
 	w := mustWork(t, dir)
 	release, err := w.LockDone("feature/x")

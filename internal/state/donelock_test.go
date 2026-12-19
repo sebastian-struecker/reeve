@@ -32,7 +32,8 @@ func TestHolder(t *testing.T) {
 // another reeve done, since flock locks are per open file.
 func TestLockDone(t *testing.T) {
 	testenv.Integration(t)
-	t.Parallel()
+	// Not parallel: a child another test forks shares the lock's open file
+	// until it execs, so the lock can outlive its release for a moment.
 	w := &WorkDir{Dir: filepath.Join(t.TempDir(), "reeve")}
 	release, err := w.LockDone("fix/x")
 	if err != nil {

@@ -16,14 +16,15 @@ const lockTries = 5
 const lockWait = 20 * time.Millisecond
 
 // lockHeld: git refused because another git holds the lock it needs (the
-// config's, a ref's, the index's).
+// config's, the index's), or moved the ref it was about to move. A ref that
+// can't be made for good (a folder in its way) isn't retried.
 func lockHeld(err error) bool {
 	if err == nil {
 		return false
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "could not lock config file") ||
-		strings.Contains(msg, "cannot lock ref") ||
+		strings.Contains(msg, "cannot lock ref") && strings.Contains(msg, "but expected") ||
 		strings.Contains(msg, ".lock': File exists")
 }
 

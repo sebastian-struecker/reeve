@@ -50,7 +50,7 @@ func Start(o StartOptions) error {
 		return fmt.Errorf("%w: slug %q doesn't make a valid branch name", ErrUsage, o.Slug)
 	}
 	// Hooks first: an older reeve's would refuse an agent's sync of main.
-	synced, refreshed, refreshErr := prepareMain(o.Dir)
+	prep := prepareMain(o.Dir)
 	f, err := gatherStart(o.Dir, o.Slug)
 	if err != nil {
 		return err
@@ -62,27 +62,32 @@ func Start(o StartOptions) error {
 	if err := createSession(f.repo, f.wt, branch, o.Type); err != nil {
 		return err
 	}
-	r := gatherStartReport(f, branch, o.Type)
-	r.synced = synced
+	r := gatherStartReport(f.repo, f.wt, f.providers, branch, o.Type, prep)
 	if r.agent = o.Agent; r.agent {
 		r.providers = ownTools(r.providers, o.AgentTools)
 	}
-	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
 	runSetup(f.wt, f.setup, setupLog(f.repo, branch), o.Stdout)
 	return nil
 }
 
+// mainPrep is what prepareMain did, for the report.
+type mainPrep struct {
+	synced     string // what happened to main, or ""
+	refreshed  bool   // an older reeve's hooks were rewritten
+	refreshErr error  // rewriting them failed
+}
+
 // prepareMain refreshes an older reeve's git hooks, then brings main up to
 // the remote's main, so the session starts from what was merged there.
-func prepareMain(dir string) (synced string, refreshed []string, refreshErr error) {
+func prepareMain(dir string) mainPrep {
 	repo, err := gitx.MainWorktree(dir)
 	if err != nil {
-		return "", nil, nil
+		return mainPrep{}
 	}
-	refreshed, refreshErr = reevesync.RefreshGitHooks(repo)
-	synced, _ = syncMain(repo)
-	return synced, refreshed, refreshErr
+	refreshed, refreshErr := reevesync.RefreshGitHooks(repo)
+	synced, _ := syncMain(repo)
+	return mainPrep{synced, len(refreshed) > 0, refreshErr}
 }
 
 // argsRefusal checks the type and that the slug makes one folder.
@@ -221,13 +226,13 @@ type startReportFacts struct {
 	refreshErr      error  // rewriting them failed
 	synced          string // what happened to main, or ""
 	here            bool   // reeve start --here: the agent is in wt already
-	setup           bool   // main has setup lines
 }
 
-func gatherStartReport(f startFacts, branch, typ string) startReportFacts {
-	r := startReportFacts{branch: branch, typ: typ, wt: f.wt, providers: provider.Of(f.providers)}
-	installed, stale := reevesync.GitHooks(f.repo)
-	r.hooksMissing = stale || !installed && reevesync.GitHooksWanted(f.repo)
+func gatherStartReport(repo, wt string, providers []string, branch, typ string, p mainPrep) startReportFacts {
+	r := startReportFacts{branch: branch, typ: typ, wt: wt, providers: provider.Of(providers),
+		synced: p.synced, hooksRefreshed: p.refreshed, refreshErr: p.refreshErr}
+	installed, stale := reevesync.GitHooks(repo)
+	r.hooksMissing = stale || !installed && reevesync.GitHooksWanted(repo)
 	return r
 }
 
@@ -254,12 +259,9 @@ func startReport(r startReportFacts) string {
 	return b.String()
 }
 
-// nextLines say where the work goes on: launch the agent there, or move in;
-// a session started here only may need main's setup.
+// nextLines say where the work goes on: launch the agent there, or move in.
 func nextLines(r startReportFacts) []string {
 	switch {
-	case r.here && r.setup:
-		return []string{"Keep working here. If the tool that made this worktree didn't prepare it, reeve setup runs main's setup lines."}
 	case r.here:
 		return []string{"Keep working here."}
 	case r.agent:
@@ -329,29 +331,25 @@ func moveInLines(wt string, ps []*provider.Provider) []string {
 	})
 }
 
-// copySettings copies the providers' untracked local files in: without
-// them the session would run without the plugin.
+// copySettings copies in the providers' untracked local files the worktree
+// lacks: without them the session would run without the plugin. One there
+// already, written by the tool that made the worktree, stays.
 func copySettings(repo, wt string) error {
 	for _, f := range allLocalFiles() {
-		if err := copyLocalFile(repo, wt, f); err != nil {
+		data, err := os.ReadFile(filepath.Join(repo, f))
+		dst := filepath.Join(wt, f)
+		if errors.Is(err, os.ErrNotExist) || fsx.Present(dst) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// copyLocalFile copies f from the clone to the worktree, if the clone has it.
-func copyLocalFile(repo, wt, f string) error {
-	data, err := os.ReadFile(filepath.Join(repo, f))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	dst := filepath.Join(wt, f)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(dst, data, 0o644)
 }

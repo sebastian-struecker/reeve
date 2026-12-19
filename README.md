@@ -76,9 +76,9 @@ worktree; an agent that runs it is told to move its session there instead
 ExitWorktree before it starts another session or runs `reeve clean`.
 Several agents can work at once, each in its own session. A worktree that
 another tool made, such as an app that runs several agents, becomes a
-session with `reeve start --here --type <type>` in it: its branch stays,
-and the session starts where that branch left main. When the work is ready, the agent
-runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
+session with `reeve start --here --type <type>` in it; once merged,
+`reeve clean` removes it like any other. When the work is ready, the
+agent runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
 shell lines. `reeve init` writes the test file globs of the stacks it
 recognises (Go, Node, Python, Gradle…); an agent drafts the commands from
 the repo's CI and build files with `reeve commands` (in Claude Code,

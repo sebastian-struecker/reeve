@@ -19,7 +19,7 @@ import (
 func TestHereRefusal(t *testing.T) {
 	t.Parallel()
 	in := func(branch string) hereFacts {
-		return hereFacts{startFacts: startFacts{repo: "/r", wt: "/r/.tool/worktrees/x"}, branch: branch}
+		return hereFacts{repo: "/r", wt: "/r/.tool/worktrees/x", branch: branch}
 	}
 	with := func(f hereFacts, edit func(*hereFacts)) hereFacts {
 		edit(&f)
@@ -57,10 +57,6 @@ func TestStartReportHere(t *testing.T) {
 	r := startReportFacts{branch: "tool/x", typ: "feature", wt: "/w", here: true, agent: true}
 	if got, want := startReport(r), "Started tool/x (type feature) in /w\n  Keep working here.\n"; got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
-	}
-	r.setup = true
-	if got := startReport(r); !strings.Contains(got, "reeve setup runs main's setup lines") {
-		t.Errorf("no word of setup:\n%s", got)
 	}
 }
 
@@ -121,5 +117,24 @@ func TestStartHereKeepsTheToolsOwnSettings(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(wt, providertest.SettingsFile)); string(b) != `{"tool": true}` {
 		t.Errorf("the tool's settings became %q", b)
+	}
+}
+
+// Boundary: git merge-base on a branch with no history in common with main;
+// nothing is recorded.
+func TestStartHereRefusesABranchApartFromMain(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := testenv.Repo(t, map[string]string{config.ConfigPath: fakeConfig})
+	wt := filepath.Join(t.TempDir(), "x")
+	testenv.Git(t, repo, "worktree", "add", "-q", "--detach", wt)
+	testenv.Git(t, wt, "checkout", "-q", "--orphan", "tool/apart")
+	testenv.Git(t, wt, "commit", "-q", "--allow-empty", "-m", "apart")
+	err := StartHere(StartOptions{Dir: wt, Type: "fix", Stdout: &bytes.Buffer{}})
+	if err == nil || !strings.Contains(err.Error(), "tool/apart and main share no commit") {
+		t.Fatalf("error %v", err)
+	}
+	if typ, _ := state.GetType(repo, "tool/apart"); typ != "" {
+		t.Errorf("reeve-type left: %q", typ)
 	}
 }

@@ -3,7 +3,6 @@ package flow
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/fsx"
@@ -17,22 +16,25 @@ import (
 
 // hereFacts are what reeve start --here checks before it changes anything.
 type hereFacts struct {
-	startFacts
+	loadErr   error
+	providers []string
+	repo      string // the main worktree
+	wt        string // the worktree dir is in
 	branch    string
 	branchErr error  // HEAD is detached, or git failed
 	typ       string // the branch's reeve-type, when it is a session already
 	typErr    error
 }
 
+// gatherHere stops at a config that doesn't load: nothing else matters then.
 func gatherHere(dir string) (hereFacts, error) {
-	f := hereFacts{}
+	var f hereFacts
 	l, err := config.Load(dir)
 	if err != nil {
 		f.loadErr = err
 		return f, nil
 	}
 	f.providers = l.Providers
-	f.setup = l.Commands.Of(config.SetupSlot)
 	if f.repo, err = gitx.MainWorktree(dir); err != nil {
 		return f, err
 	}
@@ -66,18 +68,21 @@ func hereRefusal(f hereFacts) error {
 }
 
 // adoptSession records the branch as a session that started where it left
-// main, or records nothing.
+// main; on a failure it leaves no reeve keys.
 func adoptSession(f hereFacts, typ string) (err error) {
 	base, err := gitx.MergeBase(f.repo, gitx.BranchRef(f.branch), gitx.BranchRef(gitx.DefaultBranch))
+	if errors.Is(err, gitx.ErrNoMergeBase) {
+		return fmt.Errorf("%s and %s share no commit, so it can't be a session that started from %s", f.branch, gitx.DefaultBranch, gitx.DefaultBranch)
+	}
 	if err != nil {
-		return fmt.Errorf("%s and %s share no commit: %w", f.branch, gitx.DefaultBranch, err)
+		return err
 	}
 	defer func() {
 		if err != nil {
 			state.UnsetType(f.repo, f.branch)
 		}
 	}()
-	if err := copyMissingSettings(f.repo, f.wt); err != nil {
+	if err := copySettings(f.repo, f.wt); err != nil {
 		return err
 	}
 	if err := state.SetType(f.repo, f.branch, typ); err != nil {
@@ -89,27 +94,13 @@ func adoptSession(f hereFacts, typ string) (err error) {
 	return clearEarlierSession(f.repo, f.branch)
 }
 
-// copyMissingSettings copies in the providers' local files the worktree
-// lacks; the tool that made it may have written its own.
-func copyMissingSettings(repo, wt string) error {
-	for _, f := range allLocalFiles() {
-		if fsx.Present(filepath.Join(wt, f)) {
-			continue
-		}
-		if err := copyLocalFile(repo, wt, f); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // StartHere is reeve start --here: the session is the branch checked out in
 // dir, in the worktree it is already in.
 func StartHere(o StartOptions) error {
 	if err := typeRefusal(o.Type); err != nil {
 		return err
 	}
-	synced, refreshed, refreshErr := prepareMain(o.Dir)
+	prep := prepareMain(o.Dir)
 	f, err := gatherHere(o.Dir)
 	if err != nil {
 		return err
@@ -120,9 +111,8 @@ func StartHere(o StartOptions) error {
 	if err := adoptSession(f, o.Type); err != nil {
 		return err
 	}
-	r := gatherStartReport(f.startFacts, f.branch, o.Type)
-	r.synced, r.here, r.setup = synced, true, len(f.setup) > 0
-	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
+	r := gatherStartReport(f.repo, f.wt, f.providers, f.branch, o.Type, prep)
+	r.here = true
 	fmt.Fprint(o.Stdout, startReport(r))
 	return nil
 }

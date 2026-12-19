@@ -65,6 +65,11 @@ func IsAncestor(dir, a, b string) (bool, error) {
 	return yes(err)
 }
 
+// MergeBase is the commit where a and b last met.
+func MergeBase(dir, a, b string) (string, error) {
+	return runLine(dir, "merge-base", a, b)
+}
+
 func RevParse(dir, ref string) (string, error) {
 	return runLine(dir, "rev-parse", "--verify", ref+"^{commit}")
 }

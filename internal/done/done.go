@@ -201,7 +201,7 @@ func refuse(f sessionFacts) error {
 	case f.typErr != nil:
 		return f.typErr
 	case f.typ == "":
-		return fmt.Errorf("branch %s is not a reeve session (no reeve-type); start one with reeve start <slug> --type T", f.branch)
+		return fmt.Errorf("branch %s is not a reeve session (no reeve-type); start one with reeve start <slug> --type T, or make this one a session with reeve start --here --type T", f.branch)
 	case f.hooksPath != "":
 		return fmt.Errorf("core.hooksPath is set (%s), so git skips reeve's hooks in this clone; %s, or go without them: reeve init --no-git-hooks", f.hooksPath, f.unsetHooks)
 	case f.dirtyErr != nil:

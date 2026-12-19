@@ -1,7 +1,6 @@
 package done
 
 import (
-	"os"
 	"strings"
 	"testing"
 
@@ -9,8 +8,8 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-// Boundary: the branch's lock file in .git/reeve/, held by a running reeve
-// done (this test's process stands in for it): a second one stops before it
+// Boundary: the branch's flock in .git/reeve/, held by a running reeve done
+// (this test's process stands in for it): a second one stops before it
 // changes anything, and once the lock is free reeve done runs and gives it back.
 func TestDoneWaitsForNoOtherDoneOnTheBranch(t *testing.T) {
 	testenv.Integration(t)
@@ -29,7 +28,9 @@ func TestDoneWaitsForNoOtherDoneOnTheBranch(t *testing.T) {
 	if code, _, errb := runDone(t, dir); code != ExitOK {
 		t.Fatalf("exit %d once free: %s", code, errb)
 	}
-	if _, err := os.Stat(w.DoneLock("feature/x")); err == nil {
-		t.Error("reeve done left its lock")
+	again, err := w.LockDone("feature/x")
+	if err != nil {
+		t.Fatalf("reeve done kept its lock: %v", err)
 	}
+	again()
 }

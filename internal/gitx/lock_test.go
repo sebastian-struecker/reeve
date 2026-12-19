@@ -3,6 +3,7 @@ package gitx
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -89,5 +90,35 @@ func TestConfigSetWhileOthersWrite(t *testing.T) {
 	}
 	if m, err := ConfigGetRegexp(repo, `reeve-type$`); err != nil || len(m) != writers {
 		t.Errorf("%d keys written (%v), want %d", len(m), err, writers)
+	}
+}
+
+// Boundary: git fetch into the tracking ref another fetch is moving.
+func TestFetchBranchWhileOthersFetch(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := testenv.Repo(t, nil)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git(t, repo, "clone", "-q", "--bare", repo, remote)
+	git(t, repo, "remote", "add", "origin", remote)
+	other := filepath.Join(t.TempDir(), "other")
+	git(t, repo, "clone", "-q", remote, other)
+	git(t, other, "commit", "-q", "--allow-empty", "-m", "merged elsewhere")
+	git(t, other, "push", "-q", "origin", "main")
+	const fetchers = 6
+	errs := make([]error, fetchers)
+	var wg sync.WaitGroup
+	for i := range fetchers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = FetchBranch(repo, "origin", "main")
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("fetch %d: %v", i, err)
+		}
 	}
 }

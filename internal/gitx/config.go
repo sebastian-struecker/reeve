@@ -39,13 +39,13 @@ func configGet(dir string, args ...string) (string, bool, error) {
 }
 
 func ConfigSet(dir, key, value string) error {
-	_, err := run(dir, "config", "--local", key, value)
+	_, err := runLocked(dir, "config", "--local", key, value)
 	return err
 }
 
 // ConfigUnset accepts an absent key.
 func ConfigUnset(dir, key string) error {
-	_, err := run(dir, "config", "--local", "--unset-all", key)
+	_, err := runLocked(dir, "config", "--local", "--unset-all", key)
 	if exitCode(err) == 5 {
 		return nil
 	}
@@ -85,7 +85,7 @@ func RemoveSectionIfEmpty(dir, section string) error {
 	if sectionHasKeys(out, section) {
 		return nil
 	}
-	_, err = run(dir, "config", "--local", "--remove-section", section)
+	_, err = runLocked(dir, "config", "--local", "--remove-section", section)
 	if exitCode(err) == 128 && strings.Contains(err.Error(), "no such section") {
 		return nil
 	}

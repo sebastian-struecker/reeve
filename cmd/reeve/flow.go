@@ -20,7 +20,7 @@ func init() {
 	commands["status"] = command{"list this repo's reeve sessions", runStatus}
 	commands["clean"] = command{"remove worktrees and branches of merged reeve sessions", runClean}
 	commands["remove"] = command{"take reeve out of this repo (human-only, asks y/N)", runRemove}
-	commands["start"] = command{"start a session: reeve start <slug> --type feature|fix|chore", runStart}
+	commands["start"] = command{"start a session: reeve start <slug> --type feature|fix|chore (--here: this worktree's branch)", runStart}
 }
 
 // parseInterspersed allows flags before or after the positional arguments.
@@ -43,18 +43,25 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 func runStart(h host, dir string, args []string, stdout, stderr io.Writer) int {
-	const use = "usage: reeve start <slug> --type feature|fix|chore"
+	const use = "usage: reeve start <slug> --type feature|fix|chore\n       reeve start --here --type feature|fix|chore"
 	fs := newFlags("start", stderr)
 	typ := fs.String("type", "", "task type: feature, fix or chore")
+	here := fs.Bool("here", false, "make the branch of this worktree, which another tool made, the session")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return parseExit(fs, err, stdout)
 	}
-	if len(pos) != 1 || *typ == "" {
+	if *typ == "" || *here != (len(pos) == 0) || len(pos) > 1 {
 		return usageErr(stderr, "start", use)
 	}
-	err = flow.Start(flow.StartOptions{Dir: dir, Slug: pos[0], Type: *typ, Agent: h.inAgent(),
-		AgentTools: agentTools(os.Getenv, provider.All()), Stdout: stdout})
+	o := flow.StartOptions{Dir: dir, Type: *typ, Agent: h.inAgent(),
+		AgentTools: agentTools(os.Getenv, provider.All()), Stdout: stdout}
+	if *here {
+		err = flow.StartHere(o)
+	} else {
+		o.Slug = pos[0]
+		err = flow.Start(o)
+	}
 	if errors.Is(err, flow.ErrUsage) {
 		return usageErr(stderr, "start", strings.TrimPrefix(err.Error(), "usage: ")+"\n"+use)
 	}

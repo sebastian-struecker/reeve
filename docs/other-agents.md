@@ -12,7 +12,9 @@ reeve too, with less help while the agent works.
 - **Sessions:** `reeve start` prints each provider's launch command (to
   an agent, its own tool's `enter_worktree`, after its `leave_worktree`) and copies its local files
   into the new worktree; `reeve clean` and reeve's `.gitignore` block
-  know those files.
+  know those files. In a worktree another tool made, `reeve start --here
+  --type <type>` makes its branch a session and copies in the local
+  files it lacks.
 - **Drift:** `reeve check` and done's report warn when a listed
   provider's plugin isn't enabled in this clone.
 

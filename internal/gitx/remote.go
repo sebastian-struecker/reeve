@@ -46,7 +46,7 @@ func ChooseRemote(remotes []string, branchRemote string, set bool, branch string
 // and returns its sha.
 func FetchBranch(dir, remote, branch string) (string, error) {
 	tracking := "refs/remotes/" + remote + "/" + branch
-	if _, err := run(dir, "fetch", "--quiet", "--no-tags", remote, "+"+BranchRef(branch)+":"+tracking); err != nil {
+	if _, err := runLocked(dir, "fetch", "--quiet", "--no-tags", remote, "+"+BranchRef(branch)+":"+tracking); err != nil {
 		return "", err
 	}
 	return RevParse(dir, tracking)
@@ -55,7 +55,7 @@ func FetchBranch(dir, remote, branch string) (string, error) {
 // FastForward moves the branch checked out in wt, and its files, to sha;
 // git refuses a move that isn't a fast-forward or would overwrite changes.
 func FastForward(wt, sha string) error {
-	_, err := run(wt, "merge", "--ff-only", "--quiet", sha)
+	_, err := runLocked(wt, "merge", "--ff-only", "--quiet", sha)
 	return err
 }
 

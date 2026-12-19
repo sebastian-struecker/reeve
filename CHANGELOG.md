@@ -6,6 +6,16 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- `reeve start --here --type <type>` makes the branch of a worktree that
+  another tool made (an agent tool's own worktrees, an app that runs
+  several agents) a session, so `reeve done` finishes it.
+- Several sessions in one clone no longer trip over git's locks: `reeve
+  start` could fail with "could not lock config file" while another
+  session started, and a sync of `main` that lost the race to another
+  session warned that `main` stayed as it was although it had just moved.
+- A second `reeve done` on a branch while one still runs there stops at
+  once and names the running one's pid, rather than rebasing the same
+  worktree and writing the same review and report.
 - docs/hooks.md says that stopping an agent's `git symbolic-ref` on
   `main` needs git 2.46 or later: older git runs no
   reference-transaction hook for it.

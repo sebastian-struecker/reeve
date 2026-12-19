@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,6 +64,18 @@ func BranchExists(dir, branch string) (bool, error) {
 func IsAncestor(dir, a, b string) (bool, error) {
 	_, err := run(dir, "merge-base", "--is-ancestor", a, b)
 	return yes(err)
+}
+
+// ErrNoMergeBase: the two commits share no history.
+var ErrNoMergeBase = errors.New("no common commit")
+
+// MergeBase is the commit where a and b last met.
+func MergeBase(dir, a, b string) (string, error) {
+	sha, err := runLine(dir, "merge-base", a, b)
+	if exitCode(err) == 1 {
+		return "", ErrNoMergeBase
+	}
+	return sha, err
 }
 
 func RevParse(dir, ref string) (string, error) {

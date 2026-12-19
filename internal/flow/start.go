@@ -50,7 +50,7 @@ func Start(o StartOptions) error {
 		return fmt.Errorf("%w: slug %q doesn't make a valid branch name", ErrUsage, o.Slug)
 	}
 	// Hooks first: an older reeve's would refuse an agent's sync of main.
-	synced, refreshed, refreshErr := prepareMain(o.Dir)
+	prep := prepareMain(o.Dir)
 	f, err := gatherStart(o.Dir, o.Slug)
 	if err != nil {
 		return err
@@ -62,36 +62,48 @@ func Start(o StartOptions) error {
 	if err := createSession(f.repo, f.wt, branch, o.Type); err != nil {
 		return err
 	}
-	r := gatherStartReport(f, branch, o.Type)
-	r.synced = synced
+	r := gatherStartReport(f.repo, f.wt, f.providers, branch, o.Type, prep)
 	if r.agent = o.Agent; r.agent {
 		r.providers = ownTools(r.providers, o.AgentTools)
 	}
-	r.hooksRefreshed, r.refreshErr = len(refreshed) > 0, refreshErr
 	fmt.Fprint(o.Stdout, startReport(r))
 	runSetup(f.wt, f.setup, setupLog(f.repo, branch), o.Stdout)
 	return nil
 }
 
+// mainPrep is what prepareMain did, for the report.
+type mainPrep struct {
+	synced     string // what happened to main, or ""
+	refreshed  bool   // an older reeve's hooks were rewritten
+	refreshErr error  // rewriting them failed
+}
+
 // prepareMain refreshes an older reeve's git hooks, then brings main up to
 // the remote's main, so the session starts from what was merged there.
-func prepareMain(dir string) (synced string, refreshed []string, refreshErr error) {
+func prepareMain(dir string) mainPrep {
 	repo, err := gitx.MainWorktree(dir)
 	if err != nil {
-		return "", nil, nil
+		return mainPrep{}
 	}
-	refreshed, refreshErr = reevesync.RefreshGitHooks(repo)
-	synced, _ = syncMain(repo)
-	return synced, refreshed, refreshErr
+	refreshed, refreshErr := reevesync.RefreshGitHooks(repo)
+	synced, _ := syncMain(repo)
+	return mainPrep{synced, len(refreshed) > 0, refreshErr}
 }
 
 // argsRefusal checks the type and that the slug makes one folder.
 func argsRefusal(typ, slug string) error {
-	if !state.ValidType(typ) {
-		return fmt.Errorf("%w: --type must be one of %s", ErrUsage, strings.Join(state.TaskTypes, "|"))
+	if err := typeRefusal(typ); err != nil {
+		return err
 	}
 	if slug == "" || strings.ContainsAny(slug, `/\`) || strings.HasPrefix(slug, ".") || strings.HasPrefix(slug, "-") {
 		return fmt.Errorf("%w: slug %q must be one path segment, not starting with . or -", ErrUsage, slug)
+	}
+	return nil
+}
+
+func typeRefusal(typ string) error {
+	if !state.ValidType(typ) {
+		return fmt.Errorf("%w: --type must be one of %s", ErrUsage, strings.Join(state.TaskTypes, "|"))
 	}
 	return nil
 }
@@ -138,18 +150,22 @@ func gatherStart(dir, slug string) (startFacts, error) {
 
 func startRefusal(f startFacts) error {
 	switch {
-	case errors.Is(f.loadErr, config.ErrNotOnMain):
-		return f.loadErr
-	case errors.Is(f.loadErr, config.ErrNotInitialized):
-		return fmt.Errorf("%w; run `reeve init` on %s and commit it first", f.loadErr, gitx.DefaultBranch)
 	case f.loadErr != nil:
-		return f.loadErr
+		return loadRefusal(f.loadErr)
 	case f.taken != "":
 		return fmt.Errorf("a session %q exists already (branch %s); pick another slug", f.slug, f.taken)
 	case f.wtPresent:
 		return fmt.Errorf("%s exists already; pick another slug", f.wt)
 	}
 	return nil
+}
+
+// loadRefusal says how to fix a config that doesn't load.
+func loadRefusal(err error) error {
+	if errors.Is(err, config.ErrNotInitialized) && !errors.Is(err, config.ErrNotOnMain) {
+		return fmt.Errorf("%w; run `reeve init` on %s and commit it first", err, gitx.DefaultBranch)
+	}
+	return err
 }
 
 // createSession branches from main into a new worktree, or leaves nothing
@@ -209,12 +225,14 @@ type startReportFacts struct {
 	hooksRefreshed  bool   // an older reeve's hooks were rewritten
 	refreshErr      error  // rewriting them failed
 	synced          string // what happened to main, or ""
+	here            bool   // reeve start --here: the agent is in wt already
 }
 
-func gatherStartReport(f startFacts, branch, typ string) startReportFacts {
-	r := startReportFacts{branch: branch, typ: typ, wt: f.wt, providers: provider.Of(f.providers)}
-	installed, stale := reevesync.GitHooks(f.repo)
-	r.hooksMissing = stale || !installed && reevesync.GitHooksWanted(f.repo)
+func gatherStartReport(repo, wt string, providers []string, branch, typ string, p mainPrep) startReportFacts {
+	r := startReportFacts{branch: branch, typ: typ, wt: wt, providers: provider.Of(providers),
+		synced: p.synced, hooksRefreshed: p.refreshed, refreshErr: p.refreshErr}
+	installed, stale := reevesync.GitHooks(repo)
+	r.hooksMissing = stale || !installed && reevesync.GitHooksWanted(repo)
 	return r
 }
 
@@ -224,11 +242,7 @@ func startReport(r startReportFacts) string {
 		b.WriteString(r.synced + "\n")
 	}
 	fmt.Fprintf(&b, "Started %s (type %s) in %s\n", r.branch, r.typ, r.wt)
-	lines := launchLines(r.wt, r.providers)
-	if r.agent {
-		lines = moveInLines(r.wt, r.providers)
-	}
-	for _, line := range lines {
+	for _, line := range nextLines(r) {
 		b.WriteString("  " + line + "\n")
 	}
 	if r.hooksRefreshed && r.refreshErr == nil {
@@ -243,6 +257,17 @@ func startReport(r startReportFacts) string {
 		b.WriteString("reeve's git hooks are missing in this clone, so git won't stop a push that skips reeve done or an agent moving main: reeve init --git-hooks adds them.\n")
 	}
 	return b.String()
+}
+
+// nextLines say where the work goes on: launch the agent there, or move in.
+func nextLines(r startReportFacts) []string {
+	switch {
+	case r.here:
+		return []string{"Keep working here."}
+	case r.agent:
+		return moveInLines(r.wt, r.providers)
+	}
+	return launchLines(r.wt, r.providers)
 }
 
 // launchLines gives one line per provider, or just the cd without one.
@@ -306,18 +331,19 @@ func moveInLines(wt string, ps []*provider.Provider) []string {
 	})
 }
 
-// copySettings copies the providers' untracked local files in: without
-// them the session would run without the plugin.
+// copySettings copies in the providers' untracked local files the worktree
+// lacks: without them the session would run without the plugin. One there
+// already, written by the tool that made the worktree, stays.
 func copySettings(repo, wt string) error {
 	for _, f := range allLocalFiles() {
 		data, err := os.ReadFile(filepath.Join(repo, f))
-		if errors.Is(err, os.ErrNotExist) {
+		dst := filepath.Join(wt, f)
+		if errors.Is(err, os.ErrNotExist) || fsx.Present(dst) {
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		dst := filepath.Join(wt, f)
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}

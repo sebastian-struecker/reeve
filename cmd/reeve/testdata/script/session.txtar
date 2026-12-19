@@ -88,6 +88,21 @@ rm installed
 reeve setup
 exists installed
 
+# A worktree another tool made, on its own branch: reeve done refuses it
+# until reeve start --here makes that branch a session, in place.
+cd ../../app
+exec git worktree add -q -b tool/edge $WORK/tool-wt
+cd $WORK/tool-wt
+! reeve done
+stderr 'not a reeve session.*reeve start --here --type T'
+reeve start --here --type fix
+stdout '^Started tool/edge \(type fix\) in '$WORKREAL'/tool-wt$'
+stdout 'Keep working here\.'
+! reeve start --here --type fix
+stderr 'a reeve session already'
+reeve status
+stdout '^tool/edge +fix +'$WORKREAL'/tool-wt$'
+
 -- setup.yaml --
 commands:
   setup: touch installed

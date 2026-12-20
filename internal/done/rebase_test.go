@@ -78,13 +78,13 @@ func TestDoneSyncsMainFirst(t *testing.T) {
 	testenv.Git(t, dir, "checkout", "-q", "feature/x")
 
 	var calls int
-	sync := func(line string, ok bool) func(string) (string, bool) {
-		return func(root string) (string, bool) {
+	sync := func(line string, ok bool) func(string) (string, bool, string) {
+		return func(root string) (string, bool, string) {
 			calls++
 			if ok {
 				testenv.Git(t, root, "branch", "-f", "main", merged)
 			}
-			return line, ok
+			return line, ok, ""
 		}
 	}
 	run := func(o Options) string {

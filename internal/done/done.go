@@ -33,13 +33,10 @@ type Options struct {
 	Skips          Skips  // the human-only skip flags
 	Version        string // reeve's version, part of a passed step's key
 	// SyncMain brings main up to the remote's main and returns the line to
-	// print, or ""; ok is false when main may still be behind. nil leaves
-	// main as it is, and so does a draft, which stays offline.
-	SyncMain func(dir string) (line string, ok bool)
-	// MainAtRemote reports whether main is the remote's main as the sync
-	// just fetched it; only then do signed approvals count, since main
-	// lists the approvers' keys. nil: never.
-	MainAtRemote func(dir string) bool
+	// print, or ""; ok is false when main may still be behind. remoteMain
+	// is the remote's main as it fetched it, or "". nil leaves main as it
+	// is, and so does a draft, which stays offline.
+	SyncMain func(dir string) (line string, ok bool, remoteMain string)
 	// ApprovalUntil is when an agent's reeve done stops waiting for reeve
 	// approve, when only an approval keeps it from pushing; zero: no wait.
 	ApprovalUntil time.Time
@@ -87,8 +84,9 @@ type results struct {
 	answers    map[string]string // and their answers
 	held       []string          // the pass line, printed by the approval step
 	secretHits []secrets.Hit     // the secrets scan's hits, approved or not
-	// unsyncedNoted: the note that signed approvals were left out is made
-	unsyncedNoted bool
+	// signedOut: signed approvals were left out, main not being known to
+	// be the remote's
+	signedOut bool
 }
 
 type run struct {
@@ -141,9 +139,8 @@ func open(o Options) (r *run, err error) {
 	}()
 	d := o.deps.withDefaults()
 	// Before main is read: the rules, the rebase and the review all use it.
-	synced := syncStep(d, o, root)
-	loadedMain, _ := gitx.RevParse(root, gitx.BranchRef(gitx.DefaultBranch))
-	settings, err := config.Load(root)
+	synced, remoteMain := syncStep(d, o, root)
+	loadedMain, settings, err := loadMain(root)
 	if err != nil {
 		return nil, err
 	}
@@ -152,7 +149,7 @@ func open(o Options) (r *run, err error) {
 		return nil, err
 	}
 	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, release: release,
-		mainSynced: mainSynced(o, root, synced)}
+		mainSynced: synced != nil && synced.Status != Warning && remoteMain != "" && remoteMain == loadedMain}
 	r = &run{o: o, d: d, opened: s}
 	if r.approved, err = r.loadApprovals(); err != nil {
 		return nil, err
@@ -160,9 +157,16 @@ func open(o Options) (r *run, err error) {
 	return r, nil
 }
 
-// mainSynced: the sync step ran, passed, and left main at the remote's main.
-func mainSynced(o Options, root string, synced *Step) bool {
-	return synced != nil && synced.Status != Warning && o.MainAtRemote != nil && o.MainAtRemote(root)
+// loadMain reads main once, and the settings at that commit, so the sha
+// compared with the remote's is the one whose approvers: count.
+func loadMain(root string) (string, *config.Loaded, error) {
+	sha, err := gitx.RevParse(root, gitx.BranchRef(gitx.DefaultBranch))
+	if err != nil {
+		settings, err := config.Load(root) // says why main doesn't read
+		return "", settings, err
+	}
+	settings, err := config.LoadAt(root, sha)
+	return sha, settings, err
 }
 
 // loadApprovals reads the approvals as reeve done counts them: every read,
@@ -172,10 +176,7 @@ func (r *run) loadApprovals() ([]state.Approval, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !r.mainSynced && state.HasSigned(raw) && !r.unsyncedNoted {
-		r.unsyncedNoted = true
-		r.notes = append(r.notes, "signed approvals left out: main isn't known to be the remote's main (see sync main); approvals made in the terminal or the session still count")
-	}
+	r.signedOut = !r.mainSynced && state.HasSigned(raw)
 	return state.Trusted(raw, r.branch, r.settings.Signers(), r.mainSynced), nil
 }
 
@@ -190,18 +191,19 @@ func lockBranch(root, branch string) (release func(), err error) {
 
 // syncStep brings main up to the remote's main; a main left behind it is a
 // warning, since the review then sees what was merged there as the branch's.
-func syncStep(d deps, o Options, root string) *Step {
+func syncStep(d deps, o Options, root string) (*Step, string) {
 	if o.SyncMain == nil || o.Draft {
-		return nil
+		return nil, ""
 	}
+	var remoteMain string
 	s := d.step("sync main", func(s *Step) {
-		line, ok := o.SyncMain(root)
-		s.Note = line
+		line, ok, theirs := o.SyncMain(root)
+		s.Note, remoteMain = line, theirs
 		if !ok {
 			s.Status = Warning
 		}
 	})
-	return &s
+	return &s, remoteMain
 }
 
 // sessionFacts are what refuse decides on; an error reading one is kept

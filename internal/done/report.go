@@ -178,13 +178,21 @@ func (r *run) current() ([]review.Finding, map[string]string) {
 	return findings, answers
 }
 
+// reportNotes are the notes, and one for signed approvals left out.
+func (r *run) reportNotes() []string {
+	if !r.signedOut {
+		return r.notes
+	}
+	return append(slices.Clip(r.notes), "signed approvals left out: main isn't known to be the remote's main (see sync main); approvals made in the terminal or the session still count")
+}
+
 func (r *run) writeReport(started time.Time, code int) {
 	findings, answers := r.current()
 	drift := reevesync.ReportLines(r.root, r.settings)
 	d := reportData{
 		Branch: r.branch, Head: r.headSHA, Main: r.mainSHA,
 		When: started, Took: r.d.now().Sub(started), Steps: r.steps,
-		Findings: findings, Answers: answers, HumanSkips: r.o.Skips.lines(), Approvals: approvedRecords(r.items(), r.approved), Notes: r.notes,
+		Findings: findings, Answers: answers, HumanSkips: r.o.Skips.lines(), Approvals: approvedRecords(r.items(), r.approved), Notes: r.reportNotes(),
 		Drift: drift, Commands: r.commandLines(),
 	}
 	path := r.work.Report(r.branch)

@@ -37,7 +37,7 @@ func signedRepo(t *testing.T) (dir, bare string) {
 func doneSynced(t *testing.T, dir string, d deps, until time.Time) (int, string) {
 	t.Helper()
 	var out bytes.Buffer
-	code := Run(Options{Dir: dir, Stdout: &out, Stderr: &out, SyncMain: flow.SyncMain, MainAtRemote: flow.MainAtRemote, ApprovalUntil: until, deps: d})
+	code := Run(Options{Dir: dir, Stdout: &out, Stderr: &out, SyncMain: flow.SyncMain, ApprovalUntil: until, deps: d})
 	return code, out.String()
 }
 
@@ -134,6 +134,24 @@ func TestSignedApprovalNeedsTheRemotesMain(t *testing.T) {
 	code, out := doneSynced(t, dir, deps{}, time.Time{})
 	if code != ExitNeedsYou || !strings.Contains(out, "needs your approval") {
 		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if report := readReport(t, dir); !strings.Contains(report, "signed approvals left out") {
+		t.Errorf("no note:\n%s", report)
+	}
+}
+
+// Boundary: git. Signed approvals count only for the main the sync
+// fetched: a main read that isn't it, however the sync went, leaves them out.
+func TestSignedApprovalNeedsTheFetchedMain(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	dir, _ := signedRepo(t)
+	doneSynced(t, dir, deps{}, time.Time{})
+	approveSignedPending(t, dir)
+	other := func(string) (string, bool, string) { return "", true, strings.Repeat("0", 40) }
+	var out bytes.Buffer
+	if code := Run(Options{Dir: dir, Stdout: &out, Stderr: &out, SyncMain: other}); code != ExitNeedsYou {
+		t.Fatalf("exit %d\n%s", code, out.String())
 	}
 	if report := readReport(t, dir); !strings.Contains(report, "signed approvals left out") {
 		t.Errorf("no note:\n%s", report)

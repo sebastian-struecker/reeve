@@ -32,39 +32,34 @@ const (
 )
 
 // SyncMain is syncMain for the clone dir is in; reeve done runs it first.
-func SyncMain(dir string) (string, bool) {
+// It also returns the remote's main as fetched, or "" without one.
+func SyncMain(dir string) (string, bool, string) {
 	repo, err := gitx.MainWorktree(dir)
 	if err != nil {
-		return "", true
+		return "", true, ""
 	}
-	return syncMain(repo)
-}
-
-// MainAtRemote: main is at the remote's main as the last fetch saw it,
-// which reeve done's sync just made. Without a remote it isn't.
-func MainAtRemote(dir string) bool {
-	repo, err := gitx.MainWorktree(dir)
-	if err != nil {
-		return false
+	f, line, ok := syncMainFacts(repo)
+	if f.err != nil {
+		return line, ok, ""
 	}
-	remote, ok, err := gitx.BranchRemote(repo, gitx.DefaultBranch)
-	if !ok || err != nil {
-		return false
-	}
-	theirs, err := gitx.RevParse(repo, gitx.TrackingRef(remote, gitx.DefaultBranch))
-	return err == nil && mainAt(repo, theirs)
+	return line, ok, f.theirs
 }
 
 // syncMain moves main up to the remote's main when it may, and returns the
 // line to print, or "". ok is false when main stays though the remote's
 // main may be ahead of it.
 func syncMain(repo string) (line string, ok bool) {
+	_, line, ok = syncMainFacts(repo)
+	return line, ok
+}
+
+func syncMainFacts(repo string) (mainFacts, string, bool) {
 	f := gatherMain(repo)
 	step, line := decideMain(f)
 	if err := applyMain(repo, f, step); err != nil && !mainAt(repo, f.theirs) {
-		return "main stays as it is: " + firstLine(err.Error()), false
+		return f, "main stays as it is: " + firstLine(err.Error()), false
 	}
-	return line, step != mainStay || line == ""
+	return f, line, step != mainStay || line == ""
 }
 
 // mainAt: main is at sha, as when another session's reeve moved it there

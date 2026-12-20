@@ -21,7 +21,7 @@ func init() {
 }
 
 func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int {
-	const use = "usage: reeve approve [--test-delete <path>]... [branch]\n       reeve approve --signed <file|-> [branch]"
+	const use = "usage: reeve approve [--test-delete <path>]... [branch]\n       reeve approve --signed <file|-> <branch>"
 	fs := newFlags("approve", stderr)
 	var deletes paths
 	fs.Var(&deletes, "test-delete", "approve deleting the test files main has at this file, folder or quoted glob, before the agent does (repeatable)")
@@ -32,7 +32,7 @@ func runApprove(h host, dir string, args []string, stdout, stderr io.Writer) int
 	if err := fs.Parse(args); err != nil {
 		return parseExit(fs, err, stdout)
 	}
-	if fs.NArg() > 1 {
+	if fs.NArg() > 1 || (*signed != "" && fs.NArg() != 1) {
 		return usageErr(stderr, "approve", use)
 	}
 	code, err := done.Approve(done.ApproveOptions{Dir: dir, Branch: fs.Arg(0), TestDeletes: deletes, Stdin: os.Stdin, Stdout: stdout,
@@ -81,7 +81,7 @@ func runDone(h host, dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	until := approvalUntil(h.now(), agentTools(os.Getenv, provider.All()), provider.All())
 	return done.Run(done.Options{Dir: dir, Stdout: stdout, Stderr: stderr, Draft: *draft, Skips: sk, Version: version, SyncMain: flow.SyncMain,
-		MainAtRemote: flow.MainAtRemote, ApprovalUntil: until, Agent: h.inAgent()})
+		ApprovalUntil: until, Agent: h.inAgent()})
 }
 
 func runAnswer(_ host, dir string, args []string, stdout, stderr io.Writer) int {

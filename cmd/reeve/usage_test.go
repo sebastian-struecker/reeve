@@ -47,7 +47,9 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"approval"}, "reeve approval: usage: reeve approval sign --key <file>"},
 		{[]string{"approval", "sign"}, "reeve approval: usage: reeve approval sign --key <file>"},
 		{[]string{"approval", "sign", "--key", "k", "--expires", "0s"}, "reeve approval: usage: reeve approval sign"},
+		{[]string{"approval", "key"}, "reeve approval: usage: reeve approval sign"},
 		{[]string{"approve", "a", "b"}, "reeve approve: usage: reeve approve [--test-delete <path>]... [branch]\n       reeve approve --signed"},
+		{[]string{"approve", "--signed", "-"}, "reeve approve: usage: reeve approve [--test-delete <path>]... [branch]\n       reeve approve --signed <file|-> <branch>"},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {

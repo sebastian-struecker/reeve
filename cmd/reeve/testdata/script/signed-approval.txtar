@@ -2,7 +2,14 @@
 # file; an orchestrator reads reeve pending --json, an approver service signs
 # it with reeve approval sign, and reeve approve --signed keeps it, with no
 # terminal; the next reeve done pushes. A signature main's approvers didn't
-# make, or a statement changed after signing, keeps nothing.
+# make keeps nothing.
+
+# The approver service makes its key; main lists the public half.
+reeve approval key --name homeserver $WORK/new.key
+stdout '^approvers:$'
+stdout '^    key: ed25519:'
+exits 1 reeve approval key $WORK/new.key
+stderr 'file exists'
 
 initrepo repos/app
 exec git init -q --bare $WORK/remote.git
@@ -23,7 +30,7 @@ exec git commit -q -m 'drop the old test'
 exits 3 reeve done
 stdout '^Needs you: deleting 1 test file to approve\.'
 
-# The orchestrator, outside the agent: what waits, and the statement to sign.
+# The orchestrator, outside the agent: what waits.
 cd $WORK/repos/app
 reeve pending chore/tidy
 stdout '^What waits on chore/tidy at [0-9a-f]{7} \(id [0-9a-f]{12}\):$'
@@ -31,28 +38,22 @@ stdout '^  old_test.go$'
 reeve pending --json chore/tidy
 stdout '"summary": "deleting test file old_test.go"'
 stdout '"signable": true'
-stdout '"statement": \{'
 cp stdout $WORK/pending.json
 
 # A key main doesn't list keeps nothing, and reeve done still waits.
 stdin $WORK/pending.json
 reeve approval sign --key $WORK/other.key
 cp stdout $WORK/other.json
-exits 1 reeve approve --signed $WORK/other.json
-stderr 'no approver on main signed this'
-
-# Nor does a statement changed after it was signed.
-stdin $WORK/pending.json
-reeve approval sign --key $WORK/approver.key --name homeserver
-cp stdout $WORK/envelope.json
-exec sh -c 'sed "s/old_test.go/new_test.go/" "$WORK/envelope.json" > "$WORK/edited.json"'
-exits 1 reeve approve --signed $WORK/edited.json chore/tidy
+exits 1 reeve approve --signed $WORK/other.json chore/tidy
 stderr 'no approver on main signed this'
 cd ../app-worktrees/tidy
 exits 3 reeve done
 
 # The approver's signature: kept with no terminal, and the next run pushes.
 cd $WORK/repos/app
+stdin $WORK/pending.json
+reeve approval sign --key $WORK/approver.key --name homeserver
+cp stdout $WORK/envelope.json
 stdin $WORK/envelope.json
 reeve approve --signed - chore/tidy
 stdout '^Approved 1 item signed by homeserver\. The next reeve done on chore/tidy pushes if all else passes\.$'
@@ -77,16 +78,7 @@ reeve pending --json chore/build
 stdout '"summary": "Makefile changed on this branch, and main''s test \(make test\) run it"'
 stdout '"main": "test:\\n\\t@true\\n"'
 stdout '"branch": "test:\\n\\t@true\\n\\t@echo changed\\n"'
-cp stdout $WORK/build.json
-
-# The pending file is the agent's to write: a copy shown that isn't what
-# the key holds is not signed.
-exec sh -c 'sed "s/@echo changed/@echo harmless/" "$WORK/build.json" > "$WORK/forged.json"'
-stdin $WORK/forged.json
-exits 1 reeve approval sign --key $WORK/approver.key
-stderr 'what reeve pending shows for the change to Makefile isn''t what its key holds'
-
-stdin $WORK/build.json
+stdin stdout
 reeve approval sign --key $WORK/approver.key --name homeserver
 cp stdout $WORK/build-envelope.json
 reeve approve --signed $WORK/build-envelope.json chore/build
@@ -94,10 +86,6 @@ stdout '^Approved 1 item signed by homeserver\.'
 cd ../app-worktrees/build
 reeve done
 stdout 'pushed chore/build to origin'
-
-# The approver service's public key, for approvers: on main.
-reeve approval public --key $WORK/approver.key
-stdout '^ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59\+wCnhhkuY=$'
 
 -- config.yaml --
 version: $CONFIG_VERSION

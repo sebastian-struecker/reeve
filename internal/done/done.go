@@ -55,6 +55,7 @@ type opened struct {
 	loadedMain string           // main when the settings were read
 	synced     *Step            // bringing main up to date, when it ran
 	approved   []state.Approval // what the human approved with reeve approve
+	release    func()           // gives back the branch's reeve done lock
 }
 
 // changes is the branch against main, read once the rebase is done.
@@ -101,6 +102,7 @@ func Run(o Options) int {
 		fmt.Fprintf(o.Stderr, "reeve done: %v\n", err)
 		return ExitFail
 	}
+	defer r.release()
 	for _, l := range o.Skips.lines() {
 		fmt.Fprintf(o.Stdout, "skip    %s\n", l)
 	}
@@ -112,7 +114,7 @@ func Run(o Options) int {
 }
 
 // open refuses unless this is a reeve repo, a session branch and a clean tree.
-func open(o Options) (*run, error) {
+func open(o Options) (r *run, err error) {
 	root, err := gitx.RepoRoot(o.Dir)
 	if err != nil {
 		return nil, err
@@ -121,6 +123,15 @@ func open(o Options) (*run, error) {
 	if err := refuse(f); err != nil {
 		return nil, err
 	}
+	release, err := lockBranch(root, f.branch)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			release()
+		}
+	}()
 	d := o.deps.withDefaults()
 	// Before main is read: the rules, the rebase and the review all use it.
 	synced := syncStep(d, o, root)
@@ -137,8 +148,17 @@ func open(o Options) (*run, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, approved: approved}
+	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, approved: approved, release: release}
 	return &run{o: o, d: d, opened: s}, nil
+}
+
+// lockBranch stops a second reeve done on the branch while this one runs.
+func lockBranch(root, branch string) (release func(), err error) {
+	work, err := state.Open(root)
+	if err != nil {
+		return nil, err
+	}
+	return work.LockDone(branch)
 }
 
 // syncStep brings main up to the remote's main; a main left behind it is a
@@ -201,7 +221,7 @@ func refuse(f sessionFacts) error {
 	case f.typErr != nil:
 		return f.typErr
 	case f.typ == "":
-		return fmt.Errorf("branch %s is not a reeve session (no reeve-type); start one with reeve start <slug> --type T", f.branch)
+		return fmt.Errorf("branch %s is not a reeve session (no reeve-type); start one with reeve start <slug> --type T, or make this one a session with reeve start --here --type T", f.branch)
 	case f.hooksPath != "":
 		return fmt.Errorf("core.hooksPath is set (%s), so git skips reeve's hooks in this clone; %s, or go without them: reeve init --no-git-hooks", f.hooksPath, f.unsetHooks)
 	case f.dirtyErr != nil:

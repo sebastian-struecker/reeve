@@ -76,13 +76,39 @@ var repoEnv = []string{
 // show other files than it holds (reeve's rules among them).
 func cleanEnv(env []string) []string {
 	out := env[:0:0]
-	for _, kv := range env {
+	for _, kv := range englishMessages(env) {
 		name, _, _ := strings.Cut(kv, "=")
 		if !slices.Contains(repoEnv, name) && name != "GIT_REPLACE_REF_BASE" && name != "GIT_NO_REPLACE_OBJECTS" {
 			out = append(out, kv)
 		}
 	}
 	return append(out, "GIT_NO_REPLACE_OBJECTS=1")
+}
+
+// englishMessages keeps the user's locale but has git write its messages in
+// English, which reeve matches (lockHeld). LC_ALL would override
+// LC_MESSAGES, so its value moves to LANG, which the categories it
+// overrode then fall back to.
+func englishMessages(env []string) []string {
+	all := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "LC_ALL="); ok {
+			all = v
+		}
+	}
+	out := env[:0:0]
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		drop := name == "LC_ALL" || name == "LC_MESSAGES" || name == "LANGUAGE" ||
+			all != "" && (name == "LANG" || strings.HasPrefix(name, "LC_"))
+		if !drop {
+			out = append(out, kv)
+		}
+	}
+	if all != "" {
+		out = append(out, "LANG="+all)
+	}
+	return append(out, "LC_MESSAGES=C")
 }
 
 func runLine(dir string, args ...string) (string, error) {

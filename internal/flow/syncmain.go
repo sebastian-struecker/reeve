@@ -46,10 +46,17 @@ func SyncMain(dir string) (string, bool) {
 func syncMain(repo string) (line string, ok bool) {
 	f := gatherMain(repo)
 	step, line := decideMain(f)
-	if err := applyMain(repo, f, step); err != nil {
+	if err := applyMain(repo, f, step); err != nil && !mainAt(repo, f.theirs) {
 		return "main stays as it is: " + firstLine(err.Error()), false
 	}
 	return line, step != mainStay || line == ""
+}
+
+// mainAt: main is at sha, as when another session's reeve moved it there
+// first and this one's move then failed.
+func mainAt(repo, sha string) bool {
+	local, err := gitx.RevParse(repo, gitx.BranchRef(gitx.DefaultBranch))
+	return err == nil && local == sha
 }
 
 func gatherMain(repo string) mainFacts {

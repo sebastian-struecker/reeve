@@ -2,9 +2,11 @@ package flow
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sebastian-struecker/reeve/internal/testenv"
@@ -134,5 +136,54 @@ func TestCleanKeepsTheWorktreeItRunsIn(t *testing.T) {
 	}
 	if out, err := cleanIn(repo); err != nil || !strings.Contains(out, "removed chore/here") {
 		t.Fatalf("from the clone: %q, %v", out, err)
+	}
+}
+
+// Boundary: git's ref and index locks, with several sessions' reeves syncing
+// main at once, checked out (its files move too) or not: each sees main
+// follow the remote, none warns.
+func TestSyncMainFromSeveralSessionsAtOnce(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	for _, checkedOut := range []bool{true, false} {
+		t.Run(fmt.Sprintf("checked out %v", checkedOut), func(t *testing.T) {
+			t.Parallel()
+			syncAtOnce(t, checkedOut)
+		})
+	}
+}
+
+func syncAtOnce(t *testing.T, checkedOut bool) {
+	repo := reeveRepo(t, "app")
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	testenv.Git(t, repo, "clone", "-q", "--bare", repo, remote)
+	testenv.Git(t, repo, "remote", "add", "origin", remote)
+	other := filepath.Join(t.TempDir(), "other")
+	testenv.Git(t, repo, "clone", "-q", remote, other)
+	testenv.Git(t, other, "commit", "-q", "--allow-empty", "-m", "merged elsewhere")
+	testenv.Git(t, other, "push", "-q", "origin", "main")
+	if !checkedOut {
+		testenv.Git(t, repo, "checkout", "-q", "-b", "other")
+	}
+
+	const sessions = 6
+	lines := make([]string, sessions)
+	oks := make([]bool, sessions)
+	var wg sync.WaitGroup
+	for i := range sessions {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			lines[i], oks[i] = syncMain(repo)
+		}()
+	}
+	wg.Wait()
+	for i := range sessions {
+		if !oks[i] || strings.HasPrefix(lines[i], "main stays") {
+			t.Errorf("session %d: %q, ok %v", i, lines[i], oks[i])
+		}
+	}
+	if got, want := testenv.Git(t, repo, "rev-parse", "main"), testenv.Git(t, other, "rev-parse", "HEAD"); got != want {
+		t.Errorf("main at %s, want %s", got, want)
 	}
 }

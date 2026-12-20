@@ -196,11 +196,36 @@ func TestCleanEnv(t *testing.T) {
 	in := []string{"PATH=/bin", "GIT_DIR=/x", "GIT_WORK_TREE=/y", "GIT_AUTHOR_NAME=t", "GIT_PREFIX=z", "GIT_INDEX_FILE=i",
 		"GIT_REPLACE_REF_BASE=refs/heads/", "GIT_NO_REPLACE_OBJECTS=0"}
 	got := cleanEnv(in)
-	if !slices.Equal(got, []string{"PATH=/bin", "GIT_AUTHOR_NAME=t", "GIT_NO_REPLACE_OBJECTS=1"}) {
+	if !slices.Equal(got, []string{"PATH=/bin", "GIT_AUTHOR_NAME=t", "LC_MESSAGES=C", "GIT_NO_REPLACE_OBJECTS=1"}) {
 		t.Errorf("got %q", got)
 	}
 	if in[1] != "GIT_DIR=/x" {
 		t.Errorf("the input changed: %q", in)
+	}
+}
+
+func TestEnglishMessages(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{"no locale", []string{"PATH=/bin"}, []string{"PATH=/bin", "LC_MESSAGES=C"}},
+		{"LANG", []string{"LANG=de_DE.UTF-8"}, []string{"LANG=de_DE.UTF-8", "LC_MESSAGES=C"}},
+		{"LC_MESSAGES and LANGUAGE", []string{"LANG=de_DE.UTF-8", "LC_MESSAGES=de_DE.UTF-8", "LANGUAGE=de"},
+			[]string{"LANG=de_DE.UTF-8", "LC_MESSAGES=C"}},
+		{"LC_ALL moves to LANG", []string{"LANG=en_US.UTF-8", "LC_CTYPE=C", "LC_ALL=de_DE.UTF-8", "PATH=/bin"},
+			[]string{"PATH=/bin", "LANG=de_DE.UTF-8", "LC_MESSAGES=C"}},
+		{"an empty LC_ALL", []string{"LC_ALL=", "LC_CTYPE=de_DE.UTF-8"}, []string{"LC_CTYPE=de_DE.UTF-8", "LC_MESSAGES=C"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := englishMessages(tt.in); !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

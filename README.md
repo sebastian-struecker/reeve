@@ -73,8 +73,12 @@ reeve start greet-name --type feature  # a branch and worktree for the task
 `reeve start` prints the command that opens Claude Code in the new
 worktree; an agent that runs it is told to move its session there instead
 (Claude Code's EnterWorktree tool), and to leave it again with
-ExitWorktree before it starts another session or runs `reeve clean`. When the work is ready, the agent
-runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
+ExitWorktree before it starts another session or runs `reeve clean`.
+Several agents can work at once, each in its own session. A worktree that
+another tool made, such as an app that runs several agents, becomes a
+session with `reeve start --here --type <type>` in it; once merged,
+`reeve clean` removes it like any other. When the work is ready, the
+agent runs `reeve done`. It runs the checks the repo sets in `commands:`, plain
 shell lines. `reeve init` writes the test file globs of the stacks it
 recognises (Go, Node, Python, Gradle…); an agent drafts the commands from
 the repo's CI and build files with `reeve commands` (in Claude Code,
@@ -127,6 +131,7 @@ behaviour for a chore.
 | ----------------------------------------- | ----------------------------------------------------------------- |
 | `reeve init`                              | Set reeve up in this repo, or add the git hooks to another clone. |
 | `reeve start <slug> --type <type>`        | Start a session on its own branch and worktree.                   |
+| `reeve start --here --type <type>`        | Make the branch of a worktree another tool made a session, in place. |
 | `reeve done [--draft]`                    | Rebase, check, review, test and push.                             |
 | `reeve answer <id> fixed\|"reason"`       | Answer a review finding.                                          |
 | `reeve approve [--test-delete <path>]... [branch]` | Approve what a session's `reeve done` needs, or deleting test files beforehand: a file, folder or glob (human-only). |

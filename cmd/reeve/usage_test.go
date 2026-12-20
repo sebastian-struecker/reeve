@@ -9,6 +9,8 @@ import (
 
 // Each usage error exits 2 with its message on stderr, before reeve touches a
 // repo: they run in an empty folder.
+const startUse = "usage: reeve start <slug> --type feature|fix|chore\n       reeve start --here --type feature|fix|chore\n"
+
 func TestUsageErrors(t *testing.T) {
 	t.Chdir(t.TempDir())
 	tests := []struct {
@@ -27,9 +29,11 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"init", "--plugins", "--git-hooks"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
 		{[]string{"init", "--plugins", "extra"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
 		{[]string{"init", "--plugins", "--provider", "claude"}, "[--git-hooks|--no-git-hooks] | reeve init --plugins\n"},
-		{[]string{"start", "x"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
-		{[]string{"start", "--type", "fix"}, "reeve start: usage: reeve start <slug> --type feature|fix|chore\n"},
-		{[]string{"start", "x", "--type", "bug"}, "reeve start: --type must be one of feature|fix|chore\nusage: reeve start <slug> --type feature|fix|chore\n"},
+		{[]string{"start", "x"}, "reeve start: " + startUse},
+		{[]string{"start", "--type", "fix"}, "reeve start: " + startUse},
+		{[]string{"start", "x", "--here", "--type", "fix"}, "reeve start: " + startUse},
+		{[]string{"start", "--here"}, "reeve start: " + startUse},
+		{[]string{"start", "x", "--type", "bug"}, "reeve start: --type must be one of feature|fix|chore\n" + startUse},
 		{[]string{"start", "a/b", "--type", "fix"}, `reeve start: slug "a/b" must be one path segment, not starting with . or -` + "\n"},
 		{[]string{"check", "x"}, "reeve check: usage: reeve check [--quiet]\n"},
 		{[]string{"done", "x"}, "reeve done: takes no arguments; usage: reeve done [--draft]"},

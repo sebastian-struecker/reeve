@@ -23,7 +23,7 @@ func TestRefuse(t *testing.T) {
 		{"a detached HEAD is refused", func(f *sessionFacts) { f.branch = "" }, "HEAD is detached; reeve done runs on a session branch"},
 		{"an error reading the branch is returned", func(f *sessionFacts) { f.branch, f.branchErr = "", errors.New("not a git repository") }, "not a git repository"},
 		{"main is refused", func(f *sessionFacts) { f.branch = "main" }, "you are on main; reeve done runs on a session branch (reeve start <slug> --type T)"},
-		{"a branch without reeve-type is refused", func(f *sessionFacts) { f.branch, f.typ = "mine", "" }, "branch mine is not a reeve session (no reeve-type); start one with reeve start <slug> --type T"},
+		{"a branch without reeve-type is refused", func(f *sessionFacts) { f.branch, f.typ = "mine", "" }, "branch mine is not a reeve session (no reeve-type); start one with reeve start <slug> --type T, or make this one a session with reeve start --here --type T"},
 		{"an error reading the type is returned", func(f *sessionFacts) { f.typErr = errors.New("bad config") }, "bad config"},
 		{"redirected hooks are refused", func(f *sessionFacts) { f.hooksPath, f.unsetHooks = ".husky", "run git config --unset core.hooksPath" },
 			"core.hooksPath is set (.husky), so git skips reeve's hooks in this clone; run git config --unset core.hooksPath, or go without them: reeve init --no-git-hooks"},

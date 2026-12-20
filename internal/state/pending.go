@@ -16,8 +16,14 @@ type Item struct {
 	Part  string `json:"part"`  // in "Needs you": "the change to Makefile"
 	Shown string `json:"shown"` // what reeve approve shows
 	Key   string `json:"key"`
-	// Terminal: only reeve approve in the human's terminal approves it.
+	// Terminal: the agent's session can't approve it, only reeve approve in
+	// the human's terminal, or a signature where Signable.
 	Terminal bool `json:"terminal,omitempty"`
+	// Signable: an approver's signature may approve it (reeve approve
+	// --signed), for the words in Summary. A change to who approves, or how,
+	// never is.
+	Signable bool   `json:"signable,omitempty"`
+	Summary  string `json:"summary,omitempty"` // one stable line: no line numbers
 }
 
 const (
@@ -53,7 +59,7 @@ func (w *WorkDir) SavePending(branch string, p Pending) error {
 // TestItem is deleting test file f; an approval holds for the file as main
 // has it.
 func TestItem(f string, onMain []byte) Item {
-	return Item{Kind: ItemTest, Part: f, Shown: f, Key: TestDeleteKey(f, onMain)}
+	return Item{Kind: ItemTest, Part: f, Shown: f, Key: TestDeleteKey(f, onMain), Signable: true, Summary: "deleting test file " + f}
 }
 
 // WithWaiting adds items to what waits at tip: p's items still wait when p
@@ -75,7 +81,7 @@ func WithWaiting(p Pending, tip string, items []Item) Pending {
 func Unapproved(items []Item, approved []Approval) []Item {
 	var out []Item
 	for _, it := range items {
-		if !Approved(approved, it.Key) {
+		if !Approved(approved, it) {
 			out = append(out, it)
 		}
 	}

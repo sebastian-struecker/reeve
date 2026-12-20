@@ -46,18 +46,17 @@ func DecideSessionAsk(branch, tip string, p Pending, approved []Approval) (Sessi
 	if p.Head != tip {
 		return SessionAsk{}, fmt.Sprintf("the last reeve done on %s checked another commit than the branch holds now; run reeve done again first", branch)
 	}
-	var keys, shown, terminal []string
+	var shown, terminal []string
 	for _, it := range waiting {
 		if it.Terminal {
 			terminal = append(terminal, it.Part)
 		}
-		keys = append(keys, it.Key)
 		shown = append(shown, textx.PrintableLine(itemSummary(it)))
 	}
 	if len(terminal) > 0 {
 		return SessionAsk{}, fmt.Sprintf("%s only the human approves, in their terminal: `reeve approve %s`", strings.Join(terminal, ", "), branch)
 	}
-	id := ApprovalKey(append([]string{"session", branch}, keys...)...)[:12]
+	id := WaitID(branch, waiting)
 	summary := "approve on " + textx.PrintableLine(branch) + ": " + strings.Join(shown, "; ")
 	cmd := "reeve approve --in-session --id " + id + " --what " + runx.ShellQuote(summary) + " " + runx.ShellQuote(branch)
 	if len(cmd) > maxSessionCommand {

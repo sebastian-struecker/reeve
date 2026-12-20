@@ -75,6 +75,9 @@ type Config struct {
 	Tests     []string          `yaml:"tests,omitempty"`
 	Bare      map[string]string `yaml:"bare,omitempty"` // blocked command → redirect
 	Reviewers []Reviewer        `yaml:"reviewers,omitempty"`
+	// Approvers are the keys whose signature approves what waits (reeve
+	// approve --signed); only main's count.
+	Approvers []Approver `yaml:"approvers,omitempty"`
 }
 
 type Reviewer = provider.Reviewer
@@ -168,6 +171,9 @@ func checkConfig(name string, c *Config, raw map[string]any) error {
 		if err := ValidateTestPattern(p); err != nil {
 			return fmt.Errorf("%s: tests: %w", name, err)
 		}
+	}
+	if err := checkApprovers(c.Approvers); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return c.Commands.check(name)
 }

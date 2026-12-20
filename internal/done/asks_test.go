@@ -155,9 +155,9 @@ func TestReviewersAsk(t *testing.T) {
 		{"all dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{},
 			"reviewers: `opus`, `breaker` dropped on this branch (it applies once merged)"},
 		{"a run line changed", []config.Reviewer{opus}, []config.Reviewer{{ID: "opus", Run: "true", Lens: "general"}},
-			"reviewers: `opus` changed on this branch (it applies once merged)"},
+			"reviewers: `opus` changed on this branch; now `opus` runs `true` with lens general (it applies once merged)"},
 		{"a lens changed, another dropped", []config.Reviewer{opus, breaker}, []config.Reviewer{{ID: "breaker", Run: "claude -p", Lens: "general"}},
-			"reviewers: `opus` dropped; `breaker` changed on this branch (it applies once merged)"},
+			"reviewers: `opus` dropped; `breaker` changed on this branch; now `breaker` runs `claude -p` with lens general (it applies once merged)"},
 	} {
 		a, ok := reviewersAsk(tc.main, tc.branch)
 		if a.Detail != tc.detail || ok != (tc.detail != "") {

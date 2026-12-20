@@ -36,6 +36,10 @@ type Options struct {
 	// print, or ""; ok is false when main may still be behind. nil leaves
 	// main as it is, and so does a draft, which stays offline.
 	SyncMain func(dir string) (line string, ok bool)
+	// MainAtRemote reports whether main is the remote's main as the sync
+	// just fetched it; only then do signed approvals count, since main
+	// lists the approvers' keys. nil: never.
+	MainAtRemote func(dir string) bool
 	// ApprovalUntil is when an agent's reeve done stops waiting for reeve
 	// approve, when only an approval keeps it from pushing; zero: no wait.
 	ApprovalUntil time.Time
@@ -54,7 +58,8 @@ type opened struct {
 	work       *state.WorkDir
 	loadedMain string           // main when the settings were read
 	synced     *Step            // bringing main up to date, when it ran
-	approved   []state.Approval // what the human approved with reeve approve
+	approved   []state.Approval // what the human approved, as state.Trusted keeps it
+	mainSynced bool             // main is the remote's, so signed approvals count
 	release    func()           // gives back the branch's reeve done lock
 }
 
@@ -82,6 +87,8 @@ type results struct {
 	answers    map[string]string // and their answers
 	held       []string          // the pass line, printed by the approval step
 	secretHits []secrets.Hit     // the secrets scan's hits, approved or not
+	// unsyncedNoted: the note that signed approvals were left out is made
+	unsyncedNoted bool
 }
 
 type run struct {
@@ -144,12 +151,32 @@ func open(o Options) (r *run, err error) {
 	if err != nil {
 		return nil, err
 	}
-	approved, err := work.LoadApprovals(f.branch)
+	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, release: release,
+		mainSynced: mainSynced(o, root, synced)}
+	r = &run{o: o, d: d, opened: s}
+	if r.approved, err = r.loadApprovals(); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// mainSynced: the sync step ran, passed, and left main at the remote's main.
+func mainSynced(o Options, root string, synced *Step) bool {
+	return synced != nil && synced.Status != Warning && o.MainAtRemote != nil && o.MainAtRemote(root)
+}
+
+// loadApprovals reads the approvals as reeve done counts them: every read,
+// at the start and while it waits, goes through state.Trusted.
+func (r *run) loadApprovals() ([]state.Approval, error) {
+	raw, err := r.work.LoadApprovals(r.branch)
 	if err != nil {
 		return nil, err
 	}
-	s := opened{root: root, branch: f.branch, typ: f.typ, settings: settings, work: work, loadedMain: loadedMain, synced: synced, approved: approved, release: release}
-	return &run{o: o, d: d, opened: s}, nil
+	if !r.mainSynced && state.HasSigned(raw) && !r.unsyncedNoted {
+		r.unsyncedNoted = true
+		r.notes = append(r.notes, "signed approvals left out: main isn't known to be the remote's main (see sync main); approvals made in the terminal or the session still count")
+	}
+	return state.Trusted(raw, r.branch, r.settings.Signers(), r.mainSynced), nil
 }
 
 // lockBranch stops a second reeve done on the branch while this one runs.

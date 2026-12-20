@@ -17,13 +17,18 @@ type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
 	Key    string // what an approval holds for
-	// Terminal: only reeve approve in the human's terminal approves it,
-	// as a long change doesn't fit a prompt in the agent's session.
+	// Terminal: the agent's session can't approve it, as a long change
+	// doesn't fit a prompt there.
 	Terminal bool
+	// Signable: an approver's signature may approve it, as Detail says all
+	// it holds for.
+	Signable bool
 }
 
 // plainAsk is an ask whose Detail says all that an approval holds for.
-func plainAsk(part, detail string) ask { return ask{Part: part, Detail: detail, Key: detail} }
+func plainAsk(part, detail string) ask {
+	return ask{Part: part, Detail: detail, Key: detail, Signable: true}
+}
 
 func (r *run) recordAsks() {
 	r.asks = r.runFileAsks()

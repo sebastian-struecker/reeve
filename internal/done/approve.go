@@ -16,7 +16,8 @@ import (
 func askItems(asks []ask) []state.Item {
 	var out []state.Item
 	for _, a := range asks {
-		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key), Terminal: a.Terminal})
+		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key),
+			Terminal: a.Terminal, Signable: a.Signable, Summary: textx.PrintableLine(a.Detail)})
 	}
 	return out
 }
@@ -33,9 +34,16 @@ func testItems(deletes []string, onMain map[string][]byte) []state.Item {
 func secretItems(hits []secrets.Hit) []state.Item {
 	var out []state.Item
 	for _, h := range hits {
-		out = append(out, state.Item{Kind: state.ItemSecret, Part: h.File, Shown: h.String(), Key: secretKey(h)})
+		out = append(out, state.Item{Kind: state.ItemSecret, Part: h.File, Shown: h.String(), Key: secretKey(h),
+			Signable: true, Summary: secretSummary(h)})
 	}
 	return out
+}
+
+// secretSummary leaves the line number out, as secretKey does, so a signed
+// approval holds where the line moves.
+func secretSummary(h secrets.Hit) string {
+	return textx.PrintableLine("possible secret (" + h.Pattern + ") in " + h.File)
 }
 
 // secretKey leaves the line number out: the same line, moved, is the same
@@ -100,7 +108,8 @@ func (r *run) waitForYou() int {
 		return ExitNeedsYou
 	}
 	until, waits := r.o.ApprovalUntil, canWait(r.o.ApprovalUntil, r.d.now())
-	hint := approveHint(r.branch, until, waits) + sessionOffNote(r.o.Agent, r.settings.Approvals, r.waiting()) + notInSession(why)
+	hint := approveHint(r.branch, until, waits) + sessionOffNote(r.o.Agent, r.settings.Approvals, r.waiting()) + notInSession(why) +
+		approverNote(len(r.settings.Approvers) > 0, r.waiting(), r.branch)
 	fmt.Fprint(r.o.Stdout, needsYouText(s, r.held, parts(r.waiting()), hint))
 	if waits {
 		r.savePending() // for reeve approve, now
@@ -136,6 +145,15 @@ func sessionOffNote(agent bool, a config.Approvals, items []state.Item) string {
 		return ""
 	}
 	return " (With `approvals: session` in .reeve/config.yaml on main, you could ask the human for this in the session instead; only the human sets that, on main.)"
+}
+
+// approverNote: with approvers: on main, one of them may sign what a
+// signature may approve, and reeve done counts it while it waits too.
+func approverNote(approvers bool, items []state.Item, branch string) string {
+	if !approvers || !slices.ContainsFunc(items, func(it state.Item) bool { return it.Signable }) {
+		return ""
+	}
+	return " (Or an approver on main signs it: `reeve pending --json " + branch + "` shows the statement, `reeve approve --signed` keeps the signature.)"
 }
 
 // sessionAsk is what the agent may ask the human for in its session, with
@@ -191,18 +209,21 @@ func view(items []state.Item) string {
 
 // approvedRecords are the report's lines for the items an approval holds for.
 func approvedRecords(items []state.Item, approved []state.Approval) []string {
-	when, how := map[string]string{}, map[string]string{}
-	for _, a := range approved {
-		when[a.Key], how[a.Key] = a.When, "with reeve approve"
-		if a.Via == state.ViaSession {
-			how[a.Key] = "in the agent's session"
-		}
-	}
 	var out []string
 	for _, it := range items {
-		if w, ok := when[it.Key]; ok {
-			out = append(out, fmt.Sprintf("%s: approved %s at %s", textx.Printable(it.Shown), how[it.Key], w))
+		if a, ok := state.Holding(approved, it); ok {
+			out = append(out, fmt.Sprintf("%s: approved %s at %s", textx.Printable(it.Shown), approvedHow(a), a.When))
 		}
 	}
 	return out
+}
+
+func approvedHow(a state.Approval) string {
+	switch {
+	case a.Via == state.ViaSession:
+		return "in the agent's session"
+	case a.SignedBy() != "":
+		return "by " + a.SignedBy()
+	}
+	return "with reeve approve"
 }

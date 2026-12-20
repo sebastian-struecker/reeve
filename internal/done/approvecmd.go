@@ -34,6 +34,8 @@ type ApproveOptions struct {
 	// may (the hook's ticket says so). ID and What are the session ask's.
 	InSession bool
 	ID, What  string
+	// Signed: the file holding an approver's signed envelope, - for Stdin.
+	Signed string
 }
 
 // errNoTerminal: only a human at a terminal approves.
@@ -45,6 +47,9 @@ var errNoTerminal = errors.New("reeve approve asks the human on a terminal; an a
 // It runs no check, so it works at any time, from the main checkout or any
 // of its worktrees (they share .git/reeve/).
 func Approve(o ApproveOptions) (int, error) {
+	if o.Signed != "" {
+		return approveSigned(o)
+	}
 	t, err := approveTarget(o)
 	if err != nil {
 		return ExitFail, err
@@ -232,7 +237,7 @@ func escapeGlob(s string) string {
 
 // confirm asks one y/N for what no approval holds for yet, and keeps a yes.
 func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (int, error) {
-	waiting := state.Unapproved(a.items, approved)
+	waiting := state.Unapproved(a.items, countedHere(t, approved))
 	if len(waiting) == 0 {
 		fmt.Fprintf(o.Stdout, "Nothing on %s waits for your approval.\n", t.branch)
 		return ExitOK, nil

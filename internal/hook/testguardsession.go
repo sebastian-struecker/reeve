@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/sebastian-struecker/reeve/internal/gitx"
+	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
@@ -16,7 +17,7 @@ import (
 // would take away unapproved.
 func testDeleteReason(c *call, open, targets []string, branch string) (string, error) {
 	if branch == "" || !c.f.settings().Approvals.InSession() || !c.humanAsked() {
-		return reasonTestDelete(open, targets, branch), nil
+		return forApprovers(c, open, branch, reasonTestDelete(open, targets, branch))
 	}
 	a, why, err := c.f.waitTestDeletes(branch, open)
 	if err != nil {
@@ -26,6 +27,18 @@ func testDeleteReason(c *call, open, targets []string, branch string) (string, e
 		return reasonTestDelete(open, targets, branch) + " Not in this session: " + why + ".", nil
 	}
 	return reasonTestDeleteSession(open, targets, branch, a), nil
+}
+
+// forApprovers: with approvers: on main, the deletion also waits on the
+// branch, where reeve pending shows it to an approver who may sign it.
+func forApprovers(c *call, open []string, branch, reason string) (string, error) {
+	if branch == "" || len(c.f.settings().Approvers) == 0 {
+		return reason, nil
+	}
+	if _, _, err := c.f.waitTestDeletes(branch, open); err != nil {
+		return reason, err
+	}
+	return reason + " Or an approver on main signs it: it waits in `reeve pending " + runx.ShellQuote(branch) + "`.", nil
 }
 
 // reasonTestDeleteSession names the command that asks the human in the
@@ -52,7 +65,7 @@ func (r *Repo) waitTestDeletes(branch string, files []string) (state.SessionAsk,
 	if err := r.WorkDir().SavePending(branch, p); err != nil {
 		return state.SessionAsk{}, "", err
 	}
-	a, why := state.DecideSessionAsk(branch, tip, p, approved)
+	a, why := state.DecideSessionAsk(branch, tip, p, r.counted(branch, approved))
 	return a, why, nil
 }
 

@@ -40,6 +40,21 @@ func SyncMain(dir string) (string, bool) {
 	return syncMain(repo)
 }
 
+// MainAtRemote: main is at the remote's main as the last fetch saw it,
+// which reeve done's sync just made. Without a remote it isn't.
+func MainAtRemote(dir string) bool {
+	repo, err := gitx.MainWorktree(dir)
+	if err != nil {
+		return false
+	}
+	remote, ok, err := gitx.BranchRemote(repo, gitx.DefaultBranch)
+	if !ok || err != nil {
+		return false
+	}
+	theirs, err := gitx.RevParse(repo, gitx.TrackingRef(remote, gitx.DefaultBranch))
+	return err == nil && mainAt(repo, theirs)
+}
+
 // syncMain moves main up to the remote's main when it may, and returns the
 // line to print, or "". ok is false when main stays though the remote's
 // main may be ahead of it.

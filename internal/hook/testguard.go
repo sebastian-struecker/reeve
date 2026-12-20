@@ -139,13 +139,26 @@ func (r *Repo) unapprovedDeletes(branch string, files []string) ([]string, error
 	if err != nil {
 		return files, err
 	}
+	return openDeletes(files, objs, r.counted(branch, approved)), nil
+}
+
+// openDeletes are the files no approval holds for deleting as main has
+// them (objs, in files' order).
+func openDeletes(files []string, objs []gitx.Object, approved []state.Approval) []string {
 	var open []string
 	for i, f := range files {
-		if objs[i].Type != "blob" || !state.Approved(approved, state.TestDeleteKey(f, objs[i].Data)) {
+		if objs[i].Type != "blob" || !state.Approved(approved, state.TestItem(f, objs[i].Data)) {
 			open = append(open, f)
 		}
 	}
-	return open, nil
+	return open
+}
+
+// counted are the approvals the hook counts: a signed one needs a key of
+// main's as the hook's cache has it. The hook can't know whether main is
+// the remote's; reeve done checks that before it pushes.
+func (r *Repo) counted(branch string, approved []state.Approval) []state.Approval {
+	return state.Trusted(approved, branch, r.Settings.Signers(), true)
 }
 
 // mayHoldTest: a plain path that isn't a test file and isn't a folder holds

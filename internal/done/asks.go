@@ -29,8 +29,13 @@ type ask struct {
 }
 
 // plainAsk is an ask whose Detail says all that an approval holds for.
-func plainAsk(part, detail string) ask {
-	return ask{Part: part, Detail: detail, Key: detail, Signable: true}
+func plainAsk(part, detail string) ask { return ask{Part: part, Detail: detail, Key: detail} }
+
+// signableAsk is a plainAsk that an approver's signature may approve.
+func signableAsk(part, detail string) ask {
+	a := plainAsk(part, detail)
+	a.Signable = true
+	return a
 }
 
 func (r *run) recordAsks() {

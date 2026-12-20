@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/sebastian-struecker/reeve/internal/fsx"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // Item is one thing only the human may approve: a change that weakens
@@ -19,14 +20,11 @@ type Item struct {
 	// Terminal: the agent's session can't approve it, only reeve approve in
 	// the human's terminal, or a signature where Signable.
 	Terminal bool `json:"terminal,omitempty"`
-	// Signable: an approver's signature may approve it (reeve approve
-	// --signed), for the words in Summary. A change to who approves, or how,
-	// never is.
-	Signable bool   `json:"signable,omitempty"`
-	Summary  string `json:"summary,omitempty"` // one stable line: no line numbers
-	// Run: for a changed file a check runs, the parts its key holds, so an
-	// approver can show the change and recompute the key from what it shows.
-	Run *RunChange `json:"run,omitempty"`
+	// Signable: an approver's signature may approve it, for the words in
+	// Summary.
+	Signable bool       `json:"signable,omitempty"`
+	Summary  string     `json:"summary,omitempty"` // one stable line: no line numbers
+	Run      *RunChange `json:"run,omitempty"`     // a signable changed file a check runs
 	// Unsignable says why no signature approves an item that could be.
 	Unsignable string `json:"unsignable,omitempty"`
 }
@@ -39,8 +37,7 @@ type RunChange struct {
 	Branch string `json:"branch"`
 }
 
-// RunKey is the key of the item for run file r, shown as detail: what an
-// approver recomputes from reeve pending --json before it signs.
+// RunKey is the key of the item for run file r, shown as detail.
 func RunKey(detail string, r RunChange) string {
 	return ApprovalKey(ItemAsk, detail, r.Main, r.Branch)
 }
@@ -78,7 +75,7 @@ func (w *WorkDir) SavePending(branch string, p Pending) error {
 // TestItem is deleting test file f; an approval holds for the file as main
 // has it.
 func TestItem(f string, onMain []byte) Item {
-	return Item{Kind: ItemTest, Part: f, Shown: f, Key: TestDeleteKey(f, onMain), Signable: true, Summary: "deleting test file " + f}
+	return Item{Kind: ItemTest, Part: f, Shown: f, Key: TestDeleteKey(f, onMain), Signable: true, Summary: "deleting test file " + textx.PrintableLine(f)}
 }
 
 // WithWaiting adds items to what waits at tip: p's items still wait when p

@@ -1,13 +1,12 @@
 package state
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 )
@@ -25,14 +24,13 @@ const signedContext = "reeve-approval-v1"
 const StatementVersion = 1
 
 // Statement is what an approver signs: the items it approves on a branch,
-// by their full keys and the words reeve shows for them. Head and ID are for
+// by their full keys, kinds and the words reeve shows for them. Head is for
 // the human reading it; an approval holds for the items' content, as one
 // made in the terminal does, so it survives a rebase.
 type Statement struct {
 	V       int          `json:"v"`
 	Branch  string       `json:"branch"`
 	Head    string       `json:"head,omitempty"`
-	ID      string       `json:"id,omitempty"`
 	Items   []SignedItem `json:"items"`
 	Issued  string       `json:"issued,omitempty"` // RFC 3339
 	Expires string       `json:"expires"`          // RFC 3339; checked when reeve approve --signed keeps it
@@ -40,6 +38,7 @@ type Statement struct {
 
 type SignedItem struct {
 	Key     string `json:"key"`
+	Kind    string `json:"kind"` // SignedKind
 	Summary string `json:"summary"`
 }
 
@@ -109,9 +108,7 @@ func Verify(env Envelope, keys []Signer, now time.Time) (Statement, string, erro
 
 func parseStatement(b []byte) (Statement, error) {
 	var st Statement
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&st); err != nil {
+	if err := decodeStrict(b, &st); err != nil {
 		return Statement{}, fmt.Errorf("the signed statement doesn't read: %w", err)
 	}
 	switch {
@@ -119,6 +116,11 @@ func parseStatement(b []byte) (Statement, error) {
 		return Statement{}, fmt.Errorf("the signed statement is version %d; this reeve reads version %d", st.V, StatementVersion)
 	case st.Branch == "" || len(st.Items) == 0:
 		return Statement{}, errors.New("the signed statement names no branch or no item")
+	}
+	for _, it := range st.Items {
+		if it.Key == "" || it.Kind == "" || it.Summary == "" {
+			return Statement{}, errors.New("a signed item lacks its key, kind or summary")
+		}
 	}
 	return st, nil
 }
@@ -162,20 +164,25 @@ func sshPublicKey(b64 string) (ed25519.PublicKey, error) {
 	return ed25519.PublicKey(parts[1]), nil
 }
 
-// ParsePrivateKey reads an approver's private key file: base64 of the
-// 32-byte seed or of the 64-byte key, optionally after ed25519:.
+// ParsePrivateKey reads an approver's key file: base64 of the 32-byte
+// ed25519 seed, as reeve approval key writes it.
 func ParsePrivateKey(data []byte) (ed25519.PrivateKey, error) {
-	s := strings.TrimPrefix(strings.TrimSpace(string(data)), "ed25519:")
-	b, err := base64.StdEncoding.DecodeString(s)
-	switch {
-	case err != nil:
-		return nil, errors.New("the key file isn't base64 (of an ed25519 seed or private key)")
-	case len(b) == ed25519.SeedSize:
-		return ed25519.NewKeyFromSeed(b), nil
-	case len(b) == ed25519.PrivateKeySize:
-		return ed25519.PrivateKey(b), nil
+	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+	if err != nil || len(b) != ed25519.SeedSize {
+		return nil, errors.New("the key file must hold base64 of a 32-byte ed25519 seed, as reeve approval key writes it")
 	}
-	return nil, fmt.Errorf("the key file holds %d bytes; an ed25519 seed has 32, a private key 64", len(b))
+	return ed25519.NewKeyFromSeed(b), nil
+}
+
+// NewKey makes an approver's key from random: the key file's text, and
+// the public key for main's approvers:.
+func NewKey(random io.Reader) (string, ed25519.PublicKey, error) {
+	seed := make([]byte, ed25519.SeedSize)
+	if _, err := io.ReadFull(random, seed); err != nil {
+		return "", nil, err
+	}
+	pub := ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
+	return base64.StdEncoding.EncodeToString(seed) + "\n", pub, nil
 }
 
 // PublicKeyText is the approvers: line for key.

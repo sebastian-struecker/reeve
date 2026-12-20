@@ -7,36 +7,45 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// approveSigned is reeve approve --signed: it keeps an approval an approver
-// on main signed, for the items its statement names. It needs no terminal,
-// as the signature, not the caller, is what approves; reeve done and the
-// hooks check it again on every read (state.Trusted).
+// approveSigned is reeve approve --signed: it keeps what an approver on
+// main signed. It needs no terminal: the signature approves, and every
+// read checks it again (state.Trusted).
 func approveSigned(o ApproveOptions) (int, error) {
-	if o.InSession || len(o.TestDeletes) > 0 {
-		return ExitFail, errors.New("--signed goes alone, without --in-session or --test-delete")
+	if o.InSession || len(o.TestDeletes) > 0 || o.Branch == "" {
+		return ExitFail, errors.New("--signed takes the branch, and goes without --in-session or --test-delete: reeve approve --signed <file|-> <branch>")
 	}
 	env, err := readEnvelope(o)
 	if err != nil {
 		return ExitFail, err
 	}
-	if o.Branch == "" {
-		o.Branch = claimedBranch(env)
-	}
 	t, err := approveTarget(o)
 	if err != nil {
 		return ExitFail, err
 	}
-	st, signer, err := verifySigned(t, env, o)
+	settings, err := config.Load(t.root)
 	if err != nil {
 		return ExitFail, err
 	}
-	return keepSigned(o, t, st, env, signer)
+	keys := settings.Signers()
+	st, signer, err := verifySigned(t, env, keys, o.Now())
+	if err != nil {
+		return ExitFail, err
+	}
+	return keepSigned(o, t, keys, signedKeep{st, env, signer})
+}
+
+// signedKeep is a verified envelope, to keep.
+type signedKeep struct {
+	st     state.Statement
+	env    state.Envelope
+	signer string
 }
 
 // readEnvelope reads the envelope from the file o.Signed names, - for stdin.
@@ -62,25 +71,12 @@ func readEnvelope(o ApproveOptions) (state.Envelope, error) {
 	return env, nil
 }
 
-// claimedBranch is the branch the statement names, unverified: only to
-// find the branch when none is named; Verify checks it.
-func claimedBranch(env state.Envelope) string {
-	var st state.Statement
-	_ = json.Unmarshal([]byte(env.Statement), &st)
-	return st.Branch
-}
-
 // verifySigned checks the envelope against main's approvers, now.
-func verifySigned(t target, env state.Envelope, o ApproveOptions) (state.Statement, string, error) {
-	settings, err := config.Load(t.root)
-	if err != nil {
-		return state.Statement{}, "", err
-	}
-	keys := settings.Signers()
+func verifySigned(t target, env state.Envelope, keys []state.Signer, now time.Time) (state.Statement, string, error) {
 	if len(keys) == 0 {
 		return state.Statement{}, "", errors.New("main lists no approvers:, so no signature approves")
 	}
-	st, signer, err := state.Verify(env, keys, o.Now())
+	st, signer, err := state.Verify(env, keys, now)
 	if err != nil {
 		return state.Statement{}, "", err
 	}
@@ -92,7 +88,7 @@ func verifySigned(t target, env state.Envelope, o ApproveOptions) (state.Stateme
 
 // keepSigned keeps an approval for each signed item no approval holds for
 // yet, but for one only the terminal approves.
-func keepSigned(o ApproveOptions, t target, st state.Statement, env state.Envelope, signer string) (int, error) {
+func keepSigned(o ApproveOptions, t target, keys []state.Signer, k signedKeep) (int, error) {
 	approved, err := t.work.LoadApprovals(t.branch)
 	if err != nil {
 		return ExitFail, err
@@ -101,20 +97,20 @@ func keepSigned(o ApproveOptions, t target, st state.Statement, env state.Envelo
 	if err != nil {
 		return ExitFail, err
 	}
-	keep, terminal := signedItems(st, p.Items)
+	keep, terminal := signedItems(k.st, p.Items)
 	for _, it := range terminal {
 		fmt.Fprintf(o.Stdout, "Not kept: %s; only the human approves it, in their terminal: `reeve approve %s`.\n", textx.PrintableLine(it.Part), t.branch)
 	}
-	keep = state.Unapproved(keep, countedHere(t, approved))
+	keep = state.Unapproved(keep, state.Trusted(approved, t.branch, keys, true))
 	if len(keep) == 0 {
 		fmt.Fprintf(o.Stdout, "Nothing new to approve on %s.\n", t.branch)
 		return ExitOK, nil
 	}
-	if err := t.work.SaveApprovals(t.branch, state.WithSigned(approved, st, env, keep, o.Now().Format("2006-01-02 15:04"))); err != nil {
+	if err := t.work.SaveApprovals(t.branch, state.WithSigned(approved, k.st, k.env, keep, o.Now().Format("2006-01-02 15:04"))); err != nil {
 		return ExitFail, err
 	}
 	fmt.Fprintf(o.Stdout, "Approved %d %s signed by %s. The next reeve done on %s pushes if all else passes.\n",
-		len(keep), textx.Plural(len(keep), "item", "items"), signer, t.branch)
+		len(keep), textx.Plural(len(keep), "item", "items"), k.signer, t.branch)
 	return ExitOK, nil
 }
 

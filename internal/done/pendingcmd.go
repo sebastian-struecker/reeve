@@ -17,25 +17,9 @@ type PendingOptions struct {
 	Stdout io.Writer
 }
 
-// PendingView is reeve pending --json: what waits on Branch, as the last
-// reeve done (or the test guard) left it, and the statement an approver
-// signs for the items a signature may approve. A changed file a check runs
-// carries its run parts (Item.Run), so the approver can show the diff.
-// Head is the commit that reeve done checked, Tip the branch now; Current
-// says they are the same.
-type PendingView struct {
-	Branch    string           `json:"branch"`
-	Head      string           `json:"head,omitempty"`
-	Tip       string           `json:"tip"`
-	Current   bool             `json:"current"`
-	ID        string           `json:"id,omitempty"`
-	Items     []state.Item     `json:"items"`
-	Statement *state.Statement `json:"statement,omitempty"`
-}
-
 // Pending is reeve pending: it reads, never writes, so anyone may run it.
 func Pending(o PendingOptions) error {
-	v, err := pendingView(o)
+	v, tip, err := pendingView(o)
 	if err != nil {
 		return err
 	}
@@ -47,43 +31,36 @@ func Pending(o PendingOptions) error {
 		_, err = fmt.Fprintf(o.Stdout, "%s\n", b)
 		return err
 	}
-	_, err = fmt.Fprint(o.Stdout, pendingText(v))
+	_, err = fmt.Fprint(o.Stdout, pendingText(v, tip))
 	return err
 }
 
-func pendingView(o PendingOptions) (PendingView, error) {
+func pendingView(o PendingOptions) (state.PendingView, string, error) {
 	t, err := approveTarget(ApproveOptions{Dir: o.Dir, Branch: o.Branch})
 	if err != nil {
-		return PendingView{}, err
+		return state.PendingView{}, "", err
 	}
 	p, err := t.work.LoadPending(t.branch)
 	if err != nil {
-		return PendingView{}, err
+		return state.PendingView{}, "", err
 	}
 	approved, err := t.work.LoadApprovals(t.branch)
 	if err != nil {
-		return PendingView{}, err
+		return state.PendingView{}, "", err
 	}
 	p.Items = state.Unapproved(p.Items, countedHere(t, approved))
-	return decidePendingView(t.branch, t.tip, p), nil
+	return decidePendingView(t.branch, t.tip, p), t.tip, nil
 }
 
-// decidePendingView: the statement covers only the signable items.
-func decidePendingView(branch, tip string, p state.Pending) PendingView {
-	v := PendingView{Branch: branch, Head: p.Head, Tip: tip, Current: p.Head == tip, Items: p.Items}
+func decidePendingView(branch, tip string, p state.Pending) state.PendingView {
 	if len(p.Items) == 0 {
-		v.Head, v.Current, v.Items = "", true, []state.Item{}
-		return v
+		return state.PendingView{Branch: branch, Current: true, Items: []state.Item{}}
 	}
-	v.ID = state.WaitID(branch, p.Items)
-	if st := state.ToSign(branch, p); len(st.Items) > 0 {
-		v.Statement = &st
-	}
-	return v
+	return state.PendingView{Branch: branch, Head: p.Head, Current: p.Head == tip, ID: state.WaitID(branch, p.Items), Items: p.Items}
 }
 
 // pendingText is reeve pending for a human.
-func pendingText(v PendingView) string {
+func pendingText(v state.PendingView, tip string) string {
 	if len(v.Items) == 0 {
 		return fmt.Sprintf("Nothing on %s waits for approval.\n", v.Branch)
 	}
@@ -98,7 +75,7 @@ func pendingText(v PendingView) string {
 		s += fmt.Sprintf("\nNo signature approves %s; the human runs `reeve approve %s` in their terminal.\n", strings.Join(terminal, ", "), v.Branch)
 	}
 	if !v.Current {
-		s += fmt.Sprintf("\nThe branch is at %s now; the next reeve done there says what waits.\n", short(v.Tip))
+		s += fmt.Sprintf("\nThe branch is at %s now; the next reeve done there says what waits.\n", short(tip))
 	}
 	return s
 }

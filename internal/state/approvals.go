@@ -22,7 +22,7 @@ type Approval struct {
 
 	// Set only by Trusted, never read from the file: the approver on main
 	// whose key verified Signed, and what the statement says of Key.
-	signer, summary string
+	signer, kind, summary string
 }
 
 const (
@@ -95,7 +95,7 @@ func Holding(approved []Approval, it Item) (Approval, bool) {
 
 // holds: a terminal or session approval holds for its key, as it always
 // has. A signed one also needs Trusted's check, an item a signature may
-// approve, and the words reeve shows for it now to be the ones signed.
+// approve, and its kind and words now to be the ones signed.
 func (a Approval) holds(it Item) bool {
 	if a.Key != it.Key {
 		return false
@@ -103,5 +103,5 @@ func (a Approval) holds(it Item) bool {
 	if !a.signed() {
 		return true
 	}
-	return a.signer != "" && it.Signable && it.Summary != "" && a.summary == it.Summary
+	return a.signer != "" && it.Signable && it.Summary != "" && a.summary == it.Summary && a.kind == SignedKind(it)
 }

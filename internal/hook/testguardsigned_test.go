@@ -19,8 +19,8 @@ var (
 // signedDelete is a signed approval of deleting main_test.go as main has it.
 func signedDelete(t *testing.T, key ed25519.PrivateKey, branch string, it state.Item) []state.Approval {
 	t.Helper()
-	st := state.ToSign(branch, state.Pending{Items: []state.Item{it}})
-	st.Expires = "2026-12-21T21:30:00Z"
+	st := state.Statement{V: state.StatementVersion, Branch: branch, Expires: "2026-12-21T21:30:00Z",
+		Items: []state.SignedItem{{Key: it.Key, Kind: state.SignedKind(it), Summary: it.Summary}}}
 	b, err := json.Marshal(st)
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +46,11 @@ func TestOpenDeletesSigned(t *testing.T) {
 		{"signed by main's approver", signedDelete(t, approverKey, "feature/x", it), false},
 		{"signed with the agent's own key", signedDelete(t, agentKey, "feature/x", it), true},
 		{"edited after signing", forged, true},
+		{"signed as another kind", func() []state.Approval {
+			ask := it
+			ask.Kind = state.ItemAsk
+			return signedDelete(t, approverKey, "feature/x", ask)
+		}(), true},
 		{"for main's file as it was", signedDelete(t, approverKey, "feature/x", state.TestItem("main_test.go", []byte("old"))), true},
 		{"an approval made with reeve approve", state.WithApprovals(nil, []state.Item{it}, "2026-12-20 21:30", ""), false},
 	} {

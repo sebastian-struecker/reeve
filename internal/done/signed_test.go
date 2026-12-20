@@ -23,8 +23,10 @@ func testSigners() []state.Signer {
 // signedApprovals are what reeve approve --signed keeps for items on branch.
 func signedApprovals(t *testing.T, branch string, items []state.Item) []state.Approval {
 	t.Helper()
-	st := state.ToSign(branch, state.Pending{Head: "abc", Items: items})
-	st.Expires = "2026-12-21T21:30:00Z"
+	st := state.Statement{V: state.StatementVersion, Branch: branch, Expires: "2026-12-21T21:30:00Z"}
+	for _, it := range items {
+		st.Items = append(st.Items, state.SignedItem{Key: it.Key, Kind: state.SignedKind(it), Summary: it.Summary})
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		t.Fatal(err)
@@ -52,13 +54,14 @@ func TestSignableItems(t *testing.T) {
 	keys, _ := approversAsk(nil, []config.Approver{{Name: "agent", Key: "ed25519:x"}})
 	reviewers, _ := reviewersAsk([]config.Reviewer{{ID: "opus", Run: "claude -p"}}, nil)
 	tests, _ := testsAsk([]string{"**/*_test.go"}, nil)
+	commands := weakenedAsks(config.Commands{Test: config.Lines{{Run: "make test"}}}, config.Commands{Test: config.Lines{{Run: "true"}}}, func(string) bool { return false })
 	runFile := lineAsks([]check{{"", "make test", "test (make test)"}}, reader(map[string]string{"Makefile": "a"}), reader(map[string]string{"Makefile": "b"}))
 	for _, tc := range []struct {
 		name     string
 		a        ask
 		signable bool
 	}{
-		{"a dropped command line", oneAsk[0], true},
+		{"a dropped command line", commands[0], true},
 		{"a dropped tests glob", tests, true},
 		{"a dropped reviewer", reviewers, true},
 		{"approvals: off", off, false},
@@ -120,24 +123,24 @@ func TestDecidePendingView(t *testing.T) {
 	items := allItems(nil, []string{"a_test.go"}, nil)
 	makefile := askItems(lineAsks([]check{{"", "make", "test (make)"}}, reader(map[string]string{"Makefile": "a"}), reader(map[string]string{"Makefile": "b"})))
 	v := decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(items, makefile...)})
-	if !v.Current || v.ID != state.WaitID("fix/tidy", v.Items) || v.Statement == nil || len(v.Statement.Items) != 2 || v.Statement.Items[1].Key != makefile[0].Key {
+	if !v.Current || v.ID != state.WaitID("fix/tidy", v.Items) || len(v.Items) != 2 || v.Items[1].Run == nil {
 		t.Fatalf("view %+v", v)
 	}
 	off, _ := approvalsAsk(config.ApprovalsAsk, config.ApprovalsOff)
-	text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(items, askItems([]ask{off})...)}))
+	text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(items, askItems([]ask{off})...)}), "abc")
 	if !strings.Contains(text, "What waits on fix/tidy at abc (id ") || !strings.Contains(text, "No signature approves turning approvals off;") {
 		t.Errorf("text %q", text)
 	}
 	big := askItems(lineAsks([]check{{"", "make", "test (make)"}}, reader(map[string]string{"Makefile": "a"}), reader(map[string]string{"Makefile": strings.Repeat("x", maxRunPart+1)})))
-	if text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: big})); !strings.Contains(text, "No signature approves the change to Makefile (the branch's Makefile is over 64 KiB);") {
+	if text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: big}), "abc"); !strings.Contains(text, "No signature approves the change to Makefile (the branch's Makefile is over 64 KiB);") {
 		t.Errorf("over the cap: %q", text)
 	}
 	none := decidePendingView("fix/tidy", "def", state.Pending{Head: "abc"})
-	if b, _ := json.Marshal(none); string(b) != `{"branch":"fix/tidy","tip":"def","current":true,"items":[]}` {
+	if b, _ := json.Marshal(none); string(b) != `{"branch":"fix/tidy","current":true,"items":[]}` {
 		t.Errorf("nothing waits: %s", b)
 	}
 	stale := decidePendingView("fix/tidy", "def", state.Pending{Head: "abc", Items: items})
-	if stale.Current || !strings.Contains(pendingText(stale), "The branch is at def now") {
+	if stale.Current || !strings.Contains(pendingText(stale, "def"), "The branch is at def now") {
 		t.Errorf("stale: %+v", stale)
 	}
 }
@@ -177,7 +180,8 @@ func TestRunFileSignable(t *testing.T) {
 		{"a small change", "a", "b", ""},
 		{"main's over the cap", big, "b", "main's Makefile is over 64 KiB"},
 		{"the branch's over the cap", "a", big, "the branch's Makefile is over 64 KiB"},
-		{"not UTF-8", "a", "\xff", "the branch's Makefile isn't UTF-8 text"},
+		{"not UTF-8", "a", "\xff", "the branch's Makefile isn't text"},
+		{"holding NUL", "a\x00b", "b", "main's Makefile isn't text"},
 	} {
 		a, ok := runFileAsk("Makefile", reader(map[string]string{"Makefile": tc.main}), reader(map[string]string{"Makefile": tc.branch}), []string{"test"})
 		if !ok || !a.Terminal || a.Signable != (tc.why == "") || a.Unsignable != tc.why || (a.Run != nil) != a.Signable {

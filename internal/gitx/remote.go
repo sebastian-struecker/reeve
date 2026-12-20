@@ -42,13 +42,10 @@ func ChooseRemote(remotes []string, branchRemote string, set bool, branch string
 	return "", false, fmt.Errorf("the repo has several remotes (%s) and none is origin; choose one: git config branch.%s.remote <remote>", strings.Join(remotes, ", "), branch)
 }
 
-// TrackingRef is where FetchBranch keeps remote's branch.
-func TrackingRef(remote, branch string) string { return "refs/remotes/" + remote + "/" + branch }
-
 // FetchBranch fetches branch from remote into refs/remotes/<remote>/<branch>
 // and returns its sha.
 func FetchBranch(dir, remote, branch string) (string, error) {
-	tracking := TrackingRef(remote, branch)
+	tracking := "refs/remotes/" + remote + "/" + branch
 	if _, err := runLocked(dir, "fetch", "--quiet", "--no-tags", remote, "+"+BranchRef(branch)+":"+tracking); err != nil {
 		return "", err
 	}

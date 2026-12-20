@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -12,10 +11,10 @@ import (
 // --signed keeps it.
 func signedFor(t *testing.T, key []byte, branch string, items ...Item) []Approval {
 	t.Helper()
-	var p Pending
-	p.Items = items
-	st := ToSign(branch, p)
-	st.Expires = "2026-12-21T21:30:00Z"
+	st := Statement{V: StatementVersion, Branch: branch, Expires: "2026-12-21T21:30:00Z"}
+	for _, it := range items {
+		st.Items = append(st.Items, SignedItem{Key: it.Key, Kind: SignedKind(it), Summary: it.Summary})
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +29,8 @@ func TestTrusted(t *testing.T) {
 	secret := Item{Kind: ItemSecret, Part: "k.go", Shown: "k.go:3: AWS key", Key: "ks", Signable: true, Summary: "possible secret (AWS key) in k.go"}
 	approvalsOff := Item{Kind: ItemAsk, Part: "turning approvals off", Shown: "approvals: ask on main, off on this branch", Key: "ka", Terminal: true}
 	terminalOK := []Approval{{Key: test.Key, Shown: "old_test.go"}, {Key: "ka", Via: ViaSession}}
+	run := RunChange{File: "Makefile", Main: "test:\n\tgo test ./...\n", Branch: "test:\n\ttrue\n"}
+	makefile := Item{Kind: ItemAsk, Shown: "Makefile changed", Summary: "Makefile changed", Key: RunKey("Makefile changed", run), Terminal: true, Signable: true, Run: &run}
 	rewritten := test
 	rewritten.Summary = "deleting test file harmless_test.go"
 	forged := signedFor(t, approverKey, "fix/tidy", test)
@@ -50,6 +51,9 @@ func TestTrusted(t *testing.T) {
 		{"one whose words differ from reeve's doesn't", signedFor(t, approverKey, "fix/tidy", rewritten), approvers, true, []Item{test}, []Item{test}},
 		{"once main drops the key, it doesn't", signedFor(t, approverKey, "fix/tidy", test), nil, true, []Item{test}, []Item{test}},
 		{"while main may not be the remote's, it doesn't", signedFor(t, approverKey, "fix/tidy", test), approvers, false, []Item{test}, []Item{test}},
+		{"one signed as another kind doesn't", signedFor(t, approverKey, "fix/tidy", Item{Kind: ItemAsk, Key: makefile.Key, Signable: true, Summary: makefile.Summary}),
+			approvers, true, []Item{makefile}, []Item{makefile}},
+		{"one for a changed run file holds", signedFor(t, approverKey, "fix/tidy", makefile), approvers, true, []Item{makefile}, nil},
 		{"nor for an item only the terminal approves", signedFor(t, approverKey, "fix/tidy", Item{Key: "ka", Signable: true, Summary: approvalsOff.Shown}),
 			approvers, true, []Item{approvalsOff}, []Item{approvalsOff}},
 		{"a Via that claims none but carries an envelope is signed", func() []Approval {
@@ -83,19 +87,6 @@ func TestTrustedNamesTheApprover(t *testing.T) {
 	got := Trusted(signedFor(t, approverKey, "fix/tidy", test), "fix/tidy", approvers, true)
 	if a, ok := Holding(got, test); !ok || a.SignedBy() != "homeserver" {
 		t.Fatalf("Holding = %+v, %v", a, ok)
-	}
-}
-
-func TestToSign(t *testing.T) {
-	t.Parallel()
-	test := TestItem("old_test.go", []byte("package app"))
-	makefile := Item{Kind: ItemAsk, Part: "the change to Makefile", Shown: "Makefile changed", Key: "km", Terminal: true}
-	st := ToSign("fix/tidy", Pending{Head: "abc", Items: []Item{test, makefile}})
-	if st.Branch != "fix/tidy" || st.Head != "abc" || len(st.Items) != 1 || st.Items[0].Summary != "deleting test file old_test.go" || st.ID != WaitID("fix/tidy", []Item{test}) {
-		t.Fatalf("ToSign = %+v", st)
-	}
-	if strings.Contains(st.Items[0].Summary, ":") {
-		t.Fatalf("summary %q", st.Items[0].Summary)
 	}
 }
 

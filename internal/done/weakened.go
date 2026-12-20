@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // branchConfigAsks gathers what weakenedAsks, testsAsk, reviewersAsk and
@@ -52,7 +53,7 @@ func weakenedAsks(main, branch config.Commands, gone func(dir string) bool) []as
 	if len(parts) == 0 {
 		return nil
 	}
-	return []ask{plainAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
+	return []ask{signableAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
 }
 
 func linesText(lines []config.Line) string {
@@ -78,7 +79,7 @@ func testsAsk(main, branch []string) (ask, bool) {
 	if len(dropped) == 0 {
 		return ask{}, false
 	}
-	return plainAsk("the change to tests",
+	return signableAsk("the change to tests",
 		fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", "))), true
 }
 
@@ -131,9 +132,9 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 func reviewerNow(r config.Reviewer) string {
 	lens := "no lens"
 	if r.Lens != "" {
-		lens = "lens " + oneLine(r.Lens)
+		lens = "lens " + textx.PrintableLine(r.Lens)
 	}
-	return fmt.Sprintf("`%s` runs `%s` with %s", r.ID, oneLine(r.Run), lens)
+	return fmt.Sprintf("`%s` runs `%s` with %s", r.ID, textx.PrintableLine(r.Run), lens)
 }
 
 // approvalsAsk: a looser approvals: once merged turns these questions, this
@@ -148,7 +149,7 @@ func approvalsAsk(main, branch config.Approvals) (ask, bool) {
 		part = "letting the session approve"
 	}
 	a := plainAsk(part, fmt.Sprintf("approvals: %s on main, %s on this branch (it applies once merged)", approvalsName(main), branch))
-	a.Terminal, a.Signable = true, false
+	a.Terminal = true
 	return a, true
 }
 
@@ -175,7 +176,7 @@ func approversAsk(main, branch []config.Approver) (ask, bool) {
 		return ask{}, false
 	}
 	a := plainAsk("the change to approvers", fmt.Sprintf("approvers: %s on this branch (it applies once merged)", strings.Join(what, "; ")))
-	a.Terminal, a.Signable = true, false
+	a.Terminal = true
 	return a, true
 }
 

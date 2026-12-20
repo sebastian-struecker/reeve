@@ -17,7 +17,7 @@ import (
 // would take away unapproved.
 func testDeleteReason(c *call, open, targets []string, branch string) (string, error) {
 	if branch == "" || !c.f.settings().Approvals.InSession() || !c.humanAsked() {
-		return forApprovers(c, open, branch, reasonTestDelete(open, targets, branch))
+		return savePendingForApprovers(c, open, branch, reasonTestDelete(open, targets, branch))
 	}
 	a, why, err := c.f.waitTestDeletes(branch, open)
 	if err != nil {
@@ -29,9 +29,9 @@ func testDeleteReason(c *call, open, targets []string, branch string) (string, e
 	return reasonTestDeleteSession(open, targets, branch, a), nil
 }
 
-// forApprovers: with approvers: on main, the deletion also waits on the
-// branch, where reeve pending shows it to an approver who may sign it.
-func forApprovers(c *call, open []string, branch, reason string) (string, error) {
+// savePendingForApprovers: with approvers: on main, it writes the deletion
+// to what waits on the branch, where reeve pending shows it to an approver.
+func savePendingForApprovers(c *call, open []string, branch, reason string) (string, error) {
 	if branch == "" || len(c.f.settings().Approvers) == 0 {
 		return reason, nil
 	}

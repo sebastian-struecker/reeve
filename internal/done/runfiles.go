@@ -117,19 +117,17 @@ func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
 const maxRunPart = 64 << 10
 
 // unsignableRun says why an approver can't be shown the change whole: a
-// side over the cap, or bytes JSON can't carry as they are (not UTF-8), so
-// the key couldn't be recomputed from reeve pending --json.
+// side over the cap, bytes JSON can't carry as they are (not UTF-8), or a
+// NUL, which the key's parts are joined with, so the key wouldn't say
+// where one side ends.
 func unsignableRun(file, detail string, run *state.RunChange) string {
-	for _, side := range []struct{ name, part string }{{"main's", run.Main}, {"the branch's", run.Branch}} {
-		if len(side.part) > maxRunPart {
+	for _, side := range []struct{ name, part string }{{"main's", run.Main}, {"the branch's", run.Branch}, {"the name", detail}} {
+		switch {
+		case len(side.part) > maxRunPart:
 			return fmt.Sprintf("%s %s is over %d KiB", side.name, file, maxRunPart>>10)
+		case !utf8.ValidString(side.part) || strings.Contains(side.part, "\x00"):
+			return fmt.Sprintf("%s %s isn't text", side.name, file)
 		}
-		if !utf8.ValidString(side.part) {
-			return fmt.Sprintf("%s %s isn't UTF-8 text", side.name, file)
-		}
-	}
-	if !utf8.ValidString(detail) {
-		return fmt.Sprintf("the name %s isn't UTF-8 text", file)
 	}
 	return ""
 }

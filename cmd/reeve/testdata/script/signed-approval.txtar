@@ -1,0 +1,85 @@
+# Approving from another device: reeve done exits 3 for a deleted test
+# file; an orchestrator reads reeve pending --json, an approver service signs
+# it with reeve approval sign, and reeve approve --signed keeps it, with no
+# terminal; the next reeve done pushes. A signature main's approvers didn't
+# make, or a statement changed after signing, keeps nothing.
+
+initrepo repos/app
+exec git init -q --bare $WORK/remote.git
+cd repos/app
+reeve init
+cp $WORK/config.yaml .reeve/config.yaml
+cp $WORK/old-test old_test.go
+exec git add -A
+exec git commit -q -m 'Set up reeve'
+exec git remote add origin $WORK/remote.git
+exec git push -q origin main
+
+reeve start tidy --type chore
+cd ../app-worktrees/tidy
+exec git rm -q old_test.go
+exec git commit -q -m 'drop the old test'
+exits 3 reeve done
+stdout '^Needs you: deleting 1 test file to approve\.'
+
+# The orchestrator, outside the agent: what waits, and the statement to sign.
+cd $WORK/repos/app
+reeve pending chore/tidy
+stdout '^What waits on chore/tidy at [0-9a-f]{7} \(id [0-9a-f]{12}\):$'
+stdout '^  old_test.go$'
+reeve pending --json chore/tidy
+stdout '"summary": "deleting test file old_test.go"'
+stdout '"signable": true'
+stdout '"statement": \{'
+cp stdout $WORK/pending.json
+
+# A key main doesn't list keeps nothing, and reeve done still waits.
+stdin $WORK/pending.json
+reeve approval sign --key $WORK/other.key
+cp stdout $WORK/other.json
+exits 1 reeve approve --signed $WORK/other.json
+stderr 'no approver on main signed this'
+
+# Nor does a statement changed after it was signed.
+stdin $WORK/pending.json
+reeve approval sign --key $WORK/approver.key --name homeserver
+cp stdout $WORK/envelope.json
+exec sh -c 'sed "s/old_test.go/new_test.go/" "$WORK/envelope.json" > "$WORK/edited.json"'
+exits 1 reeve approve --signed $WORK/edited.json chore/tidy
+stderr 'no approver on main signed this'
+cd ../app-worktrees/tidy
+exits 3 reeve done
+
+# The approver's signature: kept with no terminal, and the next run pushes.
+cd $WORK/repos/app
+stdin $WORK/envelope.json
+reeve approve --signed - chore/tidy
+stdout '^Approved 1 item signed by homeserver\. The next reeve done on chore/tidy pushes if all else passes\.$'
+reeve pending --json chore/tidy
+stdout '"items": \[\]'
+cd ../app-worktrees/tidy
+reeve done
+stdout 'pushed chore/tidy to origin'
+reeve report
+stdout 'old_test.go: approved by homeserver at '
+
+# The approver service's public key, for approvers: on main.
+reeve approval public --key $WORK/approver.key
+stdout '^ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59\+wCnhhkuY=$'
+
+-- config.yaml --
+version: $CONFIG_VERSION
+providers: [claude]
+commands:
+  test: "true"
+tests: ["**/*_test.go"]
+reviewers: []
+approvers:
+  - name: homeserver
+    key: ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59+wCnhhkuY=
+-- old-test --
+package app
+-- approver.key --
+c2lnbmVkLWFwcHJvdmFsLXR4dGFyLXNlZWQtMDAwMDE=
+-- other.key --
+c29tZW9uZS1lbHNlLWtleS1zZWVkLTAwMDAwMDAwMDE=

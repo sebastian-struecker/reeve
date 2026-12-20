@@ -43,6 +43,11 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"commands", "x"}, "reeve commands: usage: reeve commands [--write]"},
 		{[]string{"commands", "--timeout", "soon"}, "invalid value \"soon\" for flag -timeout"},
 		{[]string{"rules", "--provider", "nope"}, `reeve rules: provider "nope" is not one of claude`},
+		{[]string{"pending", "a", "b"}, "reeve pending: usage: reeve pending [--json] [branch]\n"},
+		{[]string{"approval"}, "reeve approval: usage: reeve approval sign --key <file>"},
+		{[]string{"approval", "sign"}, "reeve approval: usage: reeve approval sign --key <file>"},
+		{[]string{"approval", "sign", "--key", "k", "--expires", "0s"}, "reeve approval: usage: reeve approval sign"},
+		{[]string{"approve", "a", "b"}, "reeve approve: usage: reeve approve [--test-delete <path>]... [branch]\n       reeve approve --signed"},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
@@ -84,6 +89,9 @@ func TestHelpText(t *testing.T) {
 		{[]string{"start", "--help"}, []string{"\n  -type string\n", "feature, fix or chore"}},
 		{[]string{"answer", "--help"}, []string{`usage: reeve answer <finding-id> fixed|"reason for not fixing"` + "\n"}},
 		{[]string{"test", "--help"}, []string{"Usage of reeve test:\n"}},
+		{[]string{"pending", "--help"}, []string{"\n  -json\n"}},
+		{[]string{"approval", "sign", "--help"}, []string{"\n  -key string\n", "\n  -expires duration\n"}},
+		{[]string{"approve", "--help"}, []string{"\n  -signed string\n"}},
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {

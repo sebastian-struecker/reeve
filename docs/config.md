@@ -249,51 +249,64 @@ Only `main`'s `approvers:` count; a branch's own never do for its own
 run. A key that doesn't read fails `reeve check`, like any bad config.
 Without `approvers:`, nothing here applies and reeve works as before.
 
+`reeve approval key <file>` makes a key: it writes the private key file
+(the 32-byte seed in base64, readable by you alone; it never overwrites
+one) and prints the lines for `approvers:`.
+
 The loop, run by whatever starts the agent (an orchestrator, outside its
 process tree):
 
 1. The agent's `reeve done` exits 3, or 1 for a possible secret. Either
    way it leaves what waits for `reeve pending`.
 2. `reeve pending --json <branch>` prints it: the branch, the commit
-   checked, an `id`, each item (its `key`, `kind`, `summary`, whether it
-   is `signable`, and for a changed file a check runs, the change) and
-   the `statement` to sign. Anyone may run it; it
-   changes nothing.
-3. The service shows the summaries (on your phone, say), and on yes signs:
-   `reeve approval sign --key <private key file> < pending.json` adds
-   `issued` and `expires` (`--expires`, 24 hours by default) and prints
-   the envelope. The key file holds the 32-byte seed in base64;
-   `reeve approval public --key <file>` prints the line for `approvers:`.
-4. `reeve approve --signed <file>` (or `-` for stdin) checks the
+   checked (`head`, and `current` while the branch is still there), an
+   `id`, and each item: its `key`, `kind`, `summary`, whether it is
+   `signable`, and for a changed file a check runs, the change. Anyone
+   may run it; it changes nothing.
+3. On yes, the service signs:
+   `reeve approval sign --key <file> < pending.json` signs the signable
+   items, adds `issued` and `expires` (`--expires`, 24 hours by default)
+   and prints the envelope.
+4. `reeve approve --signed <file> <branch>` (`-` for stdin) checks the
    signature against `main`'s keys, the branch and the expiry, and keeps
    the approval in `.git/reeve/`. It needs no terminal.
 5. The next `reeve done` pushes. An agent's `reeve done` that is still
    waiting sees it too and pushes in the same run; past its wait, rerun it.
 
+Show the human what the envelope's `statement` says, not your own reading
+of `reeve pending --json`: the pending file is the agent's to write, and
+the statement is what reeve holds the signature to. reeve reads both
+strictly: a key twice, or spelled in another case, is refused.
+
 The statement signed is JSON, exactly as received, after
 `reeve-approval-v1` and a NUL byte:
 
 ```json
-{"v":1,"branch":"fix/tidy","head":"3f9a2c1…","id":"3f9a2c1b07de",
- "items":[{"key":"…","summary":"deleting test file old_test.go"}],
+{"v":1,"branch":"fix/tidy","head":"3f9a2c1…",
+ "items":[{"key":"…","kind":"test","summary":"deleting test file old_test.go"}],
  "issued":"2026-12-20T21:30:00Z","expires":"2026-12-21T21:30:00Z"}
 ```
 
 Each item's `key` is a hash of exactly what is approved, as for
 `reeve approve`, so a signed approval holds for that content however the
-branch is rebased, and a change to it asks again. `head` and `id` are for
-you to read. reeve checks the signature again each time it reads the
-approval: with a key `main` lists then, so removing a key on `main`
-revokes what it signed; for this branch; and only while the summary
-signed is the one reeve shows for the item now. `expires` is checked
-once, when `reeve approve --signed` keeps it.
+branch is rebased, and a change to it asks again. `head` is for you to
+read. reeve checks the signature again each time it reads the approval:
+with a key `main` lists then, so removing a key on `main` revokes what it
+signed; for this branch; and only while the kind and summary signed are
+the ones reeve gives the item now.
+
+`expires` is checked once, when `reeve approve --signed` keeps the
+approval. It doesn't limit an agent that can write `.git/reeve/`: an
+envelope kept there holds while `main` lists its key, for the same
+content on a branch of the same name.
 
 `main` lists the keys, so a `main` the agent moved could list its own.
 `reeve done` counts a signed approval only when its first step, sync
-main, left `main` at the remote's `main`; otherwise it leaves them out
-and says so in the report, and approvals made in the terminal or the
-session still count. The hook's test-file guard counts one with the
-keys it cached from `main`; `reeve done` checks again before it pushes.
+main, left `main` at the remote's `main` as it fetched it; otherwise it
+leaves them out and says so in the report, and approvals made in the
+terminal or the session still count. The hook's test-file guard counts
+one with the keys it cached from `main`; `reeve done` checks again before
+it pushes.
 
 A signature covers deleted test files (the guard's block before a
 deletion adds it to what waits, too), dropped or changed `commands:`
@@ -304,46 +317,17 @@ marks those, and they need `reeve approve <branch>` in your terminal.
 
 #### A changed file a check runs
 
-For a changed file one of `main`'s lines runs (a `Makefile`, a
-`package.json`'s scripts, a script the line names), the item in
-`reeve pending --json` carries the change, for the service to show as a
-diff:
-
-```json
-{"kind":"ask","part":"the change to Makefile",
- "shown":"Makefile changed on this branch, and main's test run it",
- "summary":"Makefile changed on this branch, and main's test run it",
- "key":"…","terminal":true,"signable":true,
- "run":{"file":"Makefile","main":"test:\n\tgo test ./...\n","branch":"test:\n\ttrue\n"}}
-```
-
-`run.main` and `run.branch` are what reeve compares of each copy: the
-whole file, or a `package.json`'s `scripts` value as its JSON text; `""`
-where that side has no such file. The item's `key` is, in lowercase hex,
-
-```
-sha256("ask" NUL shown NUL run.main NUL run.branch)
-```
-
-over the UTF-8 bytes of each string as the JSON decodes it, NUL being a
-zero byte. Before it signs, the service recomputes the key from the
-`shown`, `run.main` and `run.branch` it shows, and refuses an item where
-it differs, or where `summary` isn't `shown`. `reeve approval sign` does
-both, and signs only items `reeve pending` lists.
-
-That is enough because the key is all an approval holds for. The pending
-file is the agent's to write, so it could show you a harmless diff; but
-`reeve done` computes the key again from `main`'s copy and the branch's,
-and a signature counts only for the key it computes. A diff that hashes
-to the key is the change `reeve done` compares; any other is the wrong
-key, and its signature approves nothing. `shown` names the file and the
-steps that run it, so the same edit run by another step asks again.
-
-Where either copy is over 64 KiB, or isn't UTF-8 text (JSON can't carry
-its bytes as they are), the item has no `run`, isn't signable, and says
-why in `unsignable`; approve it in your terminal. The session never
-approves a changed file a check runs, as before: it is too long for a
-prompt.
+For a changed file one of `main`'s lines runs, the item's `run` holds
+what reeve compares of each copy, for the service to show as a diff:
+`run.main` and `run.branch`, the whole file or a `package.json`'s
+`scripts` value as its JSON text, `""` where that side has none.
+`reeve approval sign` signs it only where those hash to the item's key,
+in lowercase hex `sha256("ask" NUL shown NUL run.main NUL run.branch)`
+over the UTF-8 bytes, NUL being a zero byte; a signer of your own must
+check the same. Where either copy is over 64 KiB, isn't UTF-8 text, or
+holds a NUL byte, the item has no `run`, isn't signable, and says why in
+`unsignable`; approve it in your terminal. The session never approves a
+changed file a check runs, as before: it is too long for a prompt.
 
 ## Secrets scan
 

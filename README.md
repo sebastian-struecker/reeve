@@ -134,9 +134,8 @@ behaviour for a chore.
 | `reeve start --here --type <type>`        | Make the branch of a worktree another tool made a session, in place. |
 | `reeve done [--draft]`                    | Rebase, check, review, test and push.                             |
 | `reeve answer <id> fixed\|"reason"`       | Answer a review finding.                                          |
-| `reeve approve [--test-delete <path>]... [branch]` | Approve what a session's `reeve done` needs, or deleting test files beforehand: a file, folder or glob (human-only). |
-| `reeve pending [--json] [branch]`         | Print what waits for approval, with the statement an approver signs. |
-| `reeve approve --signed <file\|-> [branch]` | Keep an approval that an approver on `main` signed (`reeve approval sign`); needs no terminal. |
+| `reeve approve [--test-delete <path>]... [branch]` | Approve what a session's `reeve done` needs, or deleting test files beforehand: a file, folder or glob (human-only). With `--signed <file\|-> <branch>`, keep what an approver on `main` signed; no terminal needed. |
+| `reeve pending [--json] [branch]`         | Print what waits for approval, for an approver to sign.           |
 | `reeve status`, `reeve report [branch]`   | List sessions and how `reeve done` last ended; print its report.  |
 | `reeve check`                             | Lint, secrets scan, drift.                                        |
 | `reeve test`, `reeve lint`, `reeve audit` | Run the repo's commands for a slot.                               |

@@ -24,8 +24,8 @@ published and you're credited unless you'd rather not be.
   wasn't asked about or that differs from what their prompt showed.
 - A signed approval reeve keeps or counts that no key on `main` signed,
   or that differs from what was signed: another branch, another item, or
-  other words for it; or one for a changed file a check runs that counts
-  for copies other than those its key hashes.
+  another kind or other words for it; or `reeve approval sign` signing a
+  changed file a check runs for copies other than those its key hashes.
 - A secret that the secrets scan should catch and doesn't, or one that reeve
   writes into a log, report or reviewer brief.
 - A problem in the install script, the release archives or their
@@ -58,7 +58,10 @@ With `approvers:` on `main` ([docs/config.md](docs/config.md#approving-from-anot
 the approver service's private key is what approves. Keep it out of the
 agent's reach: not in its environment, a secret mounted into its
 container, or its image. Give each service a key of its own, and to
-revoke one, remove it from `main`. reeve counts a signed approval only
+revoke one, remove it from `main`. The pending file a service signs from
+is the agent's to write, so what it shows may lie; a signature counts
+only for the key `reeve done` computes, so a lie approves nothing.
+reeve counts a signed approval only
 while `main` is the remote's `main`, so it trusts the remote as
 `.git/config` names it, like the rest of reeve. Approvals made in the
 terminal or the session keep the trust they have today.

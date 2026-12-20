@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.27.0
+
 - `reeve start --here --type <type>` makes the branch of a worktree that
   another tool made (an agent tool's own worktrees, an app that runs
   several agents) a session, so `reeve done` finishes it.

@@ -22,6 +22,9 @@ published and you're credited unless you'd rather not be.
   delete a test file `main` has, move `main` to anything but the remote's
   `main`, keep an in-session approval (`approvals: session`) the human
   wasn't asked about or that differs from what their prompt showed.
+- A signed approval reeve keeps or counts that no key on `main` signed,
+  or that differs from what was signed: another branch, another item, or
+  other words for it.
 - A secret that the secrets scan should catch and doesn't, or one that reeve
   writes into a log, report or reviewer brief.
 - A problem in the install script, the release archives or their
@@ -47,6 +50,17 @@ machine is only as safe as that folder. A sandbox keeps most of those in; "Runni
 says what it can't. Harm an agent can do in ways reeve never claims to guard
 against is not a vulnerability, though you're welcome to report it as an
 issue.
+
+### Signed approvals
+
+With `approvers:` on `main` ([docs/config.md](docs/config.md#approving-from-another-device)),
+the approver service's private key is what approves. Keep it out of the
+agent's reach: not in its environment, a secret mounted into its
+container, or its image. Give each service a key of its own, and to
+revoke one, remove it from `main`. reeve counts a signed approval only
+while `main` is the remote's `main`, so it trusts the remote as
+`.git/config` names it, like the rest of reeve. Approvals made in the
+terminal or the session keep the trust they have today.
 
 ## Running reeve in a sandbox
 
@@ -100,7 +114,9 @@ the hook doesn't see, without the agent's environment, can still move
 
 `.git/reeve/` has to stay writable, because `reeve done` writes its review and
 report there. Both also trust what is kept there: the hook the settings
-it cached from `main`, `reeve done` the answers to findings. A write there
+it cached from `main`, `reeve done` the answers to findings and the pass
+cache of steps that passed on a tree. A signed approval there is checked
+again on each read, so writing one doesn't approve. A write there
 that the hook misses can change them, and a sandbox doesn't close that gap.
 
 A sandbox can't tell `reeve done`'s push from any other, so the pre-push hook

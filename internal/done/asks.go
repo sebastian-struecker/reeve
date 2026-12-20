@@ -7,6 +7,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/slots"
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 // ask is a change that weakens main's checks, which only the human may
@@ -22,7 +23,9 @@ type ask struct {
 	Terminal bool
 	// Signable: an approver's signature may approve it, as Detail says all
 	// it holds for.
-	Signable bool
+	Signable   bool
+	Run        *state.RunChange // a run file's parts, for an approver to show
+	Unsignable string           // why no signature approves it
 }
 
 // plainAsk is an ask whose Detail says all that an approval holds for.

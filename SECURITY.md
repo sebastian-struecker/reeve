@@ -24,7 +24,8 @@ published and you're credited unless you'd rather not be.
   wasn't asked about or that differs from what their prompt showed.
 - A signed approval reeve keeps or counts that no key on `main` signed,
   or that differs from what was signed: another branch, another item, or
-  other words for it.
+  other words for it; or one for a changed file a check runs that counts
+  for copies other than those its key hashes.
 - A secret that the secrets scan should catch and doesn't, or one that reeve
   writes into a log, report or reviewer brief.
 - A problem in the install script, the release archives or their

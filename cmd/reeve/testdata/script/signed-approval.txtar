@@ -10,6 +10,7 @@ cd repos/app
 reeve init
 cp $WORK/config.yaml .reeve/config.yaml
 cp $WORK/old-test old_test.go
+cp $WORK/Makefile Makefile
 exec git add -A
 exec git commit -q -m 'Set up reeve'
 exec git remote add origin $WORK/remote.git
@@ -63,6 +64,37 @@ stdout 'pushed chore/tidy to origin'
 reeve report
 stdout 'old_test.go: approved by homeserver at '
 
+# A changed Makefile main's test runs: signable, with both copies shown.
+cd $WORK/repos/app
+reeve start build --type chore
+cd ../app-worktrees/build
+exec sh -c 'printf "\t@echo changed\n" >> Makefile'
+exec git commit -q -am 'echo in the test target'
+exits 3 reeve done
+stdout '^Needs you: the change to Makefile to approve\.'
+cd $WORK/repos/app
+reeve pending --json chore/build
+stdout '"summary": "Makefile changed on this branch, and main''s test \(make test\) run it"'
+stdout '"main": "test:\\n\\t@true\\n"'
+stdout '"branch": "test:\\n\\t@true\\n\\t@echo changed\\n"'
+cp stdout $WORK/build.json
+
+# The pending file is the agent's to write: a copy shown that isn't what
+# the key holds is not signed.
+exec sh -c 'sed "s/@echo changed/@echo harmless/" "$WORK/build.json" > "$WORK/forged.json"'
+stdin $WORK/forged.json
+exits 1 reeve approval sign --key $WORK/approver.key
+stderr 'what reeve pending shows for the change to Makefile isn''t what its key holds'
+
+stdin $WORK/build.json
+reeve approval sign --key $WORK/approver.key --name homeserver
+cp stdout $WORK/build-envelope.json
+reeve approve --signed $WORK/build-envelope.json chore/build
+stdout '^Approved 1 item signed by homeserver\.'
+cd ../app-worktrees/build
+reeve done
+stdout 'pushed chore/build to origin'
+
 # The approver service's public key, for approvers: on main.
 reeve approval public --key $WORK/approver.key
 stdout '^ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59\+wCnhhkuY=$'
@@ -71,12 +103,15 @@ stdout '^ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59\+wCnhhkuY=$'
 version: $CONFIG_VERSION
 providers: [claude]
 commands:
-  test: "true"
+  test: make test
 tests: ["**/*_test.go"]
 reviewers: []
 approvers:
   - name: homeserver
     key: ed25519:lRKb/t6QB9PBMHqM84hKk6AcDSKgtWFm59+wCnhhkuY=
+-- Makefile --
+test:
+	@true
 -- old-test --
 package app
 -- approver.key --

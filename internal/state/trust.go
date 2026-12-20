@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
+
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // Trusted keeps the approvals reeve may count on branch. A terminal or
@@ -98,11 +101,15 @@ func ToSign(branch string, p Pending) Statement {
 func StatementToSign(input []byte, now time.Time, ttl time.Duration) ([]byte, error) {
 	var view struct {
 		Statement *Statement `json:"statement"`
+		Items     []Item     `json:"items"`
 	}
 	if err := json.Unmarshal(input, &view); err != nil {
 		return nil, fmt.Errorf("can't read the statement: %w", err)
 	}
 	st := view.Statement
+	if err := checkShown(st, view.Items); err != nil {
+		return nil, err
+	}
 	if st == nil {
 		st = &Statement{}
 		if err := json.Unmarshal(input, st); err != nil {
@@ -115,4 +122,23 @@ func StatementToSign(input []byte, now time.Time, ttl time.Duration) ([]byte, er
 	st.Issued = now.UTC().Format(time.RFC3339)
 	st.Expires = now.Add(ttl).UTC().Format(time.RFC3339)
 	return json.Marshal(st)
+}
+
+// checkShown refuses to sign what reeve pending --json doesn't show as
+// it is: the pending file is the agent's to write, so each signed item must
+// be one shown, and a run file's shown change must hash to its key.
+func checkShown(st *Statement, items []Item) error {
+	if st == nil {
+		return nil
+	}
+	for _, s := range st.Items {
+		i := slices.IndexFunc(items, func(it Item) bool { return it.Key == s.Key })
+		if i < 0 || items[i].Summary != s.Summary {
+			return fmt.Errorf("not signed: the statement holds %q, which reeve pending doesn't show", s.Summary)
+		}
+		if it := items[i]; it.Terminal && (it.Run == nil || RunKey(it.Shown, *it.Run) != it.Key || it.Summary != textx.PrintableLine(it.Shown)) {
+			return fmt.Errorf("not signed: what reeve pending shows for %s isn't what its key holds", textx.PrintableLine(it.Part))
+		}
+	}
+	return nil
 }

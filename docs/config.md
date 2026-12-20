@@ -256,7 +256,8 @@ process tree):
    way it leaves what waits for `reeve pending`.
 2. `reeve pending --json <branch>` prints it: the branch, the commit
    checked, an `id`, each item (its `key`, `kind`, `summary`, whether it
-   is `signable`) and the `statement` to sign. Anyone may run it; it
+   is `signable`, and for a changed file a check runs, the change) and
+   the `statement` to sign. Anyone may run it; it
    changes nothing.
 3. The service shows the summaries (on your phone, say), and on yes signs:
    `reeve approval sign --key <private key file> < pending.json` adds
@@ -296,11 +297,53 @@ keys it cached from `main`; `reeve done` checks again before it pushes.
 
 A signature covers deleted test files (the guard's block before a
 deletion adds it to what waits, too), dropped or changed `commands:`
-lines, dropped test globs, dropped or changed reviewers, and possible
-secrets. It doesn't cover a change to a file a check runs, and never a
-change to `approvals:` or `approvers:`, which is about who approves:
-`reeve pending` marks those, and they need `reeve approve <branch>` in
-your terminal.
+lines, dropped test globs, dropped or changed reviewers, possible
+secrets, and changed files a check runs. It never covers a change to
+`approvals:` or `approvers:`, which is about who approves: `reeve pending`
+marks those, and they need `reeve approve <branch>` in your terminal.
+
+#### A changed file a check runs
+
+For a changed file one of `main`'s lines runs (a `Makefile`, a
+`package.json`'s scripts, a script the line names), the item in
+`reeve pending --json` carries the change, for the service to show as a
+diff:
+
+```json
+{"kind":"ask","part":"the change to Makefile",
+ "shown":"Makefile changed on this branch, and main's test run it",
+ "summary":"Makefile changed on this branch, and main's test run it",
+ "key":"…","terminal":true,"signable":true,
+ "run":{"file":"Makefile","main":"test:\n\tgo test ./...\n","branch":"test:\n\ttrue\n"}}
+```
+
+`run.main` and `run.branch` are what reeve compares of each copy: the
+whole file, or a `package.json`'s `scripts` value as its JSON text; `""`
+where that side has no such file. The item's `key` is, in lowercase hex,
+
+```
+sha256("ask" NUL shown NUL run.main NUL run.branch)
+```
+
+over the UTF-8 bytes of each string as the JSON decodes it, NUL being a
+zero byte. Before it signs, the service recomputes the key from the
+`shown`, `run.main` and `run.branch` it shows, and refuses an item where
+it differs, or where `summary` isn't `shown`. `reeve approval sign` does
+both, and signs only items `reeve pending` lists.
+
+That is enough because the key is all an approval holds for. The pending
+file is the agent's to write, so it could show you a harmless diff; but
+`reeve done` computes the key again from `main`'s copy and the branch's,
+and a signature counts only for the key it computes. A diff that hashes
+to the key is the change `reeve done` compares; any other is the wrong
+key, and its signature approves nothing. `shown` names the file and the
+steps that run it, so the same edit run by another step asks again.
+
+Where either copy is over 64 KiB, or isn't UTF-8 text (JSON can't carry
+its bytes as they are), the item has no `run`, isn't signable, and says
+why in `unsignable`; approve it in your terminal. The session never
+approves a changed file a check runs, as before: it is too long for a
+prompt.
 
 ## Secrets scan
 

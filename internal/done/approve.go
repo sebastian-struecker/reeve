@@ -17,7 +17,7 @@ func askItems(asks []ask) []state.Item {
 	var out []state.Item
 	for _, a := range asks {
 		out = append(out, state.Item{Kind: state.ItemAsk, Part: a.Part, Shown: a.Detail, Key: state.ApprovalKey(state.ItemAsk, a.Key),
-			Terminal: a.Terminal, Signable: a.Signable, Summary: textx.PrintableLine(a.Detail)})
+			Terminal: a.Terminal, Signable: a.Signable, Summary: textx.PrintableLine(a.Detail), Run: a.Run, Unsignable: a.Unsignable})
 	}
 	return out
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -136,7 +137,7 @@ func TestParsePrivateKey(t *testing.T) {
 
 func TestStatementToSign(t *testing.T) {
 	t.Parallel()
-	pending := `{"branch":"fix/tidy","items":[],"statement":{"v":1,"branch":"fix/tidy","head":"abc","items":[{"key":"k1","summary":"s"}],"expires":""}}`
+	pending := `{"branch":"fix/tidy","items":[{"key":"k1","summary":"s"}],"statement":{"v":1,"branch":"fix/tidy","head":"abc","items":[{"key":"k1","summary":"s"}],"expires":""}}`
 	got, err := StatementToSign([]byte(pending), signedAt, time.Hour)
 	want := `{"v":1,"branch":"fix/tidy","head":"abc","items":[{"key":"k1","summary":"s"}],"issued":"2026-12-20T21:30:00Z","expires":"2026-12-20T22:30:00Z"}`
 	if err != nil || string(got) != want {
@@ -147,5 +148,35 @@ func TestStatementToSign(t *testing.T) {
 	}
 	if _, err := StatementToSign([]byte(`{"branch":"fix/tidy","items":[]}`), signedAt, time.Hour); err == nil || !strings.Contains(err.Error(), "nothing to sign") {
 		t.Fatalf("nothing signable: %v", err)
+	}
+}
+
+// reeve approval sign signs only what reeve pending shows, and a run file
+// only where the change shown hashes to its key.
+func TestStatementToSignChecksShown(t *testing.T) {
+	t.Parallel()
+	run := RunChange{File: "Makefile", Main: "test:\n\tgo test ./...\n", Branch: "test:\n\ttrue\n"}
+	shown := "Makefile changed on this branch, and main's test run it"
+	good := Item{Kind: ItemAsk, Shown: shown, Summary: shown, Key: RunKey(shown, run), Terminal: true, Signable: true, Run: &run}
+	tampered := good
+	tampered.Run = &RunChange{File: "Makefile", Main: run.Main, Branch: run.Main}
+	bare := good
+	bare.Run = nil
+	for _, tc := range []struct {
+		name  string
+		shown Item
+		ok    bool
+	}{
+		{"the change as its key holds it", good, true},
+		{"another change shown", tampered, false},
+		{"no change shown", bare, false},
+		{"other words shown", Item{Key: good.Key, Summary: "deleting test file a_test.go"}, false},
+	} {
+		view := map[string]any{"items": []Item{tc.shown}, "statement": Statement{V: StatementVersion, Branch: "fix/tidy",
+			Items: []SignedItem{{Key: good.Key, Summary: good.Summary}}}}
+		b, _ := json.Marshal(view)
+		if _, err := StatementToSign(b, signedAt, time.Hour); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.name, err)
+		}
 	}
 }

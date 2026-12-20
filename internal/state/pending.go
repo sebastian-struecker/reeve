@@ -24,6 +24,25 @@ type Item struct {
 	// never is.
 	Signable bool   `json:"signable,omitempty"`
 	Summary  string `json:"summary,omitempty"` // one stable line: no line numbers
+	// Run: for a changed file a check runs, the parts its key holds, so an
+	// approver can show the change and recompute the key from what it shows.
+	Run *RunChange `json:"run,omitempty"`
+	// Unsignable says why no signature approves an item that could be.
+	Unsignable string `json:"unsignable,omitempty"`
+}
+
+// RunChange is a run file as main and the branch have it: Main and Branch
+// are what the key holds of each ("" where that side has no such file).
+type RunChange struct {
+	File   string `json:"file"`
+	Main   string `json:"main"`
+	Branch string `json:"branch"`
+}
+
+// RunKey is the key of the item for run file r, shown as detail: what an
+// approver recomputes from reeve pending --json before it signs.
+func RunKey(detail string, r RunChange) string {
+	return ApprovalKey(ItemAsk, detail, r.Main, r.Branch)
 }
 
 const (

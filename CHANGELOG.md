@@ -11,9 +11,11 @@ versions, and each such change is listed here.
   `reeve pending --json` shows, with `reeve approval sign`, and
   `reeve approve --signed` keeps it without a terminal; the next
   `reeve done`, or one still waiting, pushes. It covers deleted test
-  files, dropped or changed command lines, test globs and reviewers, and
-  possible secrets; changes to `approvals:` or `approvers:` still need
-  the terminal. Without `approvers:`, nothing changes. A changed reviewer
+  files, dropped or changed command lines, test globs and reviewers,
+  possible secrets, and changed files a check runs (`reeve pending --json`
+  carries both copies, up to 64 KiB each, so the service can show the
+  diff and recompute the key); changes to `approvals:` or `approvers:`
+  still need the terminal. Without `approvers:`, nothing changes. A changed reviewer
   is now shown with its new `run` line and lens.
 
 ## 0.27.0

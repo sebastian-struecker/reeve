@@ -19,8 +19,10 @@ type PendingOptions struct {
 
 // PendingView is reeve pending --json: what waits on Branch, as the last
 // reeve done (or the test guard) left it, and the statement an approver
-// signs for the items a signature may approve. Head is the commit that
-// reeve done checked, Tip the branch now; Current says they are the same.
+// signs for the items a signature may approve. A changed file a check runs
+// carries its run parts (Item.Run), so the approver can show the diff.
+// Head is the commit that reeve done checked, Tip the branch now; Current
+// says they are the same.
 type PendingView struct {
 	Branch    string           `json:"branch"`
 	Head      string           `json:"head,omitempty"`
@@ -89,7 +91,7 @@ func pendingText(v PendingView) string {
 	var terminal []string
 	for _, it := range v.Items {
 		if !it.Signable {
-			terminal = append(terminal, textx.PrintableLine(it.Part))
+			terminal = append(terminal, textx.PrintableLine(unsignablePart(it)))
 		}
 	}
 	if len(terminal) > 0 {
@@ -99,4 +101,13 @@ func pendingText(v PendingView) string {
 		s += fmt.Sprintf("\nThe branch is at %s now; the next reeve done there says what waits.\n", short(v.Tip))
 	}
 	return s
+}
+
+// unsignablePart names an item no signature approves, and why where reeve
+// knows: "the change to Makefile (main's Makefile is over 64 KiB)".
+func unsignablePart(it state.Item) string {
+	if it.Unsignable == "" {
+		return it.Part
+	}
+	return it.Part + " (" + it.Unsignable + ")"
 }

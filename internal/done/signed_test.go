@@ -2,6 +2,8 @@ package done
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -43,7 +45,7 @@ func TestSecretSummary(t *testing.T) {
 }
 
 // Which items a signature may approve: never a change to how or by whom
-// approvals are made, and in this version not a change to a file a check runs.
+// approvals are made.
 func TestSignableItems(t *testing.T) {
 	t.Parallel()
 	off, _ := approvalsAsk(config.ApprovalsAsk, config.ApprovalsOff)
@@ -61,7 +63,7 @@ func TestSignableItems(t *testing.T) {
 		{"a dropped reviewer", reviewers, true},
 		{"approvals: off", off, false},
 		{"a new approver", keys, false},
-		{"a changed Makefile", runFile[0], false},
+		{"a changed Makefile", runFile[0], true},
 	} {
 		it := askItems([]ask{tc.a})[0]
 		if it.Signable != tc.signable || it.Summary == "" {
@@ -118,12 +120,17 @@ func TestDecidePendingView(t *testing.T) {
 	items := allItems(nil, []string{"a_test.go"}, nil)
 	makefile := askItems(lineAsks([]check{{"", "make", "test (make)"}}, reader(map[string]string{"Makefile": "a"}), reader(map[string]string{"Makefile": "b"})))
 	v := decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(items, makefile...)})
-	if !v.Current || v.ID != state.WaitID("fix/tidy", v.Items) || v.Statement == nil || len(v.Statement.Items) != 1 || v.Statement.Items[0].Key != items[0].Key {
+	if !v.Current || v.ID != state.WaitID("fix/tidy", v.Items) || v.Statement == nil || len(v.Statement.Items) != 2 || v.Statement.Items[1].Key != makefile[0].Key {
 		t.Fatalf("view %+v", v)
 	}
-	text := pendingText(v)
-	if !strings.Contains(text, "What waits on fix/tidy at abc (id "+v.ID+"):") || !strings.Contains(text, "No signature approves the change to Makefile") {
+	off, _ := approvalsAsk(config.ApprovalsAsk, config.ApprovalsOff)
+	text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(items, askItems([]ask{off})...)}))
+	if !strings.Contains(text, "What waits on fix/tidy at abc (id ") || !strings.Contains(text, "No signature approves turning approvals off;") {
 		t.Errorf("text %q", text)
+	}
+	big := askItems(lineAsks([]check{{"", "make", "test (make)"}}, reader(map[string]string{"Makefile": "a"}), reader(map[string]string{"Makefile": strings.Repeat("x", maxRunPart+1)})))
+	if text := pendingText(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: big})); !strings.Contains(text, "No signature approves the change to Makefile (the branch's Makefile is over 64 KiB);") {
+		t.Errorf("over the cap: %q", text)
 	}
 	none := decidePendingView("fix/tidy", "def", state.Pending{Head: "abc"})
 	if b, _ := json.Marshal(none); string(b) != `{"branch":"fix/tidy","tip":"def","current":true,"items":[]}` {
@@ -156,5 +163,56 @@ func TestApproverNote(t *testing.T) {
 	off, _ := approvalsAsk(config.ApprovalsAsk, config.ApprovalsOff)
 	if approverNote(false, items, "fix/tidy") != "" || approverNote(true, askItems([]ask{off}), "fix/tidy") != "" {
 		t.Error("a note without approvers, or for what no signature approves")
+	}
+}
+
+// A changed file a check runs: signable while each side fits the cap, and
+// still only the terminal's in the session.
+func TestRunFileSignable(t *testing.T) {
+	t.Parallel()
+	big := strings.Repeat("x", maxRunPart+1)
+	for _, tc := range []struct {
+		name, main, branch, why string
+	}{
+		{"a small change", "a", "b", ""},
+		{"main's over the cap", big, "b", "main's Makefile is over 64 KiB"},
+		{"the branch's over the cap", "a", big, "the branch's Makefile is over 64 KiB"},
+		{"not UTF-8", "a", "\xff", "the branch's Makefile isn't UTF-8 text"},
+	} {
+		a, ok := runFileAsk("Makefile", reader(map[string]string{"Makefile": tc.main}), reader(map[string]string{"Makefile": tc.branch}), []string{"test"})
+		if !ok || !a.Terminal || a.Signable != (tc.why == "") || a.Unsignable != tc.why || (a.Run != nil) != a.Signable {
+			t.Errorf("%s: %+v", tc.name, a)
+		}
+	}
+}
+
+// An approver recomputes a run file's key from exactly what reeve pending
+// --json carries: sha256 of "ask", shown, run.main and run.branch, NUL-joined.
+func TestRunKeyFromPendingJSON(t *testing.T) {
+	t.Parallel()
+	added := askItems(lineAsks([]check{{"", "./scripts/t.sh", "test (./scripts/t.sh)"}}, reader(nil), reader(map[string]string{"scripts/t.sh": "#!/bin/sh\n<&>\n"})))
+	pkg := askItems(lineAsks([]check{{"web", "npm test", "test (npm test)"}},
+		reader(map[string]string{"web/package.json": `{"scripts":{"test":"jest"}}`}), reader(map[string]string{"web/package.json": `{"scripts":{"test":"true"}}`})))
+	b, err := json.Marshal(decidePendingView("fix/tidy", "abc", state.Pending{Head: "abc", Items: append(added, pkg...)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Items []struct {
+			Key, Shown string
+			Run        struct{ File, Main, Branch string }
+		}
+	}
+	if err := json.Unmarshal(b, &v); err != nil || len(v.Items) != 2 {
+		t.Fatalf("%s: %v", b, err)
+	}
+	for _, it := range v.Items {
+		h := sha256.Sum256([]byte("ask\x00" + it.Shown + "\x00" + it.Run.Main + "\x00" + it.Run.Branch))
+		if hex.EncodeToString(h[:]) != it.Key {
+			t.Errorf("%s: the key isn't recomputable from %s", it.Run.File, b)
+		}
+	}
+	if v.Items[1].Run.Main != `{"test":"jest"}` {
+		t.Errorf("package.json: main's part %q", v.Items[1].Run.Main)
 	}
 }

@@ -61,7 +61,7 @@ func FastForward(wt, sha string) error {
 
 // MoveBranch points branch at to, only while it is still at from.
 func MoveBranch(dir, branch, to, from string) error {
-	_, err := run(dir, "update-ref", BranchRef(branch), to, from)
+	_, err := runRefLocked(dir, "update-ref", BranchRef(branch), to, from)
 	return err
 }
 

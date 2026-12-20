@@ -13,6 +13,9 @@ versions, and each such change is listed here.
   start` could fail with "could not lock config file" while another
   session started, and a sync of `main` that lost the race to another
   session warned that `main` stayed as it was although it had just moved.
+  reeve now waits out another session's move of `main`, and has git write
+  its messages in English whatever the locale, so it recognises a held
+  lock there too.
 - A second `reeve done` on a branch while one still runs there stops at
   once and names the running one's pid, rather than rebasing the same
   worktree and writing the same review and report.

@@ -3,7 +3,9 @@ package gitx
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -35,6 +37,27 @@ func TestLockHeld(t *testing.T) {
 	}
 }
 
+func TestRefLockHeld(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"no error", nil, false},
+		{"another git holds the ref", errors.New("git update-ref: fatal: cannot lock ref 'refs/heads/main': Unable to create '/r/.git/refs/heads/main.lock': File exists. (exit status 128)"), true},
+		{"the ref moved on", errors.New("git update-ref: fatal: cannot lock ref 'refs/heads/main': is at 1 but expected 2 (exit status 128)"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := refLockHeld(tt.err); got != tt.want {
+				t.Errorf("refLockHeld = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRetryLocked(t *testing.T) {
 	t.Parallel()
 	locked := errors.New("could not lock config file .git/config: File exists")
@@ -56,7 +79,7 @@ func TestRetryLocked(t *testing.T) {
 			t.Parallel()
 			var waits []time.Duration
 			n := 0
-			err := retryLocked(4, 10, func(d time.Duration) { waits = append(waits, d) }, func() error {
+			err := retryLocked(4, 10, func(d time.Duration) { waits = append(waits, d) }, lockHeld, func() error {
 				n++
 				return tt.results[min(n, len(tt.results))-1]
 			})
@@ -120,5 +143,30 @@ func TestFetchBranchWhileOthersFetch(t *testing.T) {
 		if err != nil {
 			t.Errorf("fetch %d: %v", i, err)
 		}
+	}
+}
+
+// Boundary: git's lock file on main, held by another git for a while.
+func TestMoveBranchWaitsForTheLock(t *testing.T) {
+	testenv.Integration(t)
+	t.Parallel()
+	repo := testenv.Repo(t, nil)
+	from := strings.TrimSpace(git(t, repo, "rev-parse", "main"))
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "next")
+	to := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	git(t, repo, "update-ref", "refs/heads/main", from)
+	lock := filepath.Join(repo, ".git", "refs", "heads", "main.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		_ = os.Remove(lock)
+	}()
+	if err := MoveBranch(repo, "main", to, from); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(git(t, repo, "rev-parse", "main")); got != to {
+		t.Errorf("main at %s, want %s", got, to)
 	}
 }

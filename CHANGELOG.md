@@ -6,6 +6,8 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+## 0.28.0
+
 - Approve from another device: with `approvers:` (ed25519 public keys)
   on `main`, an approver service outside the agent's reach signs what
   `reeve pending --json` shows with `reeve approval sign`, and

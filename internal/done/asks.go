@@ -7,6 +7,7 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/gitx"
 	"github.com/sebastian-struecker/reeve/internal/slots"
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 // ask is a change that weakens main's checks, which only the human may
@@ -17,13 +18,25 @@ type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
 	Key    string // what an approval holds for
-	// Terminal: only reeve approve in the human's terminal approves it,
-	// as a long change doesn't fit a prompt in the agent's session.
+	// Terminal: the agent's session can't approve it, as a long change
+	// doesn't fit a prompt there.
 	Terminal bool
+	// Signable: an approver's signature may approve it, as Detail says all
+	// it holds for.
+	Signable   bool
+	Run        *state.RunChange // a run file's parts, for an approver to show
+	Unsignable string           // why no signature approves it
 }
 
 // plainAsk is an ask whose Detail says all that an approval holds for.
 func plainAsk(part, detail string) ask { return ask{Part: part, Detail: detail, Key: detail} }
+
+// signableAsk is a plainAsk that an approver's signature may approve.
+func signableAsk(part, detail string) ask {
+	a := plainAsk(part, detail)
+	a.Signable = true
+	return a
+}
 
 func (r *run) recordAsks() {
 	r.asks = r.runFileAsks()

@@ -28,7 +28,7 @@ func approveInSession(o ApproveOptions, t target, approved []state.Approval) (in
 	if err != nil {
 		return ExitFail, err
 	}
-	a, why := state.DecideSessionAsk(t.branch, t.tip, p, approved)
+	a, why := state.DecideSessionAsk(t.branch, t.tip, p, countedHere(t, approved))
 	if why != "" {
 		return ExitFail, errors.New(why)
 	}

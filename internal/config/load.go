@@ -62,7 +62,12 @@ type Loaded struct {
 // Load reads from refs/heads/main, never a tag, the working tree or the
 // current branch.
 func Load(dir string) (*Loaded, error) {
-	f, err := ReadMain(dir, gitx.BranchRef(gitx.DefaultBranch))
+	return LoadAt(dir, gitx.BranchRef(gitx.DefaultBranch))
+}
+
+// LoadAt is Load at ref, a commit main was at.
+func LoadAt(dir, ref string) (*Loaded, error) {
+	f, err := ReadMain(dir, ref)
 	if err != nil {
 		return nil, err
 	}

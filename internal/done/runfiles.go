@@ -7,6 +7,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
 // readAt reads a repo-relative file as one version has it (main's or the
@@ -99,6 +102,32 @@ func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
 	detail := fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", "))
 	// An approval holds for this change: main's content and the branch's.
 	// Another edit, or main changing the file, asks again.
-	key := strings.Join([]string{detail, runPart(file, m), runPart(file, h)}, "\x00")
-	return ask{Part: "the change to " + file, Detail: detail, Key: key, Terminal: true}, true
+	run := &state.RunChange{File: file, Main: runPart(file, m), Branch: runPart(file, h)}
+	key := strings.Join([]string{detail, run.Main, run.Branch}, "\x00")
+	// Terminal: too long for a prompt in the session. A signature may
+	// approve it where the approver can be shown exactly what the key holds.
+	a := ask{Part: "the change to " + file, Detail: detail, Key: key, Terminal: true}
+	if a.Unsignable = unsignableRun(file, detail, run); a.Unsignable == "" {
+		a.Signable, a.Run = true, run
+	}
+	return a, true
+}
+
+// maxRunPart caps each side of a run file reeve pending carries.
+const maxRunPart = 64 << 10
+
+// unsignableRun says why an approver can't be shown the change whole: a
+// side over the cap, bytes JSON can't carry as they are (not UTF-8), or a
+// NUL, which the key's parts are joined with, so the key wouldn't say
+// where one side ends.
+func unsignableRun(file, detail string, run *state.RunChange) string {
+	for _, side := range []struct{ name, part string }{{"main's", run.Main}, {"the branch's", run.Branch}, {"the name", detail}} {
+		switch {
+		case len(side.part) > maxRunPart:
+			return fmt.Sprintf("%s %s is over %d KiB", side.name, file, maxRunPart>>10)
+		case !utf8.ValidString(side.part) || strings.Contains(side.part, "\x00"):
+			return fmt.Sprintf("%s %s isn't text", side.name, file)
+		}
+	}
+	return ""
 }

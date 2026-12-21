@@ -14,11 +14,28 @@ type Approval struct {
 	Shown string `json:"shown"` // for a human reading the file
 	When  string `json:"when"`
 	// Via is how it was approved: "" for reeve approve in a terminal,
-	// ViaSession for the agent's session.
+	// ViaSession for the agent's session, ViaSigned for an approver's
+	// signature (reeve approve --signed).
 	Via string `json:"via,omitempty"`
+	// Signed is the approver's envelope, checked again on every read.
+	Signed *Envelope `json:"signed,omitempty"`
+
+	// Set only by Trusted, never read from the file: the approver on main
+	// whose key verified Signed, and what the statement says of Key.
+	signer, kind, summary string
 }
 
-const ViaSession = "session"
+const (
+	ViaSession = "session"
+	ViaSigned  = "signed"
+)
+
+// signed: the approval claims an approver's signature, so only Trusted's
+// check lets it count.
+func (a Approval) signed() bool { return a.Via == ViaSigned || a.Signed != nil }
+
+// SignedBy is the approver whose key verified a signed approval, or "".
+func (a Approval) SignedBy() string { return a.signer }
 
 type approvalsFile struct {
 	Approved []Approval `json:"approved"`
@@ -60,12 +77,31 @@ func WithApprovals(approved []Approval, items []Item, when, via string) []Approv
 	return out
 }
 
-// Approved reports whether an approval holds for key.
-func Approved(approved []Approval, key string) bool {
-	for _, a := range approved {
-		if a.Key == key {
-			return true
+// Approved reports whether an approval holds for it.
+func Approved(approved []Approval, it Item) bool {
+	_, ok := Holding(approved, it)
+	return ok
+}
+
+// Holding is the latest approval that holds for it.
+func Holding(approved []Approval, it Item) (Approval, bool) {
+	for i := len(approved) - 1; i >= 0; i-- {
+		if approved[i].holds(it) {
+			return approved[i], true
 		}
 	}
-	return false
+	return Approval{}, false
+}
+
+// holds: a terminal or session approval holds for its key, as it always
+// has. A signed one also needs Trusted's check, an item a signature may
+// approve, and its kind and words now to be the ones signed.
+func (a Approval) holds(it Item) bool {
+	if a.Key != it.Key {
+		return false
+	}
+	if !a.signed() {
+		return true
+	}
+	return a.signer != "" && it.Signable && it.Summary != "" && a.summary == it.Summary && a.kind == SignedKind(it)
 }

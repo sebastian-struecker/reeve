@@ -134,7 +134,7 @@ func (r *Repo) sessionAsk(branch string) (state.SessionAsk, string, error) {
 	if err != nil {
 		return state.SessionAsk{}, "", err
 	}
-	a, why := state.DecideSessionAsk(branch, tip, p, approved)
+	a, why := state.DecideSessionAsk(branch, tip, p, r.counted(branch, approved))
 	return a, why, nil
 }
 
@@ -155,9 +155,10 @@ func (r *Repo) keepSessionApproval(branch, id, when string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if a, why := state.DecideSessionAsk(branch, tip, p, approved); why != "" || a.ID != id {
+	counted := r.counted(branch, approved)
+	if a, why := state.DecideSessionAsk(branch, tip, p, counted); why != "" || a.ID != id {
 		return 0, nil
 	}
-	waiting := state.Unapproved(p.Items, approved)
+	waiting := state.Unapproved(p.Items, counted)
 	return len(waiting), r.WorkDir().SaveApprovals(branch, state.WithApprovals(approved, waiting, when, state.ViaSession))
 }

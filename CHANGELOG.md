@@ -6,6 +6,20 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- Approve from another device: with `approvers:` (ed25519 public keys)
+  on `main`, an approver service outside the agent's reach signs what
+  `reeve pending --json` shows with `reeve approval sign`, and
+  `reeve approve --signed` keeps it without a terminal; a `reeve done`
+  still waiting pushes. `reeve approval key` makes the key. Without
+  `approvers:`, nothing changes.
+- A signature covers deleted test files, dropped or changed command lines,
+  test globs and reviewers, possible secrets, and changed files a check
+  runs up to 64 KiB a copy; a change to `approvals:` or `approvers:` still
+  needs the terminal.
+- A changed reviewer is now shown with its new `run` line and lens. Those
+  words are part of what an approval holds for, so a reviewer change you
+  approved before upgrading asks once more.
+
 ## 0.27.0
 
 - `reeve start --here --type <type>` makes the branch of a worktree that

@@ -50,7 +50,7 @@ func (r *run) awaitApproval(until time.Time) (code int, done bool) {
 func (r *run) pollApprovals(until time.Time) (bool, error) {
 	for r.d.now().Before(until) {
 		r.d.sleep(pollEvery)
-		approved, err := r.work.LoadApprovals(r.branch)
+		approved, err := r.loadApprovals()
 		if err != nil {
 			return false, err
 		}

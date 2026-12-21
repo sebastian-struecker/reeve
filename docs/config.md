@@ -39,6 +39,7 @@ reviewers:
 | `tests`         | Your test files, as globs from the repo root; see [stacks.md](stacks.md#test-files). |
 | `bare`          | Commands the agent must not run (`go build` blocks `go build ./...`), each with what to use instead. |
 | `reviewers`     | Who reviews in `reeve done`; see [Reviewers](#reviewers). |
+| `approvers`     | Services whose signature approves what waits, each a `name` and an ed25519 public `key`; see [Approving from another device](#approving-from-another-device). |
 
 `commands`:
 
@@ -130,6 +131,7 @@ you before a branch:
 - drops or changes a reviewer `main` has (its `run` or `lens`), counting
   the providers' defaults when the branch sets no `reviewers:`;
 - sets `approvals: off`, or `session` where main asks;
+- changes `approvers:` in any way: adds, removes or changes a key;
 - deletes a test file `main` has, or renames it to a path that isn't a
   test file (one `main`'s `tests:` globs match).
 
@@ -229,6 +231,103 @@ run, it denies and names `reeve approve` in your terminal. A tool other
 than Claude Code asks you only once its driver makes that promise and its
 plugin reports a call after it runs
 ([providers/README.md](../providers/README.md#the-driver)).
+
+### Approving from another device
+
+When nobody sits at the agent's machine, as with a headless `claude -p`
+in a container, an approver service elsewhere can approve for you. It
+holds an ed25519 private key the agent never sees, and `main` lists the
+public key:
+
+```yaml
+approvers:
+  - name: homeserver
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… # or ed25519:<base64 of the 32-byte key>
+```
+
+Only `main`'s `approvers:` count; a branch's own never do for its own
+run. A key that doesn't read fails `reeve check`, like any bad config.
+Without `approvers:`, nothing here applies and reeve works as before.
+
+`reeve approval key <file>` makes a key: it writes the private key file
+(the 32-byte seed in base64, readable by you alone; it never overwrites
+one) and prints the lines for `approvers:`.
+
+The loop, run by whatever starts the agent (an orchestrator, outside its
+process tree):
+
+1. The agent's `reeve done` exits 3, or 1 for a possible secret. Either
+   way it leaves what waits for `reeve pending`.
+2. `reeve pending --json <branch>` prints it: the branch, the commit
+   checked (`head`, and `current` while the branch is still there), an
+   `id`, and each item: its `key`, `kind`, `summary`, whether it is
+   `signable`, and for a changed file a check runs, the change. Anyone
+   may run it; it changes nothing.
+3. On yes, the service signs:
+   `reeve approval sign --key <file> < pending.json` signs the signable
+   items, adds `issued` and `expires` (`--expires`, 24 hours by default)
+   and prints the envelope.
+4. `reeve approve --signed <file> <branch>` (`-` for stdin) checks the
+   signature against `main`'s keys, the branch and the expiry, and keeps
+   the approval in `.git/reeve/`. It needs no terminal.
+5. The next `reeve done` pushes. An agent's `reeve done` that is still
+   waiting sees it too and pushes in the same run; past its wait, rerun it.
+
+Show the human what the envelope's `statement` says, not your own reading
+of `reeve pending --json`: the pending file is the agent's to write, and
+the statement is what reeve holds the signature to. reeve reads both
+strictly: a key twice, or spelled in another case, is refused.
+
+The statement signed is JSON, exactly as received, after
+`reeve-approval-v1` and a NUL byte:
+
+```json
+{"v":1,"branch":"fix/tidy","head":"3f9a2c1…",
+ "items":[{"key":"…","kind":"test","summary":"deleting test file old_test.go"}],
+ "issued":"2026-12-20T21:30:00Z","expires":"2026-12-21T21:30:00Z"}
+```
+
+Each item's `key` is a hash of exactly what is approved, as for
+`reeve approve`, so a signed approval holds for that content however the
+branch is rebased, and a change to it asks again. `head` is for you to
+read. reeve checks the signature again each time it reads the approval:
+with a key `main` lists then, so removing a key on `main` revokes what it
+signed; for this branch; and only while the kind and summary signed are
+the ones reeve gives the item now.
+
+`expires` is checked once, when `reeve approve --signed` keeps the
+approval. It doesn't limit an agent that can write `.git/reeve/`: an
+envelope kept there holds while `main` lists its key, for the same
+content on a branch of the same name.
+
+`main` lists the keys, so a `main` the agent moved could list its own.
+`reeve done` counts a signed approval only when its first step, sync
+main, left `main` at the remote's `main` as it fetched it; otherwise it
+leaves them out and says so in the report, and approvals made in the
+terminal or the session still count. The hook's test-file guard counts
+one with the keys it cached from `main`; `reeve done` checks again before
+it pushes.
+
+A signature covers deleted test files (the guard's block before a
+deletion adds it to what waits, too), dropped or changed `commands:`
+lines, dropped test globs, dropped or changed reviewers, possible
+secrets, and changed files a check runs. It never covers a change to
+`approvals:` or `approvers:`, which is about who approves: `reeve pending`
+marks those, and they need `reeve approve <branch>` in your terminal.
+
+#### A changed file a check runs
+
+For a changed file one of `main`'s lines runs, the item's `run` holds
+what reeve compares of each copy, for the service to show as a diff:
+`run.main` and `run.branch`, the whole file or a `package.json`'s
+`scripts` value as its JSON text, `""` where that side has none.
+`reeve approval sign` signs it only where those hash to the item's key,
+in lowercase hex `sha256("ask" NUL shown NUL run.main NUL run.branch)`
+over the UTF-8 bytes, NUL being a zero byte; a signer of your own must
+check the same. Where either copy is over 64 KiB, isn't UTF-8 text, or
+holds a NUL byte, the item has no `run`, isn't signable, and says why in
+`unsignable`; approve it in your terminal. The session never approves a
+changed file a check runs, as before: it is too long for a prompt.
 
 ## Secrets scan
 

@@ -108,6 +108,12 @@ with `approvals: session` ([config.md](config.md#approving-in-the-session)). Whe
 `reeve done` names the `reeve approve` command for you, waits a few minutes
 for it, and exits 3 if it doesn't come.
 
+A process outside the agent's process tree, without its variables, such
+as an orchestrator that starts headless agents, isn't an agent. It may
+run `reeve pending` and `reeve approve --signed`, which needs no terminal:
+the signature of an approver `main` lists is what approves
+([config.md](config.md#approving-from-another-device)).
+
 What a sandbox around the agent adds to these guards, and which paths it
 should keep read-only, is in
 [SECURITY.md](../SECURITY.md#running-reeve-in-a-sandbox).

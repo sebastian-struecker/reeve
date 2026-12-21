@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sebastian-struecker/reeve/internal/config"
+	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
 // branchConfigAsks gathers what weakenedAsks, testsAsk, reviewersAsk and
@@ -21,6 +22,9 @@ func (r *run) branchConfigAsks(b *config.Config) []ask {
 		out = append(out, a)
 	}
 	if a, ok := approvalsAsk(r.settings.Approvals, b.Approvals); ok {
+		out = append(out, a)
+	}
+	if a, ok := approversAsk(r.settings.Approvers, b.Approvers); ok {
 		out = append(out, a)
 	}
 	return out
@@ -49,7 +53,7 @@ func weakenedAsks(main, branch config.Commands, gone func(dir string) bool) []as
 	if len(parts) == 0 {
 		return nil
 	}
-	return []ask{plainAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
+	return []ask{signableAsk("the change to "+strings.Join(parts, ", "), strings.Join(details, "; ")+"; the branch's lines run once merged")}
 }
 
 func linesText(lines []config.Line) string {
@@ -75,7 +79,7 @@ func testsAsk(main, branch []string) (ask, bool) {
 	if len(dropped) == 0 {
 		return ask{}, false
 	}
-	return plainAsk("the change to tests",
+	return signableAsk("the change to tests",
 		fmt.Sprintf("tests: %s dropped on this branch; the files they match stop counting as tests once merged", strings.Join(dropped, ", "))), true
 }
 
@@ -92,7 +96,7 @@ func branchReviewers(b *config.Config) []config.Reviewer {
 // line or lens it changes, stops reviewing as it did once merged. Adding
 // one asks nothing.
 func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
-	var dropped, changed, key []string
+	var dropped, changed, now, key []string
 	for _, m := range main {
 		i := slices.IndexFunc(branch, func(b config.Reviewer) bool { return b.ID == m.ID })
 		switch {
@@ -100,6 +104,7 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 			dropped = append(dropped, "`"+m.ID+"`")
 		case branch[i].Run != m.Run || branch[i].Lens != m.Lens:
 			changed = append(changed, "`"+m.ID+"`")
+			now = append(now, reviewerNow(branch[i]))
 			key = append(key, branch[i].ID, branch[i].Run, branch[i].Lens)
 		}
 	}
@@ -113,9 +118,23 @@ func reviewersAsk(main, branch []config.Reviewer) (ask, bool) {
 	if len(changed) > 0 {
 		what = append(what, strings.Join(changed, ", ")+" changed")
 	}
-	detail := fmt.Sprintf("reviewers: %s on this branch (it applies once merged)", strings.Join(what, "; "))
-	// An approval holds for what the changed reviewers run.
-	return ask{Part: "the change to reviewers", Detail: detail, Key: strings.Join(append([]string{detail}, key...), "\x00")}, true
+	detail := fmt.Sprintf("reviewers: %s on this branch", strings.Join(what, "; "))
+	if len(now) > 0 {
+		detail += "; now " + strings.Join(now, ", ")
+	}
+	detail += " (it applies once merged)"
+	// An approval holds for what the changed reviewers run, which detail
+	// shows, so a signature on it may approve it too.
+	return ask{Part: "the change to reviewers", Detail: detail, Key: strings.Join(append([]string{detail}, key...), "\x00"), Signable: true}, true
+}
+
+// reviewerNow says what a changed reviewer runs, as an approval holds for it.
+func reviewerNow(r config.Reviewer) string {
+	lens := "no lens"
+	if r.Lens != "" {
+		lens = "lens " + textx.PrintableLine(r.Lens)
+	}
+	return fmt.Sprintf("`%s` runs `%s` with %s", r.ID, textx.PrintableLine(r.Run), lens)
 }
 
 // approvalsAsk: a looser approvals: once merged turns these questions, this
@@ -130,6 +149,33 @@ func approvalsAsk(main, branch config.Approvals) (ask, bool) {
 		part = "letting the session approve"
 	}
 	a := plainAsk(part, fmt.Sprintf("approvals: %s on main, %s on this branch (it applies once merged)", approvalsName(main), branch))
+	a.Terminal = true
+	return a, true
+}
+
+// approversAsk: who may sign approvals is main's to say, so any change to
+// approvers: (a key added, removed or changed) asks, in the terminal only:
+// a signature can't approve a change to who signs.
+func approversAsk(main, branch []config.Approver) (ask, bool) {
+	var what []string
+	for _, m := range main {
+		i := slices.IndexFunc(branch, func(b config.Approver) bool { return b.Name == m.Name })
+		switch {
+		case i < 0:
+			what = append(what, "`"+m.Name+"` removed")
+		case oneLine(branch[i].Key) != oneLine(m.Key):
+			what = append(what, fmt.Sprintf("`%s` now has key %s", m.Name, oneLine(branch[i].Key)))
+		}
+	}
+	for _, b := range branch {
+		if !slices.ContainsFunc(main, func(m config.Approver) bool { return m.Name == b.Name }) {
+			what = append(what, fmt.Sprintf("`%s` added with key %s", b.Name, oneLine(b.Key)))
+		}
+	}
+	if len(what) == 0 {
+		return ask{}, false
+	}
+	a := plainAsk("the change to approvers", fmt.Sprintf("approvers: %s on this branch (it applies once merged)", strings.Join(what, "; ")))
 	a.Terminal = true
 	return a, true
 }

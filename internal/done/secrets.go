@@ -128,11 +128,11 @@ func (r *run) secretsScan(s *Step) {
 	}
 }
 
-// openHits are the hits no approval holds for (secretItems' key).
+// openHits are the hits no approval holds for (secretItems).
 func openHits(hits []secrets.Hit, approved []state.Approval) []secrets.Hit {
 	var out []secrets.Hit
-	for _, h := range hits {
-		if !state.Approved(approved, secretKey(h)) {
+	for i, it := range secretItems(hits) {
+		if h := hits[i]; !state.Approved(approved, it) {
 			out = append(out, h)
 		}
 	}

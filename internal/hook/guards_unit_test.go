@@ -69,6 +69,11 @@ func TestShellScript(t *testing.T) {
 	}{
 		{"-c", Cmd{Words: []string{"sh", "-c", "rm x"}}, "rm x", true},
 		{"c in a cluster", Cmd{Words: []string{"bash", "-ec", "rm x"}}, "rm x", true},
+		{"an option with a value before -c", Cmd{Words: []string{"bash", "-o", "pipefail", "-c", "rm x"}}, "rm x", true},
+		{"one in -c's cluster", Cmd{Words: []string{"bash", "-ceo", "pipefail", "rm x"}}, "rm x", true},
+		{"options after -c", Cmd{Words: []string{"bash", "-c", "+e", "--", "rm x"}}, "rm x", true},
+		{"--rcfile's value", Cmd{Words: []string{"bash", "--rcfile", "f", "-c", "rm x"}}, "rm x", true},
+		{"-s with arguments", Cmd{Words: []string{"bash", "-s", "a"}, Redirects: []Redirect{{Op: "<<<", Target: "rm x"}}}, "rm x", true},
 		{"-c without its script", Cmd{Words: []string{"sh", "-c"}}, "", false},
 		{"a script file", Cmd{Words: []string{"bash", "run.sh"}, Redirects: []Redirect{{Op: "<<<", Target: "x"}}}, "", false},
 		{"a heredoc", Cmd{Words: []string{"bash"}, Redirects: []Redirect{{Op: "<<", Body: "rm x\n"}}}, "rm x\n", true},

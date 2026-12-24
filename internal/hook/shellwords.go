@@ -12,6 +12,7 @@ type Redirect struct {
 	Op     string // ">", ">>", ">|", "&>", "&>>", "<", "<<", "<<-", "<<<", "<>", ">&", "<&"
 	Target string // a heredoc's delimiter
 	Body   string // a heredoc's text
+	Raw    bool   // a heredoc with a quoted delimiter: the shell expands nothing in it
 }
 
 // Cmd's words are unquoted, but words built from $(…) or ${…} keep the raw text.
@@ -49,11 +50,13 @@ type parser struct {
 	pat      strings.Builder // the word as a glob: quoted glob characters escaped
 	inWord   bool            // a word has started (quotes can make an empty word)
 	bare     bool            // the word has an unquoted expansion
+	quoted   bool            // the word has a quoted part
 	pendRedi int             // index in cur.Redirects waiting for its target, or -1
 	heredocs []heredocRef
 
 	inSub  bool // reading the inside of $(…) or <(…): a ')' at depth 0 ends it
 	depth  int  // open parentheses inside it
+	cases  int  // open case commands, whose patterns end in a ')' too
 	closed bool // the closing ')' was read
 }
 
@@ -115,7 +118,7 @@ func (p *parser) step(c byte) {
 		p.backquoted()
 	case c == '$':
 		p.inWord = true
-		p.bare = p.bare || !strings.HasPrefix(p.src[p.i:], "$'")
+		p.bare = p.bare || !p.dollarQuote()
 		p.dollar()
 	default:
 		p.inWord = true
@@ -132,6 +135,7 @@ func (p *parser) add(s string) {
 
 // addQuoted is quoted text, whose glob characters match themselves.
 func (p *parser) addQuoted(s string) {
+	p.quoted = true
 	p.word.WriteString(s)
 	p.pat.WriteString(quoteMeta(s))
 }
@@ -144,7 +148,7 @@ func (p *parser) operator(c byte) {
 	case c == '(':
 		p.depth++
 	case c == ')' && p.inSub && p.depth == 0:
-		p.closed = true
+		p.closed = p.cases == 0
 	case c == ')':
 		p.depth--
 	}
@@ -212,10 +216,11 @@ func (p *parser) endWord() {
 	w, pat := p.word.String(), p.pat.String()
 	p.word.Reset()
 	p.pat.Reset()
-	bare := p.bare
-	p.inWord, p.bare = false, false
+	bare, quoted := p.bare, p.quoted
+	p.inWord, p.bare, p.quoted = false, false, false
 	if p.pendRedi >= 0 {
-		p.cur.Redirects[p.pendRedi].Target = w
+		rd := &p.cur.Redirects[p.pendRedi]
+		rd.Target, rd.Raw = w, quoted && strings.HasPrefix(rd.Op, "<<") && rd.Op != "<<<"
 		p.pendRedi = -1
 		return
 	}
@@ -237,6 +242,7 @@ func (p *parser) endWord() {
 }
 
 func (p *parser) endCmd() {
+	p.countCases()
 	if len(p.cur.Words) > 0 || len(p.cur.Redirects) > 0 {
 		p.out = append(p.out, p.cur)
 		for i := range p.heredocs {
@@ -249,6 +255,17 @@ func (p *parser) endCmd() {
 	}
 	p.cur = Cmd{}
 	p.pendRedi = -1
+}
+
+// countCases keeps track of case … esac inside a substitution.
+func (p *parser) countCases() {
+	w, _ := stripWrappers(p.cur.Words)
+	switch {
+	case len(w) > 2 && w[0] == "case" && w[2] == "in":
+		p.cases++
+	case len(w) > 0 && w[0] == "esac" && p.cases > 0:
+		p.cases--
+	}
 }
 
 // Heredoc bodies start after the newline that ended their command.
@@ -276,6 +293,9 @@ func (p *parser) readHeredocs() {
 			body.WriteByte('\n')
 		}
 		h.Body = body.String()
+		if !h.Raw {
+			p.expansions(h.Body) // last: it moves p.out, which h points into
+		}
 	}
 	p.heredocs = nil
 }

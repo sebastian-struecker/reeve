@@ -158,7 +158,7 @@ func hasNoVerify(name string, w []string) bool {
 
 var gitGlobalWithValue = map[string]bool{
 	"-C": true, "-c": true, "--git-dir": true, "--work-tree": true,
-	"--namespace": true, "--config-env": true, "--super-prefix": true,
+	"--namespace": true, "--config-env": true, "--super-prefix": true, "--attr-source": true,
 }
 
 func gitSub(args []string) (string, []string) {
@@ -214,22 +214,14 @@ func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 
 // shellScript is -c's argument or, without a script file, the heredoc or here-string.
 func shellScript(c Cmd) (string, bool) {
-	args := c.Words[1:]
-	for i, a := range args {
-		if a == "--" || a == "-" || !strings.HasPrefix(a, "-") {
-			break
-		}
-		if !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c') {
-			if i+1 < len(args) {
-				return args[i+1], true
-			}
-			return "", false
-		}
-	}
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			return "", false // a script file: not read
-		}
+	flags, args := shellOptions(c.Words[1:])
+	switch {
+	case strings.Contains(flags, "c") && len(args) > 0:
+		return args[0], true
+	case strings.Contains(flags, "c"):
+		return "", false
+	case len(args) > 0 && !strings.Contains(flags, "s"):
+		return "", false // a script file: not read
 	}
 	for _, r := range c.Redirects {
 		switch r.Op {
@@ -240,6 +232,32 @@ func shellScript(c Cmd) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// shellOptions splits a shell's arguments into its one-letter flags and what
+// follows the options: -c takes its script from there, not as its value.
+func shellOptions(args []string) (flags string, rest []string) {
+	for len(args) > 0 {
+		a := args[0]
+		if a == "--" || a == "-" {
+			return flags, args[1:]
+		}
+		if a == "" || a[0] != '-' && a[0] != '+' {
+			break
+		}
+		args = args[1:]
+		values := strings.Count(a, "o") + strings.Count(a, "O") // set -o's and shopt's names
+		if strings.HasPrefix(a, "--") {
+			values = 0
+			if a == "--rcfile" || a == "--init-file" {
+				values = 1
+			}
+		} else if a[0] == '-' {
+			flags += a[1:]
+		}
+		args = args[min(values, len(args)):]
+	}
+	return flags, args
 }
 
 // wrapperOpts lists each wrapper's options: true for one that takes a value,

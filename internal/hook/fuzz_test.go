@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sebastian-struecker/reeve/internal/runx"
 	"github.com/sebastian-struecker/reeve/internal/state"
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
@@ -35,13 +36,16 @@ func FuzzGuardSeesThroughDisguise(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		script, argv, runs := disguise(&dice{data})
-		if got := denied(newFacts(t, goodConfig).pre(bashPayload(t, root, script))); got != runs {
+		facts := newFacts(t, goodConfig)
+		facts.mainFiles = []string{"a_test.go"}
+		if got := denied(facts.pre(bashPayload(t, root, script))); got != runs {
 			t.Errorf("%q: blocked %v, want %v, in:\n%s", argv, got, runs, script)
 		}
 	})
 }
 
-// No text after a blocked command hides it, and none makes the guards panic.
+// No text makes the guards panic, and none hides a blocked command before
+// it or, quoted, after it.
 func FuzzGuardAnyText(f *testing.F) {
 	for _, s := range []string{"", "$(`", "<<EOF\n$(", "'", "$'\\", "${x:-$(", "env -S x", "<<-'a b'\n\ta b\n"} {
 		f.Add(s)
@@ -49,8 +53,14 @@ func FuzzGuardAnyText(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		facts := newFacts(t, goodConfig)
 		facts.pre(bashPayload(t, root, s))
-		if !denied(facts.pre(bashPayload(t, root, "git push\n"+s))) {
-			t.Errorf("git push let through before %q", s)
+		for _, script := range []string{
+			"git push\n" + s,
+			": " + runx.ShellQuote(s) + "\ngit push",
+			"echo \"$(echo " + runx.ShellQuote(s) + ")\"; git push",
+		} {
+			if !denied(facts.pre(bashPayload(t, root, script))) {
+				t.Errorf("git push let through in %q", script)
+			}
 		}
 	})
 }
@@ -75,6 +85,8 @@ func FuzzSessionAskIsOneCommand(f *testing.F) {
 
 // The boundary is bash: it runs a disguised command exactly when disguise
 // says so, which is what the fuzz test above holds the guards to.
+// Other rolls may disagree: after a heredoc in $(…), bash 5.2 can lose the
+// next ";", and so not run what follows it.
 func TestDisguiseMatchesBash(t *testing.T) {
 	testenv.Integration(t)
 	if runtime.GOOS != "linux" {
@@ -82,8 +94,10 @@ func TestDisguiseMatchesBash(t *testing.T) {
 	}
 	t.Parallel()
 	dir := t.TempDir()
-	for _, name := range []string{"git", "reeve"} {
-		stub := "#!/bin/sh\n{ printf '%s ' " + name + " \"$@\"; echo; } >>\"$LOG\"\n"
+	write(t, filepath.Join(dir, "a_test.go"), "")
+	write(t, filepath.Join(dir, "sub", "x"), "")
+	for _, name := range []string{"git", "reeve", "rm"} {
+		stub := "#!/bin/sh\n[ -e a_test.go ] && { printf '%s ' " + name + " \"$@\"; echo; } >>\"$LOG\"\n"
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(stub), 0o755); err != nil {
 			t.Fatal(err)
 		}

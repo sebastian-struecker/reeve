@@ -72,29 +72,40 @@ func (c *call) toolFile() (abs, rel string, ok bool) {
 	return p, rel, ok
 }
 
-// forEachCmd follows cd along cmds; dir is "" once it can't be known ($VAR, ~, cd -, popd).
+// forEachCmd follows cd along cmds, back out of each subshell; dir is "" once it can't be known ($VAR, ~, cd -, popd).
 func forEachCmd(resolve func(string) string, cwd string, cmds []Cmd, fn func(dir string, c Cmd)) {
 	dir := resolve(cwd)
+	var outer []string
 	for _, c := range cmds {
-		fn(dir, c)
-		w := c.Words
-		if len(w) == 0 {
-			continue
+		for range c.Enter {
+			outer = append(outer, dir)
 		}
-		switch filepath.Base(w[0]) {
-		case "cd", "pushd":
-			switch {
-			case len(w) < 2:
-				dir = "" // home: unknown here
-			case strings.HasPrefix(w[1], "/"):
-				dir = resolve(w[1])
-			case dir != "" && !strings.ContainsAny(w[1], "$`~") && w[1] != "-":
-				dir = resolve(filepath.Join(dir, w[1]))
-			default:
-				dir = ""
-			}
-		case "popd":
-			dir = "" // the stack isn't tracked
+		fn(dir, c)
+		dir = dirAfter(resolve, dir, c.Words)
+		if n := len(outer) - c.Leave; c.Leave > 0 && n >= 0 {
+			dir, outer = outer[n], outer[:n]
 		}
 	}
+}
+
+// dirAfter is the folder after command w ran in dir.
+func dirAfter(resolve func(string) string, dir string, w []string) string {
+	if len(w) == 0 {
+		return dir
+	}
+	switch filepath.Base(w[0]) {
+	case "cd", "pushd":
+		switch {
+		case len(w) < 2:
+			return "" // home: unknown here
+		case strings.HasPrefix(w[1], "/"):
+			return resolve(w[1])
+		case dir != "" && !strings.ContainsAny(w[1], "$`~") && w[1] != "-":
+			return resolve(filepath.Join(dir, w[1]))
+		}
+		return ""
+	case "popd":
+		return "" // the stack isn't tracked
+	}
+	return dir
 }

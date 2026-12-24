@@ -1,6 +1,7 @@
 package state
 
 import (
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"testing"
@@ -24,6 +25,10 @@ func FuzzOnlyAnApproverSigns(f *testing.F) {
 		}
 		if _, _, err := OpenSigned(Sign(agentKey, statement, "homeserver"), approvers); err == nil {
 			t.Errorf("opened %q, signed with the agent's key", statement)
+		}
+		bare := Envelope{Statement: string(statement), Sig: base64Of(ed25519.Sign(approverKey, statement))}
+		if _, _, err := OpenSigned(bare, approvers); err == nil {
+			t.Errorf("opened %q, signed without reeve's context", statement)
 		}
 		changed := []byte(statementJSON)
 		changed[int(at)%len(changed)] ^= flip

@@ -313,3 +313,33 @@ func manyFiles(n int) []string {
 	}
 	return out
 }
+
+// A cd in a subshell or another shell's script moves nothing after it; one
+// in eval or a { … } does.
+func TestTestGuardFollowsSubshells(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"D=${D:-$(cd \"$(dirname \"$0\")\" && pwd)}\nrm a_test.go", true},
+		{"D=$(cd /tmp && pwd); rm a_test.go", true},
+		{"cat <<EOF > notes.md\n$(cd .. && pwd)\nEOF\nrm a_test.go", true},
+		{"echo $((1+$(cd /tmp; echo 1))); rm a_test.go", true},
+		{"(cd sub && ls) && rm a_test.go", true},
+		{"(cd sub; (cd /tmp); rm b_test.go)", true},
+		{"(cd sub) | (rm a_test.go)", true},
+		{"bash -c 'cd sub'; rm a_test.go", true},
+		{"bash -s a <<'E'\ncd ..\nE\nrm a_test.go", true},
+		{"(cd sub); rm b_test.go", false},
+		{"(cd sub; rm a_test.go)", false},
+		{"eval 'cd sub'; rm b_test.go", true},
+		{"{ cd sub; }; rm b_test.go", true},
+	} {
+		f := newFacts(t, goodConfig)
+		f.mainFiles = []string{"a_test.go", "sub/b_test.go"}
+		if got := denied(f.pre(bashPayload(t, root, tc.command))); got != tc.want {
+			t.Errorf("%q: blocked %v, want %v", tc.command, got, tc.want)
+		}
+	}
+}

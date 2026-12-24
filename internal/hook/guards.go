@@ -195,21 +195,31 @@ func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 		var ok bool
 		c.Words, ok = stripWrappers(all)
 		c.Stripped, c.EnvSplit = all[:len(all)-len(c.Words)], !ok
+		leave := c.Leave
+		c.Leave = 0
 		out = append(out, c)
-		if depth >= 3 || len(c.Words) == 0 {
-			continue
+		if depth < 3 {
+			out = append(out, scriptCmds(c, depth+1)...)
 		}
-		name := filepath.Base(c.Words[0])
-		switch {
-		case name == "eval":
-			out = append(out, effectiveDepth(ParseCommands(strings.Join(c.Words[1:], " ")), depth+1)...)
-		case shells[name]:
-			if script, ok := shellScript(c); ok {
-				out = append(out, effectiveDepth(ParseCommands(script), depth+1)...)
-			}
-		}
+		out[len(out)-1].Leave += leave // after the script c runs
 	}
 	return out
+}
+
+// scriptCmds are the commands of the script an eval or a shell is given;
+// only eval's run in the calling shell.
+func scriptCmds(c Cmd, depth int) []Cmd {
+	if len(c.Words) == 0 {
+		return nil
+	}
+	name := filepath.Base(c.Words[0])
+	if name == "eval" {
+		return effectiveDepth(ParseCommands(strings.Join(c.Words[1:], " ")), depth)
+	}
+	if script, ok := shellScript(c); ok && shells[name] {
+		return subshell(effectiveDepth(ParseCommands(script), depth))
+	}
+	return nil
 }
 
 // shellScript is -c's argument or, without a script file, the heredoc or here-string.
@@ -234,6 +244,14 @@ func shellScript(c Cmd) (string, bool) {
 	return "", false
 }
 
+// bashLongOpts are bash's long options, which one dash may start too; true
+// for one that takes a value.
+var bashLongOpts = map[string]bool{
+	"rcfile": true, "init-file": true, "login": false, "posix": false, "norc": false, "noprofile": false,
+	"noediting": false, "restricted": false, "verbose": false, "version": false, "help": false,
+	"debug": false, "debugger": false, "dump-strings": false, "dump-po-strings": false, "pretty-print": false,
+}
+
 // shellOptions splits a shell's arguments into its one-letter flags and what
 // follows the options: -c takes its script from there, not as its value.
 func shellOptions(args []string) (flags string, rest []string) {
@@ -246,14 +264,17 @@ func shellOptions(args []string) (flags string, rest []string) {
 			break
 		}
 		args = args[1:]
-		values := strings.Count(a, "o") + strings.Count(a, "O") // set -o's and shopt's names
-		if strings.HasPrefix(a, "--") {
-			values = 0
-			if a == "--rcfile" || a == "--init-file" {
-				values = 1
+		takesValue, long := bashLongOpts[strings.TrimLeft(a, "-")]
+		values := 0
+		switch {
+		case takesValue:
+			values = 1
+		case long || strings.HasPrefix(a, "--"):
+		default:
+			values = strings.Count(a, "o") + strings.Count(a, "O") // set -o's and shopt's names
+			if a[0] == '-' {
+				flags += a[1:]
 			}
-		} else if a[0] == '-' {
-			flags += a[1:]
 		}
 		args = args[min(values, len(args)):]
 	}

@@ -22,6 +22,8 @@ type Redirect struct {
 // splits what those give into more words.
 // Globs gives, for a word with quoted glob characters, the pattern the shell
 // matches: 'app/[id]'/* is app/\[id\]/*.
+// Enter and Leave count the subshells that open before it and close after
+// it: a cd inside one doesn't move the commands that follow.
 // EnvSplit marks a command under env -S, which the guards block.
 type Cmd struct {
 	Words     []string
@@ -30,6 +32,17 @@ type Cmd struct {
 	Bare      map[string]bool
 	Globs     map[string]string
 	EnvSplit  bool
+	Enter     int
+	Leave     int
+}
+
+// subshell marks cmds as run in a subshell of their own.
+func subshell(cmds []Cmd) []Cmd {
+	if len(cmds) > 0 {
+		cmds[0].Enter++
+		cmds[len(cmds)-1].Leave++
+	}
+	return cmds
 }
 
 // ParseCommands lists commands from substitutions before the command holding
@@ -54,18 +67,26 @@ type parser struct {
 	pendRedi int             // index in cur.Redirects waiting for its target, or -1
 	heredocs []heredocRef
 
-	inSub  bool // reading the inside of $(…) or <(…): a ')' at depth 0 ends it
-	depth  int  // open parentheses inside it
-	cases  int  // open case commands, whose patterns end in a ')' too
-	closed bool // the closing ')' was read
+	inSub  bool    // reading the inside of $(…) or <(…): a ')' that closes no paren ends it
+	parens []paren // open parentheses
+	cases  int     // open case commands, whose patterns end in a ')' too
+	plain  bool    // don't count cases: one was never closed
+	closed bool    // the closing ')' was read
 }
+
+// paren is an open '(': how many commands and open cases came before it.
+type paren struct{ cmds, cases int }
 
 // sub uses a parser of its own, so quotes and heredocs inside the substitution
 // are read as the shell reads them.
 func (p *parser) sub(start int) string {
-	s := &parser{src: p.src, i: start, pendRedi: -1, inSub: true}
+	s := &parser{src: p.src, i: start, pendRedi: -1, inSub: true, plain: p.plain}
 	s.parse()
-	p.out = append(p.out, s.out...)
+	if !s.closed && s.cases > 0 { // what looked like a case wasn't one
+		s = &parser{src: p.src, i: start, pendRedi: -1, inSub: true, plain: true}
+		s.parse()
+	}
+	p.out = append(p.out, subshell(s.out)...)
 	end := min(s.i, len(p.src)) // an unclosed quote inside reads past the end
 	p.i = end
 	if s.closed {
@@ -144,16 +165,26 @@ func (p *parser) operator(c byte) {
 	p.endWord()
 	p.endCmd()
 	p.i++
-	switch {
-	case c == '(':
-		p.depth++
-	case c == ')' && p.inSub && p.depth == 0:
-		p.closed = p.cases == 0
-	case c == ')':
-		p.depth--
+	switch c {
+	case '(':
+		p.parens = append(p.parens, paren{len(p.out), p.cases})
+	case ')':
+		p.closeParen()
 	}
 	if c == '|' && p.i < len(p.src) && (p.src[p.i] == '|' || p.src[p.i] == '&') {
 		p.i++
+	}
+}
+
+// closeParen: a ')' ends a case pattern, a ( … ) or the substitution.
+func (p *parser) closeParen() {
+	n := len(p.parens)
+	switch {
+	case n == 0:
+		p.closed = p.inSub && p.cases == 0
+	case p.cases <= p.parens[n-1].cases:
+		subshell(p.out[p.parens[n-1].cmds:])
+		p.parens = p.parens[:n-1]
 	}
 }
 
@@ -172,7 +203,7 @@ func (p *parser) ampersand() {
 }
 
 func (p *parser) angle() {
-	if p.inWord && !allDigits(p.word.String()) {
+	if p.inWord && (p.quoted || !allDigits(p.word.String())) {
 		p.endWord()
 	} else {
 		p.word.Reset() // an fd number like 2>
@@ -189,7 +220,7 @@ func (p *parser) angle() {
 }
 
 func (p *parser) nested(body string) {
-	p.out = append(p.out, ParseCommands(body)...)
+	p.out = append(p.out, subshell(ParseCommands(body))...)
 }
 
 // The redirect's target is the next word.
@@ -259,9 +290,16 @@ func (p *parser) endCmd() {
 
 // countCases keeps track of case … esac inside a substitution.
 func (p *parser) countCases() {
-	w, _ := stripWrappers(p.cur.Words)
+	w := p.cur.Words
+	for len(w) > 0 && (reserved[w[0]] || w[0] == "function") {
+		if w[0] == "function" {
+			w = w[min(1, len(w)-1):] // its name goes too
+		}
+		w = w[1:]
+	}
 	switch {
-	case len(w) > 2 && w[0] == "case" && w[2] == "in":
+	case p.plain:
+	case len(w) > 2 && w[0] == "case" && w[2] == "in" && (len(w) == 3 || w[3] != "esac"):
 		p.cases++
 	case len(w) > 0 && w[0] == "esac" && p.cases > 0:
 		p.cases--

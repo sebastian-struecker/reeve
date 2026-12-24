@@ -86,7 +86,7 @@ func (p *parser) expansion() {
 // expansions lists the commands substituted inside text that isn't a
 // command itself: a heredoc, ${…} or arithmetic.
 func (p *parser) expansions(text string) {
-	in := &parser{src: text, pendRedi: -1}
+	in := &parser{src: text, pendRedi: -1, plain: p.plain}
 	for in.i < len(text) {
 		switch {
 		case text[in.i] == '\\':
@@ -197,7 +197,7 @@ func (p *parser) balanced(closer byte) string {
 			continue
 		case c == '"':
 			p.skipDoubleQuoted()
-		case c == opener:
+		case c == opener && (opener == '(' || p.src[p.i-1] == '$'): // a bare { nests nothing in ${…}
 			depth++
 		case c == closer:
 			if depth--; depth == 0 {

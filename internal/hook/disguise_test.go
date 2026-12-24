@@ -29,6 +29,7 @@ var blockedCommands = [][]string{
 	{"git", "config", "core.hooksPath", "x"},
 	{"git", "remote", "set-url", "origin", "x"},
 	{"reeve", "done", "--skip-review"},
+	{"rm", "a_test.go"}, // on main, in the folder the script starts in
 }
 
 // disguise writes a blocked command as a bash script in the way d picks. runs
@@ -141,8 +142,14 @@ var scriptSettings = []setting{
 	around("case x in x) ", "\n;; esac"),
 	around("f() { ", "\n}; f"), around("function f { ", "\n}; f"),
 	around("echo $( ", "\n)"), around(`echo "$( `, "\n)\""), around("x=$( ", "\n)"), around("{ cat <( ", "\n); wait $!; }"),
-	around(`echo "${x:-$( `, "\n)}\""), around("echo $(( 1 + 0$( ", "\n) ))"), around("[[ -n $( ", "\n) ]]"),
+	around(`echo "${unset:-$( `, "\n)}\""), around("echo $(( 1 + 0$( ", "\n) ))"), around("[[ -n $( ", "\n) ]]"),
 	around("echo \"${x#'}'}\"; ", ""),
+	// A cd in a subshell moves nothing after it.
+	around("( cd sub ); ", ""), around("echo $( cd sub && pwd ); ", ""), around("x=${x:-$( cd sub && pwd )}; ", ""),
+	around("echo `cd sub` $(( 1 + 0$( cd sub ) )); ", ""), around("bash -c 'cd sub'; ", ""), around("echo $( (cd sub) ); ", ""),
+	{wrap: func(_ *dice, s, eof string) string { return "cat <<" + eof + "\n$( cd sub )\n" + eof + "\n" + s }},
+	{wrap: func(_ *dice, s, eof string) string { return "bash -s a <<'" + eof + "'\ncd sub\n" + eof + "\n" + s }},
+	around("echo \"$( case x in esac )\" ${x/{/a}; ", ""), around("echo $( command case x in ); ", ""),
 	around("# don't\n", ""), around("echo hi # \"\n", ""), around("echo it\\'s; ", ""), around("echo $#; ", ""),
 	{wrap: func(_ *dice, s, _ string) string {
 		return "echo `" + strings.NewReplacer(`\`, `\\`, "`", "\\`", "$", `\$`).Replace(s) + "\n`"
@@ -150,7 +157,7 @@ var scriptSettings = []setting{
 	{wrap: func(_ *dice, s, eof string) string { return "cat <<'" + eof + "'\nit's\n" + eof + "\n" + s }},
 	{wrap: func(_ *dice, s, eof string) string { return "bash <<'" + eof + "'\n" + s + "\n" + eof }},
 	{wrap: func(_ *dice, s, eof string) string { return "cat <<" + eof + "\n$(" + s + "\n)\n" + eof }},
-	quotedAfter("bash -c ", false), quotedAfter("bash -eo pipefail -c ", false), quotedAfter("bash +e -c -- ", false), quotedAfter("eval ", false), quotedAfter("bash <<< ", false), quotedAfter("bash -s a <<< ", false),
+	quotedAfter("bash -c ", false), quotedAfter("bash -eo pipefail -c ", false), quotedAfter("bash -login --norc -c ", false), quotedAfter("bash +e -c -- ", false), quotedAfter("eval ", false), quotedAfter("bash <<< ", false), quotedAfter("bash -s a <<< ", false),
 
 	quotedAfter("echo ", true), quotedAfter("git commit -m ", true), quotedAfter("x=", true),
 	{true, func(_ *dice, s, eof string) string {

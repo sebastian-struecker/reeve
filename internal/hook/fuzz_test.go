@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -76,6 +77,9 @@ func FuzzSessionAskIsOneCommand(f *testing.F) {
 // says so, which is what the fuzz test above holds the guards to.
 func TestDisguiseMatchesBash(t *testing.T) {
 	testenv.Integration(t)
+	if runtime.GOOS != "linux" {
+		t.Skip("the scripts need GNU timeout and xargs, and a newer bash than macOS has")
+	}
 	t.Parallel()
 	dir := t.TempDir()
 	for _, name := range []string{"git", "reeve"} {

@@ -63,7 +63,7 @@ func (p *parser) expansion() {
 	switch {
 	case strings.HasPrefix(rest, "$(("):
 		p.i += 2
-		body := p.balanced(')')
+		body := p.balanced()
 		if strings.HasSuffix(body, ")") {
 			p.expansions(body)
 		} else {
@@ -74,9 +74,7 @@ func (p *parser) expansion() {
 		p.add("$(" + p.sub(p.i+2) + ")")
 	case strings.HasPrefix(rest, "${"):
 		p.i += 2
-		body := p.balanced('}')
-		p.expansions(body)
-		p.add("${" + body + "}")
+		p.add("${" + p.parameter() + "}")
 	default:
 		p.add("$")
 		p.i++
@@ -180,26 +178,53 @@ func (p *parser) until(b byte) string {
 	return p.src[start:end]
 }
 
-// balanced skips quoted text and nested pairs, and the closer.
-func (p *parser) balanced(closer byte) string {
-	opener := byte('(')
-	if closer == '}' {
-		opener = '{'
+// parameter reads the rest of a ${…} and lists the commands substituted in
+// it. It reads them as it goes: a } or ) inside one doesn't end the ${…}.
+func (p *parser) parameter() string {
+	start := p.i
+	in := &parser{src: p.src, i: p.i, pendRedi: -1, plain: p.plain}
+	for in.i < len(in.src) && in.src[in.i] != '}' {
+		switch in.src[in.i] {
+		case '\\':
+			in.i += 2
+		case '\'': // inside "…", the shell expands what these hold
+			from := in.i + 1
+			in.skipSingleQuoted()
+			in.expansions(in.src[from:in.i])
+		case '"':
+			in.doubleQuoted()
+		case '`':
+			in.i++
+			in.backquoted()
+		case '$':
+			in.dollar()
+		default:
+			in.i++
+		}
 	}
+	p.out = append(p.out, in.out...)
+	end := min(in.i, len(p.src))
+	p.i = min(end+1, len(p.src))
+	return p.src[start:end]
+}
+
+// balanced skips quoted text and nested pairs of parentheses, and the
+// closing one.
+func (p *parser) balanced() string {
 	start, depth := p.i, 1
 	for p.i < len(p.src) {
-		switch c := p.src[p.i]; {
-		case c == '\\':
+		switch p.src[p.i] {
+		case '\\':
 			p.i += 2
 			continue
-		case c == '\'':
+		case '\'':
 			p.skipSingleQuoted()
 			continue
-		case c == '"':
+		case '"':
 			p.skipDoubleQuoted()
-		case c == opener && (opener == '(' || p.src[p.i-1] == '$'): // a bare { nests nothing in ${…}
+		case '(':
 			depth++
-		case c == closer:
+		case ')':
 			if depth--; depth == 0 {
 				body := p.src[start:p.i]
 				p.i++

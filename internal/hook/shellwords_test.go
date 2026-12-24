@@ -51,6 +51,9 @@ func TestParseCommandsWords(t *testing.T) {
 		{`echo "$(case x in x) git push;; esac)" b`, [][]string{{"case", "x", "in", "x"}, {"git", "push"}, {"esac"}, {"echo", "$(case x in x) git push;; esac)", "b"}}},
 		{`echo "$(case x in esac)"; git push`, [][]string{{"case", "x", "in", "esac"}, {"echo", "$(case x in esac)"}, {"git", "push"}}},
 		{`echo "$(command case x in)"; git push`, [][]string{{"command", "case", "x", "in"}, {"echo", "$(command case x in)"}, {"git", "push"}}},
+		{`echo "${x:-$({ :; }; git push)}"`, [][]string{{"{", ":"}, {"}"}, {"git", "push"}, {"echo", "${x:-$({ :; }; git push)}"}}},
+		{"echo \"${x:-`{ :; }; git push`}\"", [][]string{{"{", ":"}, {"}"}, {"git", "push"}, {"echo", "${x:-`{ :; }; git push`}"}}},
+		{`echo "$(time case x in x) git push;; esac)"`, [][]string{{"time", "case", "x", "in", "x"}, {"git", "push"}, {"esac"}, {"echo", "$(time case x in x) git push;; esac)"}}},
 		{`echo ${x/{/a}; git push`, [][]string{{"echo", "${x/{/a}"}, {"git", "push"}}},
 		// Bytes stay bytes: a character of several is copied whole.
 		{`rm tëst_ü.go "dä ö" 'ß' x\é $'ñ'`, [][]string{{"rm", "tëst_ü.go", "dä ö", "ß", "xé", "ñ"}}},

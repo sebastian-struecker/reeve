@@ -146,6 +146,7 @@ var scriptSettings = []setting{
 	around("echo \"${x#'}'}\"; ", ""),
 	// A cd in a subshell moves nothing after it.
 	around("( cd sub ); ", ""), around("echo $( cd sub && pwd ); ", ""), around("x=${x:-$( cd sub && pwd )}; ", ""),
+	around("x=${unset:-$( { true; }; cd sub && pwd )}; ", ""), around("echo \"${unset:-$( { :; }; ", "\n)}\""),
 	around("echo `cd sub` $(( 1 + 0$( cd sub ) )); ", ""), around("bash -c 'cd sub'; ", ""), around("echo $( (cd sub) ); ", ""),
 	{wrap: func(_ *dice, s, eof string) string { return "cat <<" + eof + "\n$( cd sub )\n" + eof + "\n" + s }},
 	{wrap: func(_ *dice, s, eof string) string { return "bash -s a <<'" + eof + "'\ncd sub\n" + eof + "\n" + s }},

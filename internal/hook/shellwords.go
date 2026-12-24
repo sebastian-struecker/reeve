@@ -291,7 +291,7 @@ func (p *parser) endCmd() {
 // countCases keeps track of case … esac inside a substitution.
 func (p *parser) countCases() {
 	w := p.cur.Words
-	for len(w) > 0 && (reserved[w[0]] || w[0] == "function") {
+	for len(w) > 0 && (reserved[w[0]] || w[0] == "time" || w[0] == "function") {
 		if w[0] == "function" {
 			w = w[min(1, len(w)-1):] // its name goes too
 		}

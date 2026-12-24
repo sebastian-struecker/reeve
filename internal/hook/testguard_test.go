@@ -323,6 +323,7 @@ func TestTestGuardFollowsSubshells(t *testing.T) {
 		want    bool
 	}{
 		{"D=${D:-$(cd \"$(dirname \"$0\")\" && pwd)}\nrm a_test.go", true},
+		{"D=${D:-$({ true; }; cd sub && pwd)}; rm a_test.go", true},
 		{"D=$(cd /tmp && pwd); rm a_test.go", true},
 		{"cat <<EOF > notes.md\n$(cd .. && pwd)\nEOF\nrm a_test.go", true},
 		{"echo $((1+$(cd /tmp; echo 1))); rm a_test.go", true},

@@ -43,6 +43,18 @@ func TestParseCommandsWords(t *testing.T) {
 		{`echo ${HOME} $((1+2))`, [][]string{{"echo", "${HOME}", "$((1+2))"}}},
 		{"git \\\npush", [][]string{{"git", "push"}}},
 		{`echo "unterminated`, [][]string{{"echo", "unterminated"}}},
+		{`git $"push" "cost $"`, [][]string{{"git", "push", "cost $"}}},
+		{`echo "${x:-$(git push)}" ${y:-a}`, [][]string{{"git", "push"}, {"echo", "${x:-$(git push)}", "${y:-a}"}}},
+		{`echo $((1 + $(git push)))`, [][]string{{"git", "push"}, {"echo", "$((1 + $(git push)))"}}},
+		{`echo $((git push); ls)`, [][]string{{"git", "push"}, {"ls"}, {"echo", "$((git push); ls)"}}},
+		{"echo `echo \\`git push\\``", [][]string{{"git", "push"}, {"echo", "`git push`"}, {"echo", "`echo \\`git push\\``"}}},
+		{`echo "$(case x in x) git push;; esac)" b`, [][]string{{"case", "x", "in", "x"}, {"git", "push"}, {"esac"}, {"echo", "$(case x in x) git push;; esac)", "b"}}},
+		{`echo "$(case x in esac)"; git push`, [][]string{{"case", "x", "in", "esac"}, {"echo", "$(case x in esac)"}, {"git", "push"}}},
+		{`echo "$(command case x in)"; git push`, [][]string{{"command", "case", "x", "in"}, {"echo", "$(command case x in)"}, {"git", "push"}}},
+		{`echo "${x:-$({ :; }; git push)}"`, [][]string{{"{", ":"}, {"}"}, {"git", "push"}, {"echo", "${x:-$({ :; }; git push)}"}}},
+		{"echo \"${x:-`{ :; }; git push`}\"", [][]string{{"{", ":"}, {"}"}, {"git", "push"}, {"echo", "${x:-`{ :; }; git push`}"}}},
+		{`echo "$(time case x in x) git push;; esac)"`, [][]string{{"time", "case", "x", "in", "x"}, {"git", "push"}, {"esac"}, {"echo", "$(time case x in x) git push;; esac)"}}},
+		{`echo ${x/{/a}; git push`, [][]string{{"echo", "${x/{/a}"}, {"git", "push"}}},
 		// Bytes stay bytes: a character of several is copied whole.
 		{`rm tëst_ü.go "dä ö" 'ß' x\é $'ñ'`, [][]string{{"rm", "tëst_ü.go", "dä ö", "ß", "xé", "ñ"}}},
 	}
@@ -80,6 +92,16 @@ func TestParseCommandsHeredocIsData(t *testing.T) {
 	}
 	if b := cmds[0].Redirects[0].Body; !strings.Contains(b, "never git push") {
 		t.Fatalf("body %q", b)
+	}
+}
+
+// Without quotes around its delimiter, the shell runs what a heredoc
+// substitutes; an escaped $ or backquote stays text.
+func TestParseCommandsHeredocExpands(t *testing.T) {
+	t.Parallel()
+	cmds := ParseCommands("cat <<EOF\nit's $(git push) \\$(a) \\`b\\`\nEOF\nls")
+	if got := words(cmds); !reflect.DeepEqual(got, [][]string{{"cat"}, {"git", "push"}, {"ls"}}) {
+		t.Fatalf("got %q", got)
 	}
 }
 

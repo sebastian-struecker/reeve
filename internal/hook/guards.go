@@ -158,7 +158,7 @@ func hasNoVerify(name string, w []string) bool {
 
 var gitGlobalWithValue = map[string]bool{
 	"-C": true, "-c": true, "--git-dir": true, "--work-tree": true,
-	"--namespace": true, "--config-env": true, "--super-prefix": true,
+	"--namespace": true, "--config-env": true, "--super-prefix": true, "--attr-source": true,
 }
 
 func gitSub(args []string) (string, []string) {
@@ -195,41 +195,43 @@ func effectiveDepth(cmds []Cmd, depth int) []Cmd {
 		var ok bool
 		c.Words, ok = stripWrappers(all)
 		c.Stripped, c.EnvSplit = all[:len(all)-len(c.Words)], !ok
+		leave := c.Leave
+		c.Leave = 0
 		out = append(out, c)
-		if depth >= 3 || len(c.Words) == 0 {
-			continue
+		if depth < 3 {
+			out = append(out, scriptCmds(c, depth+1)...)
 		}
-		name := filepath.Base(c.Words[0])
-		switch {
-		case name == "eval":
-			out = append(out, effectiveDepth(ParseCommands(strings.Join(c.Words[1:], " ")), depth+1)...)
-		case shells[name]:
-			if script, ok := shellScript(c); ok {
-				out = append(out, effectiveDepth(ParseCommands(script), depth+1)...)
-			}
-		}
+		out[len(out)-1].Leave += leave // after the script c runs
 	}
 	return out
 }
 
+// scriptCmds are the commands of the script an eval or a shell is given;
+// only eval's run in the calling shell.
+func scriptCmds(c Cmd, depth int) []Cmd {
+	if len(c.Words) == 0 {
+		return nil
+	}
+	name := filepath.Base(c.Words[0])
+	if name == "eval" {
+		return effectiveDepth(ParseCommands(strings.Join(c.Words[1:], " ")), depth)
+	}
+	if script, ok := shellScript(c); ok && shells[name] {
+		return subshell(effectiveDepth(ParseCommands(script), depth))
+	}
+	return nil
+}
+
 // shellScript is -c's argument or, without a script file, the heredoc or here-string.
 func shellScript(c Cmd) (string, bool) {
-	args := c.Words[1:]
-	for i, a := range args {
-		if a == "--" || a == "-" || !strings.HasPrefix(a, "-") {
-			break
-		}
-		if !strings.HasPrefix(a, "--") && strings.ContainsRune(a[1:], 'c') {
-			if i+1 < len(args) {
-				return args[i+1], true
-			}
-			return "", false
-		}
-	}
-	for _, a := range args {
-		if !strings.HasPrefix(a, "-") {
-			return "", false // a script file: not read
-		}
+	flags, args := shellOptions(c.Words[1:])
+	switch {
+	case strings.Contains(flags, "c") && len(args) > 0:
+		return args[0], true
+	case strings.Contains(flags, "c"):
+		return "", false
+	case len(args) > 0 && !strings.Contains(flags, "s"):
+		return "", false // a script file: not read
 	}
 	for _, r := range c.Redirects {
 		switch r.Op {
@@ -240,6 +242,43 @@ func shellScript(c Cmd) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// bashLongOpts are bash's long options, which one dash may start too; true
+// for one that takes a value.
+var bashLongOpts = map[string]bool{
+	"rcfile": true, "init-file": true, "login": false, "posix": false, "norc": false, "noprofile": false,
+	"noediting": false, "restricted": false, "verbose": false, "version": false, "help": false,
+	"debug": false, "debugger": false, "dump-strings": false, "dump-po-strings": false, "pretty-print": false,
+}
+
+// shellOptions splits a shell's arguments into its one-letter flags and what
+// follows the options: -c takes its script from there, not as its value.
+func shellOptions(args []string) (flags string, rest []string) {
+	for len(args) > 0 {
+		a := args[0]
+		if a == "--" || a == "-" {
+			return flags, args[1:]
+		}
+		if a == "" || a[0] != '-' && a[0] != '+' {
+			break
+		}
+		args = args[1:]
+		takesValue, long := bashLongOpts[strings.TrimLeft(a, "-")]
+		values := 0
+		switch {
+		case takesValue:
+			values = 1
+		case long || strings.HasPrefix(a, "--"):
+		default:
+			values = strings.Count(a, "o") + strings.Count(a, "O") // set -o's and shopt's names
+			if a[0] == '-' {
+				flags += a[1:]
+			}
+		}
+		args = args[min(values, len(args)):]
+	}
+	return flags, args
 }
 
 // wrapperOpts lists each wrapper's options: true for one that takes a value,

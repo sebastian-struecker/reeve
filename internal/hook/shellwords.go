@@ -12,6 +12,7 @@ type Redirect struct {
 	Op     string // ">", ">>", ">|", "&>", "&>>", "<", "<<", "<<-", "<<<", "<>", ">&", "<&"
 	Target string // a heredoc's delimiter
 	Body   string // a heredoc's text
+	Raw    bool   // a heredoc with a quoted delimiter: the shell expands nothing in it
 }
 
 // Cmd's words are unquoted, but words built from $(…) or ${…} keep the raw text.
@@ -21,6 +22,8 @@ type Redirect struct {
 // splits what those give into more words.
 // Globs gives, for a word with quoted glob characters, the pattern the shell
 // matches: 'app/[id]'/* is app/\[id\]/*.
+// Enter and Leave count the subshells that open before it and close after
+// it: a cd inside one doesn't move the commands that follow.
 // EnvSplit marks a command under env -S, which the guards block.
 type Cmd struct {
 	Words     []string
@@ -29,6 +32,17 @@ type Cmd struct {
 	Bare      map[string]bool
 	Globs     map[string]string
 	EnvSplit  bool
+	Enter     int
+	Leave     int
+}
+
+// subshell marks cmds as run in a subshell of their own.
+func subshell(cmds []Cmd) []Cmd {
+	if len(cmds) > 0 {
+		cmds[0].Enter++
+		cmds[len(cmds)-1].Leave++
+	}
+	return cmds
 }
 
 // ParseCommands lists commands from substitutions before the command holding
@@ -49,20 +63,30 @@ type parser struct {
 	pat      strings.Builder // the word as a glob: quoted glob characters escaped
 	inWord   bool            // a word has started (quotes can make an empty word)
 	bare     bool            // the word has an unquoted expansion
+	quoted   bool            // the word has a quoted part
 	pendRedi int             // index in cur.Redirects waiting for its target, or -1
 	heredocs []heredocRef
 
-	inSub  bool // reading the inside of $(…) or <(…): a ')' at depth 0 ends it
-	depth  int  // open parentheses inside it
-	closed bool // the closing ')' was read
+	inSub  bool    // reading the inside of $(…) or <(…): a ')' that closes no paren ends it
+	parens []paren // open parentheses
+	cases  int     // open case commands, whose patterns end in a ')' too
+	plain  bool    // don't count cases: one was never closed
+	closed bool    // the closing ')' was read
 }
+
+// paren is an open '(': how many commands and open cases came before it.
+type paren struct{ cmds, cases int }
 
 // sub uses a parser of its own, so quotes and heredocs inside the substitution
 // are read as the shell reads them.
 func (p *parser) sub(start int) string {
-	s := &parser{src: p.src, i: start, pendRedi: -1, inSub: true}
+	s := &parser{src: p.src, i: start, pendRedi: -1, inSub: true, plain: p.plain}
 	s.parse()
-	p.out = append(p.out, s.out...)
+	if !s.closed && s.cases > 0 { // what looked like a case wasn't one
+		s = &parser{src: p.src, i: start, pendRedi: -1, inSub: true, plain: true}
+		s.parse()
+	}
+	p.out = append(p.out, subshell(s.out)...)
 	end := min(s.i, len(p.src)) // an unclosed quote inside reads past the end
 	p.i = end
 	if s.closed {
@@ -115,7 +139,7 @@ func (p *parser) step(c byte) {
 		p.backquoted()
 	case c == '$':
 		p.inWord = true
-		p.bare = p.bare || !strings.HasPrefix(p.src[p.i:], "$'")
+		p.bare = p.bare || !p.dollarQuote()
 		p.dollar()
 	default:
 		p.inWord = true
@@ -132,6 +156,7 @@ func (p *parser) add(s string) {
 
 // addQuoted is quoted text, whose glob characters match themselves.
 func (p *parser) addQuoted(s string) {
+	p.quoted = true
 	p.word.WriteString(s)
 	p.pat.WriteString(quoteMeta(s))
 }
@@ -140,16 +165,26 @@ func (p *parser) operator(c byte) {
 	p.endWord()
 	p.endCmd()
 	p.i++
-	switch {
-	case c == '(':
-		p.depth++
-	case c == ')' && p.inSub && p.depth == 0:
-		p.closed = true
-	case c == ')':
-		p.depth--
+	switch c {
+	case '(':
+		p.parens = append(p.parens, paren{len(p.out), p.cases})
+	case ')':
+		p.closeParen()
 	}
 	if c == '|' && p.i < len(p.src) && (p.src[p.i] == '|' || p.src[p.i] == '&') {
 		p.i++
+	}
+}
+
+// closeParen: a ')' ends a case pattern, a ( … ) or the substitution.
+func (p *parser) closeParen() {
+	n := len(p.parens)
+	switch {
+	case n == 0:
+		p.closed = p.inSub && p.cases == 0
+	case p.cases <= p.parens[n-1].cases:
+		subshell(p.out[p.parens[n-1].cmds:])
+		p.parens = p.parens[:n-1]
 	}
 }
 
@@ -168,7 +203,7 @@ func (p *parser) ampersand() {
 }
 
 func (p *parser) angle() {
-	if p.inWord && !allDigits(p.word.String()) {
+	if p.inWord && (p.quoted || !allDigits(p.word.String())) {
 		p.endWord()
 	} else {
 		p.word.Reset() // an fd number like 2>
@@ -185,7 +220,7 @@ func (p *parser) angle() {
 }
 
 func (p *parser) nested(body string) {
-	p.out = append(p.out, ParseCommands(body)...)
+	p.out = append(p.out, subshell(ParseCommands(body))...)
 }
 
 // The redirect's target is the next word.
@@ -212,10 +247,11 @@ func (p *parser) endWord() {
 	w, pat := p.word.String(), p.pat.String()
 	p.word.Reset()
 	p.pat.Reset()
-	bare := p.bare
-	p.inWord, p.bare = false, false
+	bare, quoted := p.bare, p.quoted
+	p.inWord, p.bare, p.quoted = false, false, false
 	if p.pendRedi >= 0 {
-		p.cur.Redirects[p.pendRedi].Target = w
+		rd := &p.cur.Redirects[p.pendRedi]
+		rd.Target, rd.Raw = w, quoted && strings.HasPrefix(rd.Op, "<<") && rd.Op != "<<<"
 		p.pendRedi = -1
 		return
 	}
@@ -237,6 +273,7 @@ func (p *parser) endWord() {
 }
 
 func (p *parser) endCmd() {
+	p.countCases()
 	if len(p.cur.Words) > 0 || len(p.cur.Redirects) > 0 {
 		p.out = append(p.out, p.cur)
 		for i := range p.heredocs {
@@ -249,6 +286,24 @@ func (p *parser) endCmd() {
 	}
 	p.cur = Cmd{}
 	p.pendRedi = -1
+}
+
+// countCases keeps track of case … esac inside a substitution.
+func (p *parser) countCases() {
+	w := p.cur.Words
+	for len(w) > 0 && (reserved[w[0]] || w[0] == "time" || w[0] == "function") {
+		if w[0] == "function" {
+			w = w[min(1, len(w)-1):] // its name goes too
+		}
+		w = w[1:]
+	}
+	switch {
+	case p.plain:
+	case len(w) > 2 && w[0] == "case" && w[2] == "in" && (len(w) == 3 || w[3] != "esac"):
+		p.cases++
+	case len(w) > 0 && w[0] == "esac" && p.cases > 0:
+		p.cases--
+	}
 }
 
 // Heredoc bodies start after the newline that ended their command.
@@ -276,6 +331,9 @@ func (p *parser) readHeredocs() {
 			body.WriteByte('\n')
 		}
 		h.Body = body.String()
+		if !h.Raw {
+			p.expansions(h.Body) // last: it moves p.out, which h points into
+		}
 	}
 	p.heredocs = nil
 }

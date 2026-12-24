@@ -36,6 +36,11 @@ reeve follows the testing pyramid:
 - **End-to-end scripts** (`cmd/reeve/testdata/script/`) cover user
   journeys and contracts with the outside world only. A new behaviour
   gets a unit test, not a script line.
+- **Fuzz tests** (`Fuzz…`) hold a rule for any input, where a mistake is
+  serious: the approval checks (`internal/state`) and the command guards
+  (`internal/hook`). `go test` runs only their seeds; after changing that
+  code, search further:
+  `go test ./internal/hook/ -run '^$' -fuzz FuzzGuardSeesThroughDisguise -fuzztime 1m`.
 
 To make code testable this way, split each step into gather (I/O), a
 pure decide or render, and apply (I/O). Pass dependencies in (a field

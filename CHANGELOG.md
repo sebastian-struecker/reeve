@@ -6,6 +6,15 @@ versions, and each such change is listed here.
 
 ## Unreleased
 
+- The command guards now read more of what bash runs: commands
+  substituted in an unquoted heredoc, in `${…}` or in `$((…))`, nested
+  backquotes, a `case` inside `$(…)`, words quoted as `$"…"`, a shell's
+  script after options such as `bash -o pipefail -c`, and
+  `git --attr-source <tree> push`.
+- The guard for test files no longer loses its place after a `cd` in a
+  subshell: `(cd sub && make); rm a_test.go` is checked in the folder
+  the `rm` runs in.
+
 ## 0.28.0
 
 - Approve from another device: with `approvers:` (ed25519 public keys)

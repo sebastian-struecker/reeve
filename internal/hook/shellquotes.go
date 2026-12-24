@@ -18,7 +18,7 @@ func (p *parser) backslash() {
 }
 
 func (p *parser) singleQuoted() {
-	p.inWord = true
+	p.inWord, p.quoted = true, true
 	p.i++
 	end := strings.IndexByte(p.src[p.i:], '\'')
 	if end < 0 {
@@ -28,10 +28,20 @@ func (p *parser) singleQuoted() {
 	p.i = min(p.i+end+1, len(p.src))
 }
 
+// backquoteEscapes: the shell drops these backslashes before it reads what
+// `…` holds, so \` opens a nested one.
+var backquoteEscapes = strings.NewReplacer(`\\`, `\`, "\\`", "`", `\$`, `$`)
+
 func (p *parser) backquoted() {
 	body := p.until('`')
-	p.nested(body)
+	p.nested(backquoteEscapes.Replace(body))
 	p.add("`" + body + "`")
+}
+
+// dollarQuote: $'…' or $"…" starts here, outside double quotes.
+func (p *parser) dollarQuote() bool {
+	rest := p.src[p.i:]
+	return strings.HasPrefix(rest, "$'") || strings.HasPrefix(rest, `$"`)
 }
 
 func (p *parser) dollar() {
@@ -39,18 +49,56 @@ func (p *parser) dollar() {
 	switch {
 	case strings.HasPrefix(rest, "$'"):
 		p.ansiC()
-	case strings.HasPrefix(rest, "$(("): // arithmetic, not a command
+	case strings.HasPrefix(rest, `$"`): // "…", translated where a locale has it
+		p.i++
+		p.doubleQuoted()
+	default:
+		p.expansion()
+	}
+}
+
+// expansion reads a $ that opens no quote.
+func (p *parser) expansion() {
+	rest := p.src[p.i:]
+	switch {
+	case strings.HasPrefix(rest, "$(("):
 		p.i += 2
-		p.add("$(" + p.balanced(')') + ")")
+		body := p.balanced()
+		if strings.HasSuffix(body, ")") {
+			p.expansions(body)
+		} else {
+			p.nested(body) // $((a); b): a subshell, not arithmetic
+		}
+		p.add("$(" + body + ")")
 	case strings.HasPrefix(rest, "$("):
 		p.add("$(" + p.sub(p.i+2) + ")")
 	case strings.HasPrefix(rest, "${"):
 		p.i += 2
-		p.add("${" + p.balanced('}') + "}")
+		p.add("${" + p.parameter() + "}")
 	default:
 		p.add("$")
 		p.i++
 	}
+}
+
+// expansions lists the commands substituted inside text that isn't a
+// command itself: a heredoc, ${…} or arithmetic.
+func (p *parser) expansions(text string) {
+	in := &parser{src: text, pendRedi: -1, plain: p.plain}
+	for in.i < len(text) {
+		switch {
+		case text[in.i] == '\\':
+			in.i += 2
+		case text[in.i] == '`':
+			in.i++
+			in.backquoted()
+		case text[in.i] == '$' && !in.dollarQuote():
+			in.expansion()
+		default:
+			in.i++
+		}
+	}
+	p.out = append(p.out, in.out...)
 }
 
 // ansiC reads $'…' as bash does: a backslash hides the next character from
@@ -82,7 +130,7 @@ func (p *parser) ansiC() {
 }
 
 func (p *parser) doubleQuoted() {
-	p.inWord = true
+	p.inWord, p.quoted = true, true
 	p.i++
 	for p.i < len(p.src) {
 		c := p.src[p.i]
@@ -104,12 +152,12 @@ func (p *parser) doubleQuoted() {
 			p.i++
 			p.backquoted()
 		case '$':
-			if strings.HasPrefix(p.src[p.i:], "$'") { // not special inside "…"
+			if p.dollarQuote() { // not special inside "…"
 				p.addQuoted("$")
 				p.i++
 				continue
 			}
-			p.dollar()
+			p.expansion()
 		default:
 			p.addQuoted(p.src[p.i : p.i+1])
 			p.i++
@@ -130,26 +178,53 @@ func (p *parser) until(b byte) string {
 	return p.src[start:end]
 }
 
-// balanced skips quoted text and nested pairs, and the closer.
-func (p *parser) balanced(closer byte) string {
-	opener := byte('(')
-	if closer == '}' {
-		opener = '{'
+// parameter reads the rest of a ${…} and lists the commands substituted in
+// it. It reads them as it goes: a } or ) inside one doesn't end the ${…}.
+func (p *parser) parameter() string {
+	start := p.i
+	in := &parser{src: p.src, i: p.i, pendRedi: -1, plain: p.plain}
+	for in.i < len(in.src) && in.src[in.i] != '}' {
+		switch in.src[in.i] {
+		case '\\':
+			in.i += 2
+		case '\'': // inside "…", the shell expands what these hold
+			from := in.i + 1
+			in.skipSingleQuoted()
+			in.expansions(in.src[from:in.i])
+		case '"':
+			in.doubleQuoted()
+		case '`':
+			in.i++
+			in.backquoted()
+		case '$':
+			in.dollar()
+		default:
+			in.i++
+		}
 	}
+	p.out = append(p.out, in.out...)
+	end := min(in.i, len(p.src))
+	p.i = min(end+1, len(p.src))
+	return p.src[start:end]
+}
+
+// balanced skips quoted text and nested pairs of parentheses, and the
+// closing one.
+func (p *parser) balanced() string {
 	start, depth := p.i, 1
 	for p.i < len(p.src) {
-		switch c := p.src[p.i]; {
-		case c == '\\':
+		switch p.src[p.i] {
+		case '\\':
 			p.i += 2
 			continue
-		case c == '\'':
+		case '\'':
 			p.skipSingleQuoted()
 			continue
-		case c == '"':
+		case '"':
 			p.skipDoubleQuoted()
-		case c == opener:
+		case '(':
 			depth++
-		case c == closer:
+		case ')':
 			if depth--; depth == 0 {
 				body := p.src[start:p.i]
 				p.i++

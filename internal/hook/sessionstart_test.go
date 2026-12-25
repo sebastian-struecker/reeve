@@ -41,7 +41,7 @@ func TestSessionStartGivesTheRules(t *testing.T) {
 func TestRulesSayHowToFinish(t *testing.T) {
 	t.Parallel()
 	rules := claudeRules()
-	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, including the `reeve approve` command, and stop", "`git push`", "`--no-verify`", "a test file that exists on main"} {
+	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, including the `reeve approve` command, and stop", "`reeve approve --in-session` command, run exactly that instead of stopping", "still needs the same approval, report it and stop", "Never run `reeve approve` any other way", "`git push`", "`--no-verify`", "a test file that exists on main", "unless main sets `approvals: off`", "unless the branch also drops or changes one of main's lines there"} {
 		if !strings.Contains(rules, want) {
 			t.Errorf("rules lack %q", want)
 		}
@@ -53,7 +53,7 @@ func TestRulesSayHowToFinish(t *testing.T) {
 		strings.Contains(neutral, "Blocked by the hooks") {
 		t.Errorf("neutral rules:\n%s", neutral)
 	}
-	if r := claudeRules(); placeholder.MatchString(r) || !strings.Contains(r, "Blocked by the hooks, and why:") {
+	if r := claudeRules(); placeholder.MatchString(r) || !strings.Contains(r, "Blocked by the hooks:") {
 		t.Errorf("claude rules:\n%s", r)
 	}
 	fake := mustProvider(t, providertest.ID)

@@ -37,7 +37,9 @@ machine; it is not a sandbox. Its guards read the commands an agent runs
 through its tools; they don't see a script that runs detached, outside the
 agent's process tree (one a scheduler, a service or another terminal
 starts, or one the agent's own shell forks off twice so it leaves that
-tree), nor a tool reeve doesn't read, such as an MCP server's. Its git hooks
+tree), nor a tool reeve doesn't read, such as an MCP server's. `reeve hook`
+is blocked only as a command the guards read: any script that runs it, even
+inside the process tree, can fake an in-session approval. Its git hooks
 live in this clone, so a copy of the repo (`git clone`, `cp -r .git`) has
 none, and the one that keeps an agent from moving `main` needs git 2.28 or
 later. That hook lets an agent fast-forward `main` to the remote's `main`,

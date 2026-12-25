@@ -14,6 +14,9 @@ versions, and each such change is listed here.
 - The guard for test files no longer loses its place after a `cd` in a
   subshell: `(cd sub && make); rm a_test.go` is checked in the folder
   the `rm` runs in.
+- The rules an agent gets at session start are about a sixth shorter.
+  They drop only what they said twice, or what `reeve done` or a block
+  says when it matters.
 
 ## 0.28.0
 

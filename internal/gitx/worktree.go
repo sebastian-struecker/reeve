@@ -82,6 +82,16 @@ func RevParse(dir, ref string) (string, error) {
 	return runLine(dir, "rev-parse", "--verify", ref+"^{commit}")
 }
 
+// EntryID is the id of what ref has at path, a file, folder or submodule;
+// "" where it has nothing.
+func EntryID(dir, ref, path string) string {
+	id, err := runLine(dir, "rev-parse", "--verify", "--quiet", ref+":"+path)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
 // TreeOf is the tree ref's commit holds.
 func TreeOf(dir, ref string) (string, error) {
 	return runLine(dir, "rev-parse", "--verify", ref+"^{tree}")

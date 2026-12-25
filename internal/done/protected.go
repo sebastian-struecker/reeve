@@ -10,19 +10,71 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// protectedAsks: an edit to a file main's protected: names. A rename is a
-// delete plus an add here, so moving a file away asks too.
-func protectedAsks(files []gitx.FileStatus, isProtected func(string) bool, main, head readAt) []ask {
-	var out []ask
+// side is main's or the branch's version of the files.
+type side struct {
+	read readAt
+	// id names what is at a path, "" for nothing, also where read can't
+	// give a text: a submodule, or a name with a line break.
+	id func(file string) string
+}
+
+func refSide(root, ref string) side {
+	return side{refReader(root, ref), func(file string) string { return gitx.EntryID(root, ref, file) }}
+}
+
+// protectedPaths: a rename is a delete plus an add here, so moving a file
+// away counts too.
+func protectedPaths(files []gitx.FileStatus, isProtected func(string) bool) []string {
+	var out []string
 	for _, f := range files {
-		if !isProtected(f.Path) {
-			continue
-		}
-		if a, ok := fileAsk(f.Path, main, head, wholeFile, "main protects it"); ok {
-			out = append(out, a)
+		if isProtected(f.Path) {
+			out = append(out, f.Path)
 		}
 	}
 	return out
+}
+
+// withProtected adds the edits to the protected files to those of the files
+// main's checks run. A file that is both asks once, for its whole text.
+func withProtected(run []ask, protected []string, main, head side) []ask {
+	for _, f := range protected {
+		same := func(a ask) bool { return a.File == f }
+		why := "main protects it"
+		if slices.ContainsFunc(run, same) {
+			why = "main protects it and its checks run it"
+		}
+		if a, ok := protectedFileAsk(f, main, head, why); ok {
+			run = append(slices.DeleteFunc(run, same), a)
+		}
+	}
+	return run
+}
+
+func protectedFileAsk(file string, main, head side, why string) (ask, bool) {
+	if unreadable(file, main) || unreadable(file, head) {
+		return entryAsk(file, main.id(file), head.id(file), why)
+	}
+	return fileAsk(file, main.read, head.read, wholeFile, why)
+}
+
+func unreadable(file string, s side) bool {
+	_, ok := s.read(file)
+	return !ok && s.id(file) != ""
+}
+
+// entryAsk is an edit to something whose text can't be shown: the approval
+// holds for its ids, and only the terminal can give it.
+func entryAsk(file, mainID, headID, why string) (ask, bool) {
+	if mainID == headID {
+		return ask{}, false
+	}
+	name := textx.PrintableLine(file)
+	detail := fmt.Sprintf("%s %s on this branch, and %s", name, howChanged(mainID != "", headID != ""), why)
+	return ask{
+		File: file, Part: "the change to " + name, Detail: detail, Terminal: true,
+		Key:        strings.Join([]string{detail, file, mainID, headID}, "\x00"),
+		Unsignable: name + " is a submodule or has a line break in its name",
+	}, true
 }
 
 func wholeFile(_ string, data []byte) string { return string(data) }
@@ -43,20 +95,27 @@ func protectedAsk(main, branch []string) (ask, bool) {
 		fmt.Sprintf("protected: %s dropped on this branch; a branch may edit its files without asking once merged", strings.Join(dropped, ", "))), true
 }
 
-// protectedMoved: main's protected files, or which files it protects, aren't
-// what the last review held the change against.
-func (r *run) protectedMoved(st *store) (bool, error) {
+// protectedChanged: the protected files, or which files main protects, aren't
+// what the last review held the change against. base is the state it
+// reviewed, on today's main: the reviewers read the branch's copy, so taking
+// back an edit to one matters as much as a change on main.
+func (r *run) protectedChanged(st *store, base string) (bool, error) {
 	if !slices.Equal(st.Reviewed.Protected, r.settings.Protected) {
 		return true, nil
 	}
-	if len(r.settings.Protected) == 0 || st.Reviewed.Main == r.mainSHA {
+	if len(r.settings.Protected) == 0 {
 		return false, nil
 	}
-	files, err := gitx.DiffFiles(r.root, st.Reviewed.Main, r.mainSHA)
-	if err != nil {
-		return false, err
+	for _, d := range [][2]string{{st.Reviewed.Main, r.mainSHA}, {base, "HEAD"}} {
+		files, err := gitx.DiffFiles(r.root, d[0], d[1])
+		if err != nil {
+			return false, err
+		}
+		if len(protectedPaths(files, r.settings.IsProtected)) > 0 {
+			return true, nil
+		}
 	}
-	return slices.ContainsFunc(files, func(f gitx.FileStatus) bool { return r.settings.IsProtected(f.Path) }), nil
+	return false, nil
 }
 
 // fileDiffs shows the text of the changed files among items, as an approval

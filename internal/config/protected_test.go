@@ -7,7 +7,7 @@ import (
 
 func TestIsProtected(t *testing.T) {
 	t.Parallel()
-	c := &Config{Protected: []string{"DECISIONS.md", "docs/adr", "**/RULES.md"}}
+	c := &Config{Protected: []string{"DECISIONS.md", "docs/adr", "**/RULES.md", "app/[id]"}}
 	for file, want := range map[string]bool{
 		"DECISIONS.md":          true,
 		"api/DECISIONS.md":      false,
@@ -17,6 +17,8 @@ func TestIsProtected(t *testing.T) {
 		"RULES.md":              true,
 		"services/api/RULES.md": true,
 		"main.go":               false,
+		"app/[id]/page.md":      true,
+		"app/i/page.md":         true,
 	} {
 		if got := c.IsProtected(file); got != want {
 			t.Errorf("%s: %v", file, got)

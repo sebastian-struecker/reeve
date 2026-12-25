@@ -53,11 +53,11 @@ func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, 
 
 // reviewFacts are what briefPlan decides on.
 type reviewFacts struct {
-	changed        bool // the branch changes something against main
-	reviewed       bool // there was a review
-	carried        bool // what it covered could be put onto today's main
-	sameReviewers  bool
-	protectedMoved bool // main's protected files changed since
+	changed          bool // the branch changes something against main
+	reviewed         bool // there was a review
+	carried          bool // what it covered could be put onto today's main
+	sameReviewers    bool
+	protectedChanged bool // the protected files changed since, on main or here
 }
 
 // reviewFacts also gives the state last reviewed, on today's main, when it
@@ -72,7 +72,7 @@ func (r *run) reviewFacts(st *store) (reviewFacts, string, error) {
 		return f, "", nil
 	}
 	var err error
-	f.protectedMoved, err = r.protectedMoved(st)
+	f.protectedChanged, err = r.protectedChanged(st, base)
 	return f, base, err
 }
 
@@ -96,8 +96,8 @@ func briefPlan(f reviewFacts) (briefKind, string) {
 		return briefFull, "the last reviewed state couldn't be carried onto the new main"
 	case !f.sameReviewers:
 		return briefFull, "the reviewers changed since the last review"
-	case f.protectedMoved:
-		return briefFull, "main's protected files changed since the last review"
+	case f.protectedChanged:
+		return briefFull, "the protected files changed since the last review"
 	}
 	return briefDelta, ""
 }

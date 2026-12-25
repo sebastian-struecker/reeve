@@ -133,12 +133,13 @@ protected: [DECISIONS.md, docs/adr]
   text, which `reeve approve` shows as a diff.
 - The general lens reads them and reports code that goes against one
   (`spec-drift`), a finding like any other. The breaker doesn't.
-- When one of them changes on `main`, or `protected:` does, the next
-  `reeve done` on a branch reviews the whole change again, not only what is
-  new.
+- When one of them changes, on `main` or on the branch, or `main`'s
+  `protected:` does, the next `reeve done` on a branch reviews the whole
+  change again, not only what is new.
 
 The name must match exactly: `DECISIONS.md` is the one at the root,
-`**/DECISIONS.md` every one. reeve doesn't care what a file says. For
+`**/DECISIONS.md` every one. A path with brackets (`app/[id]/RULES.md`)
+counts both as written and as a glob. reeve doesn't care what a file says. For
 decisions, this is enough:
 
 ```markdown
@@ -196,8 +197,8 @@ branch moved meanwhile. Past that, or when you run `reeve done` yourself,
 it exits 3 and the next `reeve done` pushes.
 
 For an edited file a check runs, or a protected one, it also shows the
-diff against `main` (of a file over 64 KiB, or that isn't text, the
-`git diff` command to see it).
+diff against `main` (of a file over 64 KiB, one that isn't text, or a
+submodule, the `git diff` command to see it).
 
 Each approval holds for exactly what you saw: the content of that file,
 the dropped line or glob, the reviewer's new `run`
@@ -365,7 +366,8 @@ what reeve compares of each copy, for the service to show as a diff:
 in lowercase hex `sha256("ask" NUL shown NUL run.main NUL run.branch)`
 over the UTF-8 bytes, NUL being a zero byte; a signer of your own must
 check the same. Where either copy is over 64 KiB, isn't UTF-8 text, or
-holds a NUL byte, the item has no `run`, isn't signable, and says why in
+holds a NUL byte, or a protected path is a submodule or has a line break in
+its name, the item has no `run`, isn't signable, and says why in
 `unsignable`; approve it in your terminal. The session never approves a
 changed file: it is too long for a prompt.
 

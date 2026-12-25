@@ -98,25 +98,28 @@ func fileAsk(file string, main, head readAt, part func(file string, data []byte)
 	if onMain == onHead && (!onMain || part(file, m) == part(file, h)) {
 		return ask{}, false
 	}
-	how := "changed"
-	switch {
-	case !onHead:
-		how = "deleted"
-	case !onMain:
-		how = "added"
-	}
-	detail := fmt.Sprintf("%s %s on this branch, and %s", file, how, why)
+	detail := fmt.Sprintf("%s %s on this branch, and %s", file, howChanged(onMain, onHead), why)
 	// An approval holds for this change: main's content and the branch's.
 	// Another edit, or main changing the file, asks again.
 	run := &state.RunChange{File: file, Main: part(file, m), Branch: part(file, h)}
 	key := strings.Join([]string{detail, run.Main, run.Branch}, "\x00")
 	// Terminal: too long for a prompt in the session. A signature may
 	// approve it where the approver can be shown exactly what the key holds.
-	a := ask{Part: "the change to " + file, Detail: detail, Key: key, Terminal: true}
+	a := ask{File: file, Part: "the change to " + file, Detail: detail, Key: key, Terminal: true}
 	if a.Unsignable = unsignableRun(file, detail, run); a.Unsignable == "" {
 		a.Signable, a.Run = true, run
 	}
 	return a, true
+}
+
+func howChanged(onMain, onHead bool) string {
+	switch {
+	case !onHead:
+		return "deleted"
+	case !onMain:
+		return "added"
+	}
+	return "changed"
 }
 
 // maxRunPart caps each side of a run file reeve pending carries.

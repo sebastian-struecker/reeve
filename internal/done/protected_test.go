@@ -13,38 +13,92 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/testenv"
 )
 
-func TestProtectedAsks(t *testing.T) {
+// sideOf has files with a text, and entries, by id, without one.
+func sideOf(files, entries map[string]string) side {
+	return side{reader(files), func(f string) string {
+		if text, ok := files[f]; ok {
+			return "blob " + text
+		}
+		return entries[f]
+	}}
+}
+
+func TestProtectedPaths(t *testing.T) {
 	t.Parallel()
 	c := &config.Config{Protected: []string{"DECISIONS.md", "docs/adr"}}
-	main := reader(map[string]string{"DECISIONS.md": "a\n", "docs/adr/1.md": "one\n", "main.go": "x\n"})
+	got := protectedPaths([]gitx.FileStatus{{Status: 'M', Path: "main.go"}, {Status: 'D', Path: "DECISIONS.md"}, {Status: 'A', Path: "docs/adr/2.md"}}, c.IsProtected)
+	if !slices.Equal(got, []string{"DECISIONS.md", "docs/adr/2.md"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestProtectedFileAsk(t *testing.T) {
+	t.Parallel()
+	type m = map[string]string
 	for _, tc := range []struct {
-		name  string
-		files []gitx.FileStatus
-		head  map[string]string
-		want  []string
+		name, file         string
+		main, head         m
+		mainEntry, headEnt m
+		want               string
+		text               bool // it can be shown, and so signed
 	}{
-		{"another file asks nothing", []gitx.FileStatus{{Status: 'M', Path: "main.go"}}, map[string]string{"main.go": "y\n"}, nil},
-		{"a new mode alone asks nothing", []gitx.FileStatus{{Status: 'M', Path: "DECISIONS.md"}}, map[string]string{"DECISIONS.md": "a\n"}, nil},
-		{"an edit asks", []gitx.FileStatus{{Status: 'M', Path: "DECISIONS.md"}}, map[string]string{"DECISIONS.md": "b\n"},
-			[]string{"DECISIONS.md changed on this branch, and main protects it"}},
-		{"a rename away asks", []gitx.FileStatus{{Status: 'D', Path: "DECISIONS.md"}, {Status: 'A', Path: "OLD.md"}}, map[string]string{"OLD.md": "a\n"},
-			[]string{"DECISIONS.md deleted on this branch, and main protects it"}},
-		{"a new file in a protected folder asks", []gitx.FileStatus{{Status: 'A', Path: "docs/adr/2.md"}}, map[string]string{"docs/adr/2.md": "two\n"},
-			[]string{"docs/adr/2.md added on this branch, and main protects it"}},
+		{name: "a new mode alone asks nothing", file: "D.md", main: m{"D.md": "a"}, head: m{"D.md": "a"}},
+		{name: "an edit", file: "D.md", main: m{"D.md": "a"}, head: m{"D.md": "b"}, want: "D.md changed", text: true},
+		{name: "a deletion", file: "D.md", main: m{"D.md": "a"}, want: "D.md deleted", text: true},
+		{name: "a new file", file: "D.md", head: m{"D.md": "a"}, want: "D.md added", text: true},
+		{name: "a new submodule", file: "adr", headEnt: m{"adr": "1"}, want: "adr added"},
+		{name: "a submodule's new commit", file: "adr", mainEntry: m{"adr": "1"}, headEnt: m{"adr": "2"}, want: "adr changed"},
+		{name: "a submodule for a file", file: "adr", main: m{"adr": "a"}, headEnt: m{"adr": "2"}, want: "adr changed"},
+		{name: "a line break in the name", file: "a\nb.md", headEnt: m{"a\nb.md": "1"}, want: `a\x0ab.md added`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var got []string
-			for _, a := range protectedAsks(tc.files, c.IsProtected, main, reader(tc.head)) {
-				got = append(got, a.Detail)
-				if !a.Terminal || !a.Signable || a.Run == nil {
-					t.Errorf("%s: only the terminal or a signature approves a text: %+v", a.Detail, a)
-				}
+			a, ok := protectedFileAsk(tc.file, sideOf(tc.main, tc.mainEntry), sideOf(tc.head, tc.headEnt), "main protects it")
+			if ok != (tc.want != "") {
+				t.Fatalf("asks: %v %+v", ok, a)
 			}
-			if !slices.Equal(got, tc.want) {
-				t.Errorf("got %q", got)
+			if !ok {
+				return
+			}
+			if a.Detail != tc.want+" on this branch, and main protects it" {
+				t.Errorf("detail %q", a.Detail)
+			}
+			if !a.Terminal || a.Signable != tc.text || (a.Run != nil) != tc.text || (a.Unsignable == "") != tc.text {
+				t.Errorf("who may approve it: %+v", a)
 			}
 		})
+	}
+}
+
+// An approval of one submodule commit must not hold for another.
+func TestEntryAskHoldsForItsID(t *testing.T) {
+	t.Parallel()
+	one, _ := entryAsk("adr", "", "1", "main protects it")
+	two, _ := entryAsk("adr", "", "2", "main protects it")
+	if one.Key == two.Key {
+		t.Errorf("one key for two commits: %q", one.Key)
+	}
+}
+
+// A file main both runs and protects asks once, for its whole text.
+func TestWithProtected(t *testing.T) {
+	t.Parallel()
+	files := func(v string) map[string]string {
+		return map[string]string{"package.json": `{"version": "` + v + `", "scripts": {"test": "` + v + `"}}`, "Makefile": v}
+	}
+	main, head := sideOf(files("1"), nil), sideOf(files("2"), nil)
+	run := lineAsks([]check{{"", "make test", "test"}}, main.read, head.read)
+	var got []string
+	for _, a := range withProtected(run, []string{"package.json"}, main, head) {
+		got = append(got, a.Detail)
+		if a.File == "package.json" && a.Run.Branch != files("2")["package.json"] {
+			t.Errorf("not the whole file: %q", a.Run.Branch)
+		}
+	}
+	want := []string{"Makefile changed on this branch, and main's test run it",
+		"package.json changed on this branch, and main protects it and its checks run it"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -143,9 +197,33 @@ reviewers:
 	commit("DECISIONS.md", "- two users, so MySQL\n")
 	done(ExitNeedsYou) // the yes was for the other text
 
+	// Taking the edit back: what was reviewed against it is reviewed again.
+	commit("DECISIONS.md", "- one user, so SQLite\n")
+	done(ExitOK)
+	if b, _ := os.ReadFile(brief); !strings.Contains(string(b), "## Diff against main") || !strings.Contains(string(b), "+work") {
+		t.Errorf("the edit taken back, brief:\n%s", b)
+	}
+
 	commit("DECISIONS.md", strings.Repeat("x", maxRunPart+1)+"\n")
 	done(ExitNeedsYou)
 	if out := approve("n\n"); !strings.Contains(out, "is over 64 KiB, so it isn't shown here; see: git diff main ") {
 		t.Errorf("a large file, no way to see it:\n%s", out)
+	}
+}
+
+// Boundary: git's ids for what cat-file can't give as a text.
+func TestProtectedEntriesInGit(t *testing.T) {
+	testenv.Integration(t)
+	dir := session(t, config.VersionLine()+"protected: [docs/adr]\n")
+	sha := strings.TrimSpace(testenv.Git(t, dir, "rev-parse", "HEAD"))
+	blob := strings.TrimSpace(testenv.Git(t, dir, "rev-parse", "HEAD:work.txt"))
+	testenv.Git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+sha+",docs/adr/sub")
+	testenv.Git(t, dir, "update-index", "--add", "--cacheinfo", "100644,"+blob+",docs/adr/a\nb.md")
+	testenv.Git(t, dir, "commit", "-q", "-m", "entries")
+	main, head := refSide(dir, "main"), refSide(dir, "HEAD")
+	for _, f := range []string{"docs/adr/sub", "docs/adr/a\nb.md"} {
+		if a, ok := protectedFileAsk(f, main, head, "main protects it"); !ok || a.Unsignable == "" {
+			t.Errorf("%q: %v %+v", f, ok, a)
+		}
 	}
 }

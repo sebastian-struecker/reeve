@@ -11,7 +11,7 @@ import (
 // IsProtected: protected: names file, from the repo root, or a folder it is in.
 func (c *Config) IsProtected(file string) bool {
 	for _, p := range c.Protected {
-		if Covers(p, file) {
+		if Names(p, file) {
 			return true
 		}
 	}

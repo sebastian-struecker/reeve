@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -19,6 +20,13 @@ func Covers(target, file string) bool {
 		}
 	}
 	return target == "."
+}
+
+// Names reports whether target is file or one of its folders, as a plain
+// path, which may hold brackets (app/[id]), or as a glob. Both readings
+// count, so app/[id] also names app/i/….
+func Names(target, file string) bool {
+	return file == target || strings.HasPrefix(file, target+"/") || Covers(target, file)
 }
 
 // MatchesAny: one of the doublestar patterns matches path.

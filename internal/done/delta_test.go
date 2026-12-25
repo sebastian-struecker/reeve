@@ -119,7 +119,7 @@ func TestBriefPlan(t *testing.T) {
 		{"first review", reviewFacts{changed: true, sameReviewers: true}, briefFull, ""},
 		{"not carried onto main", reviewFacts{changed: true, reviewed: true}, briefFull, "the last reviewed state couldn't be carried onto the new main"},
 		{"reviewers changed", reviewFacts{changed: true, reviewed: true, carried: true}, briefFull, "the reviewers changed since the last review"},
-		{"a protected file changed on main", reviewFacts{changed: true, reviewed: true, carried: true, sameReviewers: true, protectedMoved: true}, briefFull, "main's protected files changed since the last review"},
+		{"a protected file changed", reviewFacts{changed: true, reviewed: true, carried: true, sameReviewers: true, protectedChanged: true}, briefFull, "the protected files changed since the last review"},
 		{"delta", reviewFacts{changed: true, reviewed: true, carried: true, sameReviewers: true}, briefDelta, ""},
 	} {
 		if kind, why := briefPlan(tc.f); kind != tc.kind || why != tc.why {

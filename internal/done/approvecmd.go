@@ -129,14 +129,14 @@ func testDeletesAsking(t target, targets []string) (asking, error) {
 }
 
 // testsUnder: main's test files the targets cover, each once; a target that
-// covers none is an error.
+// covers none is an error. The human sees every file before saying yes.
 func testsUnder(files, targets []string, isTest func(string) bool) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	for _, tg := range targets {
 		found := false
 		for _, f := range files {
-			if isTest(f) && under(tg, f) {
+			if isTest(f) && config.Names(tg, f) {
 				found = true
 				if !seen[f] {
 					seen[f] = true
@@ -149,13 +149,6 @@ func testsUnder(files, targets []string, isTest func(string) bool) ([]string, er
 		}
 	}
 	return out, nil
-}
-
-// under: target is file or one of its folders, as a plain path, which may
-// hold brackets (app/[id]), or as a glob. Both readings count, so app/[id]
-// also covers app/i/…; the human sees every file before saying yes.
-func under(target, file string) bool {
-	return file == target || strings.HasPrefix(file, target+"/") || config.Covers(target, file)
 }
 
 func coversNone(target string, files []string) error {

@@ -19,6 +19,7 @@ type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
 	Key    string // what an approval holds for
+	File   string // the changed file, if it is about one
 	// Terminal: the agent's session can't approve it, as a long change
 	// doesn't fit a prompt there.
 	Terminal bool
@@ -40,7 +41,7 @@ func signableAsk(part, detail string) ask {
 }
 
 func (r *run) recordAsks() {
-	r.asks = append(r.runFileAsks(), r.protectedFileAsks()...)
+	r.asks = r.fileAsks()
 	// Without a branch config (on main, or one that doesn't load: its step
 	// fails) only the edits to what main's checks run can ask.
 	if b, err := r.branchConfig(); err == nil && b != nil {
@@ -74,17 +75,14 @@ func checkOf(st slots.Step) check {
 	return check{st.Line.Dir, st.Line.Run, st.Name()}
 }
 
-// runFileAsks leaves out a line whose folder the branch removed: deleting
+// fileAsks are the edits to what main's checks run and to what it protects.
+// It leaves out a line whose folder the branch removed: deleting
 // a service is a change to the product, and its line no longer runs.
-func (r *run) runFileAsks() []ask {
+func (r *run) fileAsks() []ask {
 	checks := slices.DeleteFunc(mainChecks(r.settings.Settings), func(c check) bool { return r.gone(c.dir) })
-	mainRef := gitx.BranchRef(gitx.DefaultBranch)
-	return lineAsks(checks, refReader(r.root, mainRef), refReader(r.root, "HEAD"))
-}
-
-func (r *run) protectedFileAsks() []ask {
-	mainRef := gitx.BranchRef(gitx.DefaultBranch)
-	return protectedAsks(r.files, r.settings.IsProtected, refReader(r.root, mainRef), refReader(r.root, "HEAD"))
+	main, head := refSide(r.root, gitx.BranchRef(gitx.DefaultBranch)), refSide(r.root, "HEAD")
+	run := lineAsks(checks, main.read, head.read)
+	return withProtected(run, protectedPaths(r.files, r.settings.IsProtected), main, head)
 }
 
 // refReader reads committed files at ref, once each.

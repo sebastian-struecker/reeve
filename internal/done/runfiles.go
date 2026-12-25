@@ -85,13 +85,19 @@ func lineAsks(checks []check, main, head readAt) []ask {
 }
 
 func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
-	m, onMain := main(file)
-	h, onHead := head(file)
-	if onMain == onHead && (!onMain || runPart(file, m) == runPart(file, h)) {
-		return ask{}, false
-	}
 	steps = slices.Clone(steps)
 	sort.Strings(steps)
+	return fileAsk(file, main, head, runPart, "main's "+strings.Join(steps, ", ")+" run it")
+}
+
+// fileAsk is an edit to file, or ok false when the part of it that counts is
+// the same on both sides; why says what makes it main's to say.
+func fileAsk(file string, main, head readAt, part func(file string, data []byte) string, why string) (ask, bool) {
+	m, onMain := main(file)
+	h, onHead := head(file)
+	if onMain == onHead && (!onMain || part(file, m) == part(file, h)) {
+		return ask{}, false
+	}
 	how := "changed"
 	switch {
 	case !onHead:
@@ -99,10 +105,10 @@ func runFileAsk(file string, main, head readAt, steps []string) (ask, bool) {
 	case !onMain:
 		how = "added"
 	}
-	detail := fmt.Sprintf("%s %s on this branch, and main's %s run it", file, how, strings.Join(steps, ", "))
+	detail := fmt.Sprintf("%s %s on this branch, and %s", file, how, why)
 	// An approval holds for this change: main's content and the branch's.
 	// Another edit, or main changing the file, asks again.
-	run := &state.RunChange{File: file, Main: runPart(file, m), Branch: runPart(file, h)}
+	run := &state.RunChange{File: file, Main: part(file, m), Branch: part(file, h)}
 	key := strings.Join([]string{detail, run.Main, run.Branch}, "\x00")
 	// Terminal: too long for a prompt in the session. A signature may
 	// approve it where the approver can be shown exactly what the key holds.

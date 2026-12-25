@@ -10,10 +10,11 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/state"
 )
 
-// ask is a change that weakens main's checks, which only the human may
-// approve: an edit on the branch to a file one of main's command lines runs
-// (the branch's copy runs), or a line of main's the branch drops or
-// changes. A line new on the branch asks nothing.
+// ask is a change only the human may approve: one that weakens main's
+// checks (an edit on the branch to a file one of main's command lines runs,
+// as the branch's copy runs, or a line of main's the branch drops or
+// changes; a line new on the branch asks nothing), or an edit to a file
+// main protects.
 type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
@@ -39,7 +40,7 @@ func signableAsk(part, detail string) ask {
 }
 
 func (r *run) recordAsks() {
-	r.asks = r.runFileAsks()
+	r.asks = append(r.runFileAsks(), r.protectedFileAsks()...)
 	// Without a branch config (on main, or one that doesn't load: its step
 	// fails) only the edits to what main's checks run can ask.
 	if b, err := r.branchConfig(); err == nil && b != nil {
@@ -78,16 +79,21 @@ func checkOf(st slots.Step) check {
 func (r *run) runFileAsks() []ask {
 	checks := slices.DeleteFunc(mainChecks(r.settings.Settings), func(c check) bool { return r.gone(c.dir) })
 	mainRef := gitx.BranchRef(gitx.DefaultBranch)
-	return lineAsks(checks, r.refReader(mainRef), r.refReader("HEAD"))
+	return lineAsks(checks, refReader(r.root, mainRef), refReader(r.root, "HEAD"))
+}
+
+func (r *run) protectedFileAsks() []ask {
+	mainRef := gitx.BranchRef(gitx.DefaultBranch)
+	return protectedAsks(r.files, r.settings.IsProtected, refReader(r.root, mainRef), refReader(r.root, "HEAD"))
 }
 
 // refReader reads committed files at ref, once each.
-func (r *run) refReader(ref string) readAt {
+func refReader(root, ref string) readAt {
 	cache := map[string]*gitx.Object{}
 	return func(file string) ([]byte, bool) {
 		o, ok := cache[file]
 		if !ok {
-			objs, err := gitx.Objects(r.root, ref+":"+file)
+			objs, err := gitx.Objects(root, ref+":"+file)
 			if err == nil && len(objs) == 1 && objs[0].Type == "blob" {
 				o = &objs[0]
 			}

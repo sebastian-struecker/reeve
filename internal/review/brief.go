@@ -13,6 +13,7 @@ type Brief struct {
 	Delta              bool // Diff is the change since the last review
 	Earlier            []Answered
 	Dependencies       []string // the dependency files the change edits
+	Protected          []string // main's protected: paths, folders and globs
 }
 
 // Answered holds the builder's answer: "fixed", a reason for not fixing it, or
@@ -52,6 +53,7 @@ func (b Brief) Text() string {
 	b.intro(&s)
 	b.earlier(&s)
 	b.dependencies(&s)
+	b.protected(&s)
 	b.diff(&s)
 	s.WriteString("\n" + outputRules + "\n")
 	return s.String()
@@ -121,6 +123,15 @@ func (b Brief) dependencies(s *strings.Builder) {
 		return
 	}
 	fmt.Fprintf(s, "## Dependency files\n\nThis change edits %s. Check each dependency it adds, and report one (new-dependency) only when the change doesn't need it, or the repo already has something that does the same job; say which. A dependency the change needs is no finding, nor is a changed version.\n\n", strings.Join(b.Dependencies, ", "))
+}
+
+// protected asks the general lens to hold the change against what the human
+// decided for the repo; reeve itself asks them about an edit to the files.
+func (b Brief) protected(s *strings.Builder) {
+	if len(b.Protected) == 0 || b.Lens == "breaker" {
+		return
+	}
+	fmt.Fprintf(s, "## Protected files\n\nThe human decides what these say: `%s` (paths, folders or globs from the repo root). Read those that exist, and report code in this change that goes against one as spec-drift, naming the entry. An edit to one of them is no finding by itself: the human approves it.\n\n", strings.Join(b.Protected, "`, `"))
 }
 
 func (b Brief) diff(s *strings.Builder) {

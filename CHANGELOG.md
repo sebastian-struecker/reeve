@@ -18,6 +18,14 @@ versions, and each such change is listed here.
   With `approvals: session` it could report a prompt you never saw as
   allowed, and so keep an approval you never gave. A script that runs it
   still isn't seen.
+- Protect files that say what you decided: with `protected:
+  [DECISIONS.md]` on `main`, a branch that edits one waits for your
+  approval of the exact text, and the reviewers report code that goes
+  against one ([docs](docs/config.md#protected-files)). An older reeve
+  calls `protected:` an unknown key, so update it on every machine first.
+  Without the key, nothing changes.
+- `reeve approve` shows the diff of a changed file it asks about, such as a
+  Makefile, not only its name.
 - The rules an agent gets at session start no longer say things twice,
   and say what `approvals: off` changes and when a line added to
   `commands:` waits for the merge.

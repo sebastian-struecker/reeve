@@ -10,12 +10,15 @@ import (
 	"github.com/sebastian-struecker/reeve/internal/textx"
 )
 
-// branchConfigAsks gathers what weakenedAsks, testsAsk, reviewersAsk and
-// approvalsAsk compare: main's settings and the branch's own config, which
+// branchConfigAsks gathers what weakenedAsks, testsAsk, protectedAsk,
+// reviewersAsk, approvalsAsk and approversAsk compare: main's settings and the branch's own config, which
 // takes over once merged.
 func (r *run) branchConfigAsks(b *config.Config) []ask {
 	out := weakenedAsks(r.settings.Commands, b.Commands, r.gone)
 	if a, ok := testsAsk(r.settings.Tests, b.Tests); ok {
+		out = append(out, a)
+	}
+	if a, ok := protectedAsk(r.settings.Protected, b.Protected); ok {
 		out = append(out, a)
 	}
 	if a, ok := reviewersAsk(r.settings.Reviewers, branchReviewers(b)); ok {

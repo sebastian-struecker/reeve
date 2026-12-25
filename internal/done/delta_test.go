@@ -110,18 +110,19 @@ reviewers:
 func TestBriefPlan(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name                             string
-		changed, reviewed, carried, same bool
-		kind                             briefKind
-		why                              string
+		name string
+		f    reviewFacts
+		kind briefKind
+		why  string
 	}{
-		{"no change", false, true, true, true, briefNone, "no change against main"},
-		{"first review", true, false, false, true, briefFull, ""},
-		{"not carried onto main", true, true, false, false, briefFull, "the last reviewed state couldn't be carried onto the new main"},
-		{"reviewers changed", true, true, true, false, briefFull, "the reviewers changed since the last review"},
-		{"delta", true, true, true, true, briefDelta, ""},
+		{"no change", reviewFacts{reviewed: true, carried: true, sameReviewers: true}, briefNone, "no change against main"},
+		{"first review", reviewFacts{changed: true, sameReviewers: true}, briefFull, ""},
+		{"not carried onto main", reviewFacts{changed: true, reviewed: true}, briefFull, "the last reviewed state couldn't be carried onto the new main"},
+		{"reviewers changed", reviewFacts{changed: true, reviewed: true, carried: true}, briefFull, "the reviewers changed since the last review"},
+		{"a protected file changed on main", reviewFacts{changed: true, reviewed: true, carried: true, sameReviewers: true, protectedMoved: true}, briefFull, "main's protected files changed since the last review"},
+		{"delta", reviewFacts{changed: true, reviewed: true, carried: true, sameReviewers: true}, briefDelta, ""},
 	} {
-		if kind, why := briefPlan(tc.changed, tc.reviewed, tc.carried, tc.same); kind != tc.kind || why != tc.why {
+		if kind, why := briefPlan(tc.f); kind != tc.kind || why != tc.why {
 			t.Errorf("%s: %d %q", tc.name, kind, why)
 		}
 	}

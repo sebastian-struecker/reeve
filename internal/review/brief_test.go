@@ -198,3 +198,20 @@ func TestBriefAsksAboutDependencies(t *testing.T) {
 		})
 	}
 }
+
+// Only the general lens weighs a change against what the human decided; the
+// breaker reports what it can prove with a test.
+func TestProtectedFiles(t *testing.T) {
+	t.Parallel()
+	b := Brief{Lens: "general", Protected: []string{"DECISIONS.md", "docs/adr"}}
+	if s := b.Text(); !strings.Contains(s, "## Protected files\n\n") || !strings.Contains(s, "`DECISIONS.md`, `docs/adr`") {
+		t.Errorf("general:\n%s", s)
+	}
+	b.Lens = "breaker"
+	if strings.Contains(b.Text(), "Protected files") {
+		t.Error("the breaker gets them")
+	}
+	if strings.Contains(Brief{}.Text(), "Protected files") {
+		t.Error("none protected, still a section")
+	}
+}

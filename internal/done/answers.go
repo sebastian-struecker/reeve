@@ -22,6 +22,7 @@ type store struct {
 		Head      string   `json:"head"`
 		Main      string   `json:"main"`
 		Reviewers []string `json:"reviewers"`
+		Protected []string `json:"protected,omitempty"` // main's protected: then
 	} `json:"reviewed"`
 	Findings []review.Finding `json:"findings"`
 }

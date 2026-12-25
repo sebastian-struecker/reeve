@@ -29,7 +29,7 @@ func (r *run) recordTestDeletes() error {
 		return err
 	}
 	r.testDeletes = testDeletes(dels, r.settings.IsTestFile)
-	main := r.refReader(r.mainSHA)
+	main := refReader(r.root, r.mainSHA)
 	r.testsOnMain = map[string][]byte{}
 	for _, f := range r.testDeletes {
 		r.testsOnMain[f], _ = main(f)

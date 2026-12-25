@@ -163,11 +163,11 @@ func TestUnaskedNotes(t *testing.T) {
 	}{
 		{"nothing", nil, nil, nil},
 		{"asks", oneAsk, nil, []string{
-			"changes to what the checks run, not asked (approvals: off): Makefile changed on this branch, and main's test (make) run it"}},
+			"changes to the checks, the rules or a protected file, not asked (approvals: off): Makefile changed on this branch, and main's test (make) run it"}},
 		{"test deletions", nil, []string{"a_test.go", "b_test.go"}, []string{
 			"this branch deletes 2 test files main has, not asked (approvals: off): a_test.go, b_test.go"}},
 		{"both", oneAsk, []string{"a_test.go"}, []string{
-			"changes to what the checks run, not asked (approvals: off): Makefile changed on this branch, and main's test (make) run it",
+			"changes to the checks, the rules or a protected file, not asked (approvals: off): Makefile changed on this branch, and main's test (make) run it",
 			"this branch deletes 1 test file main has, not asked (approvals: off): a_test.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -237,7 +237,7 @@ func TestParts(t *testing.T) {
 func TestView(t *testing.T) {
 	t.Parallel()
 	got := view(allItems(oneAsk, []string{"x/a_test.go\x1b"}, []secrets.Hit{oneHit}))
-	want := "\nChanges to what the checks run:\n  Makefile changed on this branch, and main's test (make) run it\n" +
+	want := "\nChanges to the checks, the rules or a protected file:\n  Makefile changed on this branch, and main's test (make) run it\n" +
 		"\nTest files main has that this branch deletes or renames away:\n  x/a_test.go\\x1b\n" +
 		"\nPossible secrets this branch adds (approve only false positives):\n  a.json:3: aws-access-key\n"
 	if got != want {

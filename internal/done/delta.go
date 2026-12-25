@@ -11,9 +11,11 @@ import (
 // the last review plus the earlier findings and answers. A nil brief comes
 // with the reason there is nothing to review.
 func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, string, error) {
-	base, carried := r.reviewedOnMain(st)
-	same := strings.Join(st.Reviewed.Reviewers, "\n") == strings.Join(r.reviewerKeys(), "\n")
-	kind, why := briefPlan(len(r.files) > 0, st.Reviewed.Head != "", carried, same)
+	facts, base, err := r.reviewFacts(st)
+	if err != nil {
+		return nil, "", err
+	}
+	kind, why := briefPlan(facts)
 	if kind == briefNone {
 		return nil, why, nil
 	}
@@ -49,6 +51,31 @@ func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, 
 	return b, "", nil
 }
 
+// reviewFacts are what briefPlan decides on.
+type reviewFacts struct {
+	changed        bool // the branch changes something against main
+	reviewed       bool // there was a review
+	carried        bool // what it covered could be put onto today's main
+	sameReviewers  bool
+	protectedMoved bool // main's protected files changed since
+}
+
+// reviewFacts also gives the state last reviewed, on today's main, when it
+// could be carried.
+func (r *run) reviewFacts(st *store) (reviewFacts, string, error) {
+	base, carried := r.reviewedOnMain(st)
+	f := reviewFacts{
+		changed: len(r.files) > 0, reviewed: st.Reviewed.Head != "", carried: carried,
+		sameReviewers: strings.Join(st.Reviewed.Reviewers, "\n") == strings.Join(r.reviewerKeys(), "\n"),
+	}
+	if !carried {
+		return f, "", nil
+	}
+	var err error
+	f.protectedMoved, err = r.protectedMoved(st)
+	return f, base, err
+}
+
 type briefKind int
 
 const (
@@ -59,16 +86,18 @@ const (
 
 // briefPlan picks the review: none (why says so), the whole diff (why says
 // why again, empty for a first review) or the delta since the last one.
-func briefPlan(changed, reviewed, carried, sameReviewers bool) (briefKind, string) {
+func briefPlan(f reviewFacts) (briefKind, string) {
 	switch {
-	case !changed:
+	case !f.changed:
 		return briefNone, "no change against main"
-	case !reviewed:
+	case !f.reviewed:
 		return briefFull, ""
-	case !carried:
+	case !f.carried:
 		return briefFull, "the last reviewed state couldn't be carried onto the new main"
-	case !sameReviewers:
+	case !f.sameReviewers:
 		return briefFull, "the reviewers changed since the last review"
+	case f.protectedMoved:
+		return briefFull, "main's protected files changed since the last review"
 	}
 	return briefDelta, ""
 }

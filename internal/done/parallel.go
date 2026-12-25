@@ -139,7 +139,7 @@ func (r *run) brief() (*review.Brief, error) {
 		return nil, err
 	}
 	slug := strings.TrimPrefix(r.branch, r.typ+"/")
-	return &review.Brief{Branch: r.branch, Slug: slug, Type: r.typ, Commits: log,
+	return &review.Brief{Branch: r.branch, Slug: slug, Type: r.typ, Commits: log, Protected: r.settings.Protected,
 		Dependencies: dependencyEdits(addedOrChanged(r.files))}, nil
 }
 

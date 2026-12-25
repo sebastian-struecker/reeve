@@ -72,7 +72,10 @@ type Config struct {
 	Commands  Commands    `yaml:"commands,omitempty"`
 	// Tests are the globs, from the repo root, of the files the guards
 	// treat as tests.
-	Tests     []string          `yaml:"tests,omitempty"`
+	Tests []string `yaml:"tests,omitempty"`
+	// Protected are the files, as paths, folders or globs from the repo
+	// root, whose edits on a branch the human approves.
+	Protected []string          `yaml:"protected,omitempty"`
 	Bare      map[string]string `yaml:"bare,omitempty"` // blocked command → redirect
 	Reviewers []Reviewer        `yaml:"reviewers,omitempty"`
 	// Approvers are the keys whose signature approves what waits (reeve
@@ -170,6 +173,11 @@ func checkConfig(name string, c *Config, raw map[string]any) error {
 	for _, p := range c.Tests {
 		if err := ValidateTestPattern(p); err != nil {
 			return fmt.Errorf("%s: tests: %w", name, err)
+		}
+	}
+	for _, p := range c.Protected {
+		if err := validateProtected(p); err != nil {
+			return fmt.Errorf("%s: protected: %w", name, err)
 		}
 	}
 	if err := checkApprovers(c.Approvers); err != nil {

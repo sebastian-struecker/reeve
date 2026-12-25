@@ -188,7 +188,7 @@ func printLines(w io.Writer, lines []string) {
 func view(items []state.Item) string {
 	var b strings.Builder
 	for _, sec := range []struct{ kind, title string }{
-		{state.ItemAsk, "Changes to what the checks run:"},
+		{state.ItemAsk, "Changes to the checks, the rules or a protected file:"},
 		{state.ItemTest, "Test files main has that this branch deletes or renames away:"},
 		{state.ItemSecret, "Possible secrets this branch adds (approve only false positives):"},
 	} {

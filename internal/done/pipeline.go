@@ -203,7 +203,8 @@ func holdPassLine(lines []string, pending bool) (now, held []string) {
 func (r *run) saveFindings(st *store, answers map[string]string, found []review.Finding, reviewed bool, readable map[string]bool) error {
 	cleared := mergeFindings(st, answers, found, readable)
 	if reviewed {
-		st.Reviewed.Head, st.Reviewed.Main, st.Reviewed.Reviewers = r.headSHA, r.mainSHA, r.reviewerKeys()
+		st.Reviewed.Head, st.Reviewed.Main = r.headSHA, r.mainSHA
+		st.Reviewed.Reviewers, st.Reviewed.Protected = r.reviewerKeys(), r.settings.Protected
 	}
 	if err := state.WriteJSON(r.work.Review(r.branch), st); err != nil {
 		return err

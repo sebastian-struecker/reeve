@@ -245,8 +245,12 @@ func confirm(o ApproveOptions, t target, approved []state.Approval, a asking) (i
 	if !o.TTY {
 		return ExitFail, errNoTerminal
 	}
+	diffs, err := fileDiffs(t.root, t.tip, waiting)
+	if err != nil {
+		return ExitFail, err
+	}
 	fmt.Fprintln(o.Stdout, a.header)
-	fmt.Fprint(o.Stdout, view(waiting))
+	fmt.Fprint(o.Stdout, view(waiting), diffs)
 	prompt := fmt.Sprintf("\nApprove %s on %s? [y/N] ", parts(waiting), t.branch)
 	if !runx.Yes(runx.Ask(bufio.NewReader(o.Stdin), o.Stdout, prompt)) {
 		fmt.Fprintln(o.Stdout, "Not approved; nothing was kept.")

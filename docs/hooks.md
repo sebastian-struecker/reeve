@@ -29,8 +29,9 @@ blocks a tool call, except one that keeps the guards from checking it:
 that call is denied, as one reeve can't read is.
 
 - **Guards** block `git push` (work ends with `reeve done`), skipping git
-  hooks, the human-only flags and commands, and any command the repo
-  lists under `bare:`. They also block turning git's hooks off: git settings
+  hooks, the human-only flags and commands, `reeve hook` itself (what it
+  reads counts as what the tool did and what you answered), and any
+  command the repo lists under `bare:`. They also block turning git's hooks off: git settings
   that skip hooks or redefine a command (`core.hooksPath`, `alias.*`,
   `reeve.*`, also through `-c`), changing which remote git asks for `main`
   or how it reaches it (`git remote add`, `set-url`, `rename`, `remove`;

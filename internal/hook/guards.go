@@ -29,6 +29,10 @@ func reasonHumanCommand(cmd string) string {
 	return fmt.Sprintf("reeve: `%s` is human-only. Ask the human to run it in their own terminal.", cmd) + reportAndStop
 }
 
+func reasonHookCommand() string {
+	return "reeve: `reeve hook` is only for your tool's plugin: what it reads counts as what the tool did and what the human answered. Work with reeve's other commands." + reportAndStop
+}
+
 func reasonBare(cmd, redirect string) string {
 	if strings.TrimSpace(redirect) == "" {
 		redirect = "Use `reeve test` instead."
@@ -71,6 +75,11 @@ func policyGuards(s *config.Settings, w []string) string {
 		if sub, _ := gitSub(w[1:]); sub == "push" {
 			return reasonPush()
 		}
+	}
+	// Not in guards.human_only: reeve refuses those to every process under
+	// the agent's tool, and the plugin's own hooks are such processes.
+	if matchCommand(w, "reeve hook") {
+		return reasonHookCommand()
 	}
 	for _, hc := range s.Guards.HumanOnly.Commands {
 		if matchCommand(w, hc) {

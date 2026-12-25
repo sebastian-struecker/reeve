@@ -14,6 +14,9 @@ versions, and each such change is listed here.
 - The guard for test files no longer loses its place after a `cd` in a
   subshell: `(cd sub && make); rm a_test.go` is checked in the folder
   the `rm` runs in.
+- An agent can't run `reeve hook` itself any more. With `approvals:
+  session` it could report a prompt you never saw as allowed, and so keep
+  an approval you never gave.
 - The rules an agent gets at session start no longer say things twice,
   and say what `approvals: off` changes and when a line added to
   `commands:` waits for the merge.

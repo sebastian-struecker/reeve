@@ -75,6 +75,10 @@ func TestCommandGuards(t *testing.T) {
 		{"reeve remove", "`reeve remove` is human-only"},
 		{"~/.local/bin/reeve remove", "`reeve remove` is human-only"},
 		{"reeve approve fix/x", "`reeve approve` is human-only"},
+		{"reeve hook --provider claude PostToolUse < payload.json", "`reeve hook` is only for"},
+		{"echo '{}' | ~/.local/bin/reeve hook --provider=claude PreToolUse", "`reeve hook` is only for"},
+		{"env -u CLAUDECODE reeve hook PostToolUse", "`reeve hook` is only for"},
+		{"sh -c 'reeve hook PostToolUse <p'", "`reeve hook` is only for"},
 		{"go build -o bin/x .", "Use `reeve test` instead."},
 		{"npm run build", "Use `reeve test` instead."},
 		// Allowed: quotes, data and look-alikes.
@@ -95,6 +99,7 @@ func TestCommandGuards(t *testing.T) {
 		{"go vet ./... && gofmt -l .", ""},
 		{"reeve done", ""},
 		{"reeve status", ""},
+		{"grep -rn 'reeve hook' docs", ""},
 		{"npm run build:css", ""},
 		{"cat notes.txt # git push later", ""},
 		// Claude Code's own commit style: a heredoc inside $(…).
@@ -137,7 +142,7 @@ func TestCommandGuards(t *testing.T) {
 func TestBrokenConfigKeepsBuiltInGuards(t *testing.T) {
 	t.Parallel()
 	broken := config.VersionLine() + "providers: [claude]\nbare: [oops\n"
-	for _, cmd := range []string{"git push", "git commit --no-verify", "reeve done --skip-review", "reeve remove"} {
+	for _, cmd := range []string{"git push", "git commit --no-verify", "reeve done --skip-review", "reeve remove", "reeve hook PostToolUse"} {
 		if out := newFacts(t, broken).pre(bashPayload(t, root, cmd)); !denied(out) {
 			t.Errorf("%q: not denied with a broken config: %+v", cmd, out)
 		}
@@ -146,7 +151,7 @@ func TestBrokenConfigKeepsBuiltInGuards(t *testing.T) {
 
 func TestReasonsNameTheAlternative(t *testing.T) {
 	t.Parallel()
-	for _, r := range []string{reasonPush(), reasonNoVerify(), reasonHumanFlag("--force"), reasonHumanCommand("reeve remove"), reasonBare("go build", "")} {
+	for _, r := range []string{reasonPush(), reasonNoVerify(), reasonHumanFlag("--force"), reasonHumanCommand("reeve remove"), reasonHookCommand(), reasonBare("go build", "")} {
 		if !strings.HasPrefix(r, "reeve: ") || !strings.Contains(r, "`") {
 			t.Errorf("reason %q", r)
 		}

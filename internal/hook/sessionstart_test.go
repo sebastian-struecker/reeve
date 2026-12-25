@@ -41,7 +41,7 @@ func TestSessionStartGivesTheRules(t *testing.T) {
 func TestRulesSayHowToFinish(t *testing.T) {
 	t.Parallel()
 	rules := claudeRules()
-	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "Answer each review finding with `reeve answer`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, including the `reeve approve` command, and stop", "`reeve approve --in-session` command, run exactly that instead of stopping", "Never run `reeve approve` any other way", "`git push`", "`--no-verify`", "a test file that exists on main"} {
+	for _, want := range []string{"`reeve start <slug> --type", "never in the main checkout", "`reeve done`", "`reeve answer <id> fixed`", "10-minute timeout", "`timeout: 600000`", "exits with code 3", "report what it printed, including the `reeve approve` command, and stop", "`reeve approve --in-session` command, run exactly that instead of stopping", "still needs the same approval, report it and stop", "Never run `reeve approve` any other way", "`git push`", "`--no-verify`", "a test file that exists on main"} {
 		if !strings.Contains(rules, want) {
 			t.Errorf("rules lack %q", want)
 		}

@@ -14,9 +14,12 @@ versions, and each such change is listed here.
 - The guard for test files no longer loses its place after a `cd` in a
   subshell: `(cd sub && make); rm a_test.go` is checked in the folder
   the `rm` runs in.
-- The rules an agent gets at session start are about a sixth shorter.
+- The rules an agent gets at session start are shorter.
   They drop only what they said twice, or what `reeve done` or a block
   says when it matters.
+- With `approvals: session`, the rules and `/reeve:done` no longer tell
+  the agent to stop, or never to run `reeve approve`, when `reeve done`
+  names the `reeve approve --in-session` command that asks you.
 
 ## 0.28.0
 

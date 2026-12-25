@@ -37,7 +37,7 @@ reviewers:
 | `approvals`     | `ask` (the default), `session` or `off`; see [What a branch may change](#what-a-branch-may-change) and [Approving in the session](#approving-in-the-session). |
 | `commands`      | The checks below. |
 | `tests`         | Your test files, as globs from the repo root; see [stacks.md](stacks.md#test-files). |
-| `protected`     | Files whose edits on a branch wait for you, as paths, folders or globs from the repo root; see [Protected files](#protected-files). |
+| `decisions`     | The files that hold what you decided for the repo, as paths, folders or globs from the repo root; see [Decisions](#decisions). |
 | `bare`          | Commands the agent must not run (`go build` blocks `go build ./...`), each with what to use instead. |
 | `reviewers`     | Who reviews in `reeve done`; see [Reviewers](#reviewers). |
 | `approvers`     | Services whose signature approves what waits, each a `name` and an ed25519 public `key`; see [Approving from another device](#approving-from-another-device). |
@@ -101,12 +101,13 @@ the same problem gets the same kind on every branch: `bug`,
 `resource-leak`, `untested-behaviour`, `weak-test`,
 `missing-regression-test`, `flaky-test`, `timing-hack`, `workaround`,
 `unclear-code`, `comment-noise`, `stale-doc`, `convention`,
-`out-of-scope-change`, `spec-drift`, `behaviour-change`, `symptom-fix`,
+`out-of-scope-change`, `spec-drift`, `against-decision`, `behaviour-change`, `symptom-fix`,
 `new-dependency` and `other`. reeve maps a few common variants (such as
 `missing-error-check`) to their kind, and any other kind to `other`.
 
 Each finding blocks the push until it has an answer:
-`reeve answer <id> fixed` or `reeve answer <id> "why not"`. The next
+`reeve answer <id> fixed` or `reeve answer <id> "why not"` (for
+`against-decision`, the "why not" goes to you; see [Decisions](#decisions)). The next
 review sees each earlier finding with its id and answer. When an answer
 doesn't hold, the reviewer raises that finding again by its id
 (`"again": "<id>"`): it keeps the id, takes the new text, loses its answer,
@@ -118,29 +119,16 @@ them, each with its reason, for the pull request's description, and keeps it
 in `.git/reeve/declined-<branch>.md` (for `gh pr create --body-file`), so
 whoever reviews the pull request sees what the agent chose not to fix.
 
-## Protected files
+## Decisions
 
-Some files say what you decided for the repo: a list of decisions, a spec,
-an `AGENTS.md`. `protected:` on `main` names them, as paths, folders or
-globs from the repo root:
+Agents decide things while they work, and the ones that are hard to undo
+should be yours. Keep them in a file, and name it in `decisions:` on
+`main`, as paths, folders or globs from the repo root (a folder of ADRs
+works too):
 
 ```yaml
-protected: [DECISIONS.md, docs/adr]
+decisions: [DECISIONS.md]
 ```
-
-- An agent may write in one, but `reeve done` asks you before the push:
-  about an edit, a new file, a deletion and a rename. You approve the exact
-  text, which `reeve approve` shows as a diff.
-- The general lens reads them and reports code that goes against one
-  (`spec-drift`), a finding like any other. The breaker doesn't.
-- When one of them changes, on `main` or on the branch, or `main`'s
-  `protected:` does, the next `reeve done` on a branch reviews the whole
-  change again, not only what is new.
-
-The name must match exactly: `DECISIONS.md` is the one at the root,
-`**/DECISIONS.md` every one. A path with brackets (`app/[id]/RULES.md`)
-counts both as written and as a glob. reeve doesn't care what a file says. For
-decisions, this is enough:
 
 ```markdown
 ## Storage
@@ -148,6 +136,27 @@ decisions, this is enough:
 - SQLite, no server. Because: one user, one machine.
   Revisit when: a second user needs it.
 ```
+
+- **Before and while it works**, the session's rules tell the agent to read
+  the file, to ask you before a deep decision (one that is risky or
+  expensive to undo after the merge) and stop until you answer, and to
+  write down what you decided. These are instructions: reeve doesn't catch
+  an agent that decides something deep and says nothing.
+- **An edit to the file**, a new one, a deletion or a rename waits for you
+  in `reeve done`. You approve the exact text, which `reeve approve` shows
+  as a diff.
+- **Code that goes against an entry** is a finding (`against-decision`) of
+  the general lens. The agent can fix it. Its reason for leaving it waits
+  for you like any other approval, and its `fixed` counts only once a
+  review has seen the change and not raised the finding again.
+- **When the file changes**, on `main` or on the branch, or `main`'s
+  `decisions:` does, the next `reeve done` on a branch reviews the whole
+  change again, not only what is new.
+
+The name must match exactly: `DECISIONS.md` is the one at the root,
+`**/DECISIONS.md` every one. A path with brackets (`app/[id]/RULES.md`)
+counts both as written and as a glob. Without `reviewers:` nothing checks the code
+against the file; edits to it still wait for you.
 
 ## What a branch may change
 
@@ -157,9 +166,11 @@ you before a branch:
 - drops or changes a line that `main`'s `commands:` sets, its `dir:`
   included;
 - drops a glob from `main`'s `tests:`;
-- edits, adds or deletes a file `main`'s `protected:` names, or drops an
+- edits, adds or deletes a file `main`'s `decisions:` names, or drops an
   entry from it;
-- changes a file one of those lines runs: the Makefile or justfile in
+- goes against one of those decisions, where the agent gives a reason
+  instead of a fix;
+- changes a file one of `main`'s lines runs: the Makefile or justfile in
   its folder, its `package.json` scripts, or a script file it names
   ([stacks.md](stacks.md#approval) says how reeve finds them);
 - drops or changes a reviewer `main` has (its `run` or `lens`), counting
@@ -172,7 +183,7 @@ you before a branch:
 Adding a line, a glob, a path or a reviewer asks nothing. An added `commands:` line
 runs on the branch straight away, unless the branch also drops or changes
 one of main's lines in that slot (other than one whose folder it deleted);
-an added glob or `protected:` entry counts once merged. Other edits under `.reeve/` ask
+an added glob or `decisions:` entry counts once merged. Other edits under `.reeve/` ask
 nothing; the reviewers see them in the diff like any other change.
 
 An added line can't skip or soften one of main's, but it runs with the same
@@ -196,7 +207,7 @@ for the command (7 minutes in Claude Code) and then pushes, unless the
 branch moved meanwhile. Past that, or when you run `reeve done` yourself,
 it exits 3 and the next `reeve done` pushes.
 
-For an edited file a check runs, or a protected one, it also shows the
+For an edited file a check runs, or one that holds decisions, it also shows the
 diff against `main` (of a file over 64 KiB, one that isn't text, or a
 submodule, the `git diff` command to see it).
 
@@ -249,12 +260,13 @@ call has run, so a command run any other way approves nothing, and one
 prompt approves once.
 
 It covers deleted test files, dropped or changed `commands:` lines, test
-globs, `protected:` entries and reviewers, and possible secrets. A test file can also be
+globs, `decisions:` entries and reviewers, code that goes against a
+decision, and possible secrets. A test file can also be
 approved before it is deleted, when the deletion can't wait for a
 `reeve done` (the old test breaks the commit, say): the hook blocks the
 agent's delete, adds it to what waits, and names the same kind of command;
 once you allowed it, the delete goes through. A change to a file a check
-runs (a Makefile, a script) or to a protected file is too long for a prompt, and a change to
+runs (a Makefile, a script) or to a decisions file is too long for a prompt, and a change to
 `approvals:` is about the approvals themselves: those still need
 `reeve approve <branch>` in your terminal, and `reeve done` says so.
 
@@ -300,7 +312,7 @@ process tree):
 2. `reeve pending --json <branch>` prints it: the branch, the commit
    checked (`head`, and `current` while the branch is still there), an
    `id`, and each item: its `key`, `kind`, `summary`, whether it is
-   `signable`, and for a changed file a check runs or a protected one, the
+   `signable`, and for a changed file a check runs or one that holds decisions, the
    change. Anyone
    may run it; it changes nothing.
 3. On yes, the service signs:
@@ -350,15 +362,15 @@ it pushes.
 
 A signature covers deleted test files (the guard's block before a
 deletion adds it to what waits, too), dropped or changed `commands:`
-lines, dropped test globs and `protected:` entries, dropped or changed
-reviewers, possible secrets, and changed files a check runs or `main`
-protects. It never covers a change to
+lines, dropped test globs and `decisions:` entries, dropped or changed
+reviewers, code that goes against a decision, possible secrets, and changed files a check runs or
+that hold decisions. It never covers a change to
 `approvals:` or `approvers:`, which is about who approves: `reeve pending`
 marks those, and they need `reeve approve <branch>` in your terminal.
 
 #### A changed file
 
-For a changed file one of `main`'s lines runs, or a protected one, the item's `run` holds
+For a changed file one of `main`'s lines runs, or one that holds decisions, the item's `run` holds
 what reeve compares of each copy, for the service to show as a diff:
 `run.main` and `run.branch`, the whole file or a `package.json`'s
 `scripts` value as its JSON text, `""` where that side has none.
@@ -366,7 +378,7 @@ what reeve compares of each copy, for the service to show as a diff:
 in lowercase hex `sha256("ask" NUL shown NUL run.main NUL run.branch)`
 over the UTF-8 bytes, NUL being a zero byte; a signer of your own must
 check the same. Where either copy is over 64 KiB, isn't UTF-8 text, or
-holds a NUL byte, or a protected path is a submodule or has a line break in
+holds a NUL byte, or a path that holds decisions is a submodule or has a line break in
 its name, the item has no `run`, isn't signable, and says why in
 `unsignable`; approve it in your terminal. The session never approves a
 changed file: it is too long for a prompt.

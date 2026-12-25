@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/hook"
 	"github.com/sebastian-struecker/reeve/internal/provider"
 )
@@ -28,6 +29,10 @@ func runRules(_ host, dir string, args []string, stdout, stderr io.Writer) int {
 			return usageErr(stderr, "rules", fmt.Sprintf("provider %q is not one of %s", *id, strings.Join(provider.IDs(), ", ")))
 		}
 	}
-	fmt.Fprint(stdout, hook.Rules(p))
+	var decisions []string
+	if l, err := config.Load(dir); err == nil { // outside a repo, the rules alone
+		decisions = l.Decisions
+	}
+	fmt.Fprint(stdout, hook.Rules(p, decisions))
 	return exitOK
 }

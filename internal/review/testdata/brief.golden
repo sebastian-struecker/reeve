@@ -41,6 +41,7 @@ kind is one of these; pick the closest, and other only when none fits:
 - convention: goes against the repo's own conventions
 - out-of-scope-change: more than the task asks for
 - spec-drift: the change and the task, plan or spec disagree
+- against-decision: goes against an entry in the repo's decisions files, where the brief names them
 - behaviour-change: a chore that changes behaviour
 - symptom-fix: a fix for the symptom, not the cause
 - new-dependency: a dependency the change doesn't need, or one the repo already has

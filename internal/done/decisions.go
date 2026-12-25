@@ -22,35 +22,35 @@ func refSide(root, ref string) side {
 	return side{refReader(root, ref), func(file string) string { return gitx.EntryID(root, ref, file) }}
 }
 
-// protectedPaths: a rename is a delete plus an add here, so moving a file
+// decisionPaths: a rename is a delete plus an add here, so moving a file
 // away counts too.
-func protectedPaths(files []gitx.FileStatus, isProtected func(string) bool) []string {
+func decisionPaths(files []gitx.FileStatus, isDecision func(string) bool) []string {
 	var out []string
 	for _, f := range files {
-		if isProtected(f.Path) {
+		if isDecision(f.Path) {
 			out = append(out, f.Path)
 		}
 	}
 	return out
 }
 
-// withProtected adds the edits to the protected files to those of the files
+// withDecisions adds the edits to the decisions files to those of the files
 // main's checks run. A file that is both asks once, for its whole text.
-func withProtected(run []ask, protected []string, main, head side) []ask {
-	for _, f := range protected {
+func withDecisions(run []ask, decisions []string, main, head side) []ask {
+	for _, f := range decisions {
 		same := func(a ask) bool { return a.File == f }
-		why := "main protects it"
+		why := "it holds decisions"
 		if slices.ContainsFunc(run, same) {
-			why = "main protects it and its checks run it"
+			why = "it holds decisions and main's checks run it"
 		}
-		if a, ok := protectedFileAsk(f, main, head, why); ok {
+		if a, ok := decisionFileAsk(f, main, head, why); ok {
 			run = append(slices.DeleteFunc(run, same), a)
 		}
 	}
 	return run
 }
 
-func protectedFileAsk(file string, main, head side, why string) (ask, bool) {
+func decisionFileAsk(file string, main, head side, why string) (ask, bool) {
 	if unreadable(file, main) || unreadable(file, head) {
 		return entryAsk(file, main.id(file), head.id(file), why)
 	}
@@ -79,9 +79,9 @@ func entryAsk(file, mainID, headID, why string) (ask, bool) {
 
 func wholeFile(_ string, data []byte) string { return string(data) }
 
-// protectedAsk: an entry the branch drops from protected: stops protecting
+// decisionsAsk: an entry the branch drops from decisions: stops guarding
 // its files once merged. Adding one asks nothing.
-func protectedAsk(main, branch []string) (ask, bool) {
+func decisionsAsk(main, branch []string) (ask, bool) {
 	var dropped []string
 	for _, p := range main {
 		if !slices.Contains(branch, p) {
@@ -91,19 +91,19 @@ func protectedAsk(main, branch []string) (ask, bool) {
 	if len(dropped) == 0 {
 		return ask{}, false
 	}
-	return signableAsk("the change to protected",
-		fmt.Sprintf("protected: %s dropped on this branch; a branch may edit its files without asking once merged", strings.Join(dropped, ", "))), true
+	return signableAsk("the change to decisions",
+		fmt.Sprintf("decisions: %s dropped on this branch; a branch may edit its files without asking once merged", strings.Join(dropped, ", "))), true
 }
 
-// protectedChanged: the protected files, or which files main protects, aren't
+// decisionsChanged: the decisions, or which files hold them, aren't
 // what the last review held the change against. base is the state it
 // reviewed, on today's main: the reviewers read the branch's copy, so taking
 // back an edit to one matters as much as a change on main.
-func (r *run) protectedChanged(st *store, base string) (bool, error) {
-	if !slices.Equal(st.Reviewed.Protected, r.settings.Protected) {
+func (r *run) decisionsChanged(st *store, base string) (bool, error) {
+	if !slices.Equal(st.Reviewed.Decisions, r.settings.Decisions) {
 		return true, nil
 	}
-	if len(r.settings.Protected) == 0 {
+	if len(r.settings.Decisions) == 0 {
 		return false, nil
 	}
 	for _, d := range [][2]string{{st.Reviewed.Main, r.mainSHA}, {base, "HEAD"}} {
@@ -111,7 +111,7 @@ func (r *run) protectedChanged(st *store, base string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if len(protectedPaths(files, r.settings.IsProtected)) > 0 {
+		if len(decisionPaths(files, r.settings.IsDecision)) > 0 {
 			return true, nil
 		}
 	}

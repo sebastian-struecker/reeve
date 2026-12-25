@@ -23,16 +23,16 @@ func sideOf(files, entries map[string]string) side {
 	}}
 }
 
-func TestProtectedPaths(t *testing.T) {
+func TestDecisionPaths(t *testing.T) {
 	t.Parallel()
-	c := &config.Config{Protected: []string{"DECISIONS.md", "docs/adr"}}
-	got := protectedPaths([]gitx.FileStatus{{Status: 'M', Path: "main.go"}, {Status: 'D', Path: "DECISIONS.md"}, {Status: 'A', Path: "docs/adr/2.md"}}, c.IsProtected)
+	c := &config.Config{Decisions: []string{"DECISIONS.md", "docs/adr"}}
+	got := decisionPaths([]gitx.FileStatus{{Status: 'M', Path: "main.go"}, {Status: 'D', Path: "DECISIONS.md"}, {Status: 'A', Path: "docs/adr/2.md"}}, c.IsDecision)
 	if !slices.Equal(got, []string{"DECISIONS.md", "docs/adr/2.md"}) {
 		t.Errorf("got %q", got)
 	}
 }
 
-func TestProtectedFileAsk(t *testing.T) {
+func TestDecisionFileAsk(t *testing.T) {
 	t.Parallel()
 	type m = map[string]string
 	for _, tc := range []struct {
@@ -53,14 +53,14 @@ func TestProtectedFileAsk(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			a, ok := protectedFileAsk(tc.file, sideOf(tc.main, tc.mainEntry), sideOf(tc.head, tc.headEnt), "main protects it")
+			a, ok := decisionFileAsk(tc.file, sideOf(tc.main, tc.mainEntry), sideOf(tc.head, tc.headEnt), "it holds decisions")
 			if ok != (tc.want != "") {
 				t.Fatalf("asks: %v %+v", ok, a)
 			}
 			if !ok {
 				return
 			}
-			if a.Detail != tc.want+" on this branch, and main protects it" {
+			if a.Detail != tc.want+" on this branch, and it holds decisions" {
 				t.Errorf("detail %q", a.Detail)
 			}
 			if !a.Terminal || a.Signable != tc.text || (a.Run != nil) != tc.text || (a.Unsignable == "") != tc.text {
@@ -73,15 +73,15 @@ func TestProtectedFileAsk(t *testing.T) {
 // An approval of one submodule commit must not hold for another.
 func TestEntryAskHoldsForItsID(t *testing.T) {
 	t.Parallel()
-	one, _ := entryAsk("adr", "", "1", "main protects it")
-	two, _ := entryAsk("adr", "", "2", "main protects it")
+	one, _ := entryAsk("adr", "", "1", "it holds decisions")
+	two, _ := entryAsk("adr", "", "2", "it holds decisions")
 	if one.Key == two.Key {
 		t.Errorf("one key for two commits: %q", one.Key)
 	}
 }
 
-// A file main both runs and protects asks once, for its whole text.
-func TestWithProtected(t *testing.T) {
+// A decisions file main also runs asks once, for its whole text.
+func TestWithDecisions(t *testing.T) {
 	t.Parallel()
 	files := func(v string) map[string]string {
 		return map[string]string{"package.json": `{"version": "` + v + `", "scripts": {"test": "` + v + `"}}`, "Makefile": v}
@@ -89,38 +89,38 @@ func TestWithProtected(t *testing.T) {
 	main, head := sideOf(files("1"), nil), sideOf(files("2"), nil)
 	run := lineAsks([]check{{"", "make test", "test"}}, main.read, head.read)
 	var got []string
-	for _, a := range withProtected(run, []string{"package.json"}, main, head) {
+	for _, a := range withDecisions(run, []string{"package.json"}, main, head) {
 		got = append(got, a.Detail)
 		if a.File == "package.json" && a.Run.Branch != files("2")["package.json"] {
 			t.Errorf("not the whole file: %q", a.Run.Branch)
 		}
 	}
 	want := []string{"Makefile changed on this branch, and main's test run it",
-		"package.json changed on this branch, and main protects it and its checks run it"}
+		"package.json changed on this branch, and it holds decisions and main's checks run it"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
 }
 
-func TestProtectedAsk(t *testing.T) {
+func TestDecisionsAsk(t *testing.T) {
 	t.Parallel()
 	main := []string{"DECISIONS.md", "docs/adr"}
-	if a, ok := protectedAsk(main, []string{"docs/adr", "RULES.md", "DECISIONS.md"}); ok {
+	if a, ok := decisionsAsk(main, []string{"docs/adr", "RULES.md", "DECISIONS.md"}); ok {
 		t.Errorf("an added entry, another order: %+v", a)
 	}
-	a, ok := protectedAsk(main, []string{"docs/adr"})
-	if !ok || !strings.HasPrefix(a.Detail, "protected: `DECISIONS.md` dropped on this branch") {
+	a, ok := decisionsAsk(main, []string{"docs/adr"})
+	if !ok || !strings.HasPrefix(a.Detail, "decisions: `DECISIONS.md` dropped on this branch") {
 		t.Errorf("a dropped entry: %v %+v", ok, a)
 	}
 }
 
 // Boundary: reeve done and reeve approve on a real repo, main's copy of a
-// protected file against the branch's.
-func TestProtectedFile(t *testing.T) {
+// decisions file against the branch's.
+func TestDecisions(t *testing.T) {
 	testenv.Integration(t)
 	brief := filepath.Join(t.TempDir(), "brief")
 	dir := session(t, config.VersionLine()+`providers: [claude]
-protected: [DECISIONS.md]
+decisions: [DECISIONS.md]
 commands: {test: "true", lint: "true"}
 reviewers:
   - {id: a, run: 'cat > "`+brief+`"; echo "[]"'}
@@ -150,7 +150,7 @@ reviewers:
 	}
 
 	done(ExitOK) // the branch leaves it alone
-	if b, _ := os.ReadFile(brief); !strings.Contains(string(b), "## Protected files") {
+	if b, _ := os.ReadFile(brief); !strings.Contains(string(b), "## Decisions") {
 		t.Errorf("the brief doesn't name them:\n%s", b)
 	}
 
@@ -212,9 +212,9 @@ reviewers:
 }
 
 // Boundary: git's ids for what cat-file can't give as a text.
-func TestProtectedEntriesInGit(t *testing.T) {
+func TestDecisionEntriesInGit(t *testing.T) {
 	testenv.Integration(t)
-	dir := session(t, config.VersionLine()+"protected: [docs/adr]\n")
+	dir := session(t, config.VersionLine()+"decisions: [docs/adr]\n")
 	sha := strings.TrimSpace(testenv.Git(t, dir, "rev-parse", "HEAD"))
 	blob := strings.TrimSpace(testenv.Git(t, dir, "rev-parse", "HEAD:work.txt"))
 	testenv.Git(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+sha+",docs/adr/sub")
@@ -222,7 +222,7 @@ func TestProtectedEntriesInGit(t *testing.T) {
 	testenv.Git(t, dir, "commit", "-q", "-m", "entries")
 	main, head := refSide(dir, "main"), refSide(dir, "HEAD")
 	for _, f := range []string{"docs/adr/sub", "docs/adr/a\nb.md"} {
-		if a, ok := protectedFileAsk(f, main, head, "main protects it"); !ok || a.Unsignable == "" {
+		if a, ok := decisionFileAsk(f, main, head, "it holds decisions"); !ok || a.Unsignable == "" {
 			t.Errorf("%q: %v %+v", f, ok, a)
 		}
 	}

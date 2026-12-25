@@ -18,11 +18,13 @@ versions, and each such change is listed here.
   With `approvals: session` it could report a prompt you never saw as
   allowed, and so keep an approval you never gave. A script that runs it
   still isn't seen.
-- Protect files that say what you decided: with `protected:
-  [DECISIONS.md]` on `main`, a branch that edits one waits for your
-  approval of the exact text, and the reviewers report code that goes
-  against one ([docs](docs/config.md#protected-files)). An older reeve
-  calls `protected:` an unknown key, so update it on every machine first.
+- Keep your decisions with the repo: with `decisions: [DECISIONS.md]` on
+  `main`, agents are told to read the file, to ask you before a decision
+  that is hard to undo, and to write down what you decided. A branch that
+  edits the file waits for your approval of the exact text. Code that goes
+  against an entry is an `against-decision` finding, which the agent fixes
+  or you allow ([docs](docs/config.md#decisions)). An older reeve calls
+  `decisions:` an unknown key, so update it on every machine first.
   Without the key, nothing changes.
 - `reeve approve` shows the diff of a changed file it asks about, such as a
   Makefile, not only its name.

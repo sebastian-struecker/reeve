@@ -22,9 +22,11 @@ type store struct {
 		Head      string   `json:"head"`
 		Main      string   `json:"main"`
 		Reviewers []string `json:"reviewers"`
-		Protected []string `json:"protected,omitempty"` // main's protected: then
+		Decisions []string `json:"decisions,omitempty"` // main's decisions: then
 	} `json:"reviewed"`
 	Findings []review.Finding `json:"findings"`
+	// SeenFixed are the ids seenFixed keeps.
+	SeenFixed []string `json:"seen_fixed,omitempty"`
 }
 
 // loadStore returns an empty store when the file is missing.

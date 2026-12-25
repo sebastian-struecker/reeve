@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sebastian-struecker/reeve/internal/config"
 	"github.com/sebastian-struecker/reeve/internal/event"
 	"github.com/sebastian-struecker/reeve/internal/provider"
 	"github.com/sebastian-struecker/reeve/internal/providertest"
@@ -12,7 +13,7 @@ import (
 
 func claudeRules() string {
 	p, _ := provider.Get("claude")
-	return Rules(p)
+	return Rules(p, nil)
 }
 
 func mustProvider(t *testing.T, id string) *provider.Provider {
@@ -28,7 +29,7 @@ func mustProvider(t *testing.T, id string) *provider.Provider {
 // Claude Code's 10,000-character cap on context.
 func TestSessionStartGivesTheRules(t *testing.T) {
 	t.Parallel()
-	c := &call{in: &event.Call{Provider: "claude"}}
+	c := &call{in: &event.Call{Provider: "claude"}, f: &memFacts{cfg: &config.Settings{}}}
 	out := sessionStart(c, nil)
 	if out.res == nil || out.res.Context != claudeRules() {
 		t.Fatalf("got %+v", out.res)
@@ -48,7 +49,7 @@ func TestRulesSayHowToFinish(t *testing.T) {
 	}
 	// Without a provider, the rules name no tool.
 	placeholder := regexp.MustCompile(`\{[a-z_]+\}`)
-	neutral := Rules(nil)
+	neutral := Rules(nil, nil)
 	if placeholder.MatchString(neutral) || strings.Contains(neutral, "Bash") || !strings.Contains(neutral, "up to 10 minutes") ||
 		strings.Contains(neutral, "Blocked by the hooks") {
 		t.Errorf("neutral rules:\n%s", neutral)
@@ -57,7 +58,7 @@ func TestRulesSayHowToFinish(t *testing.T) {
 		t.Errorf("claude rules:\n%s", r)
 	}
 	fake := mustProvider(t, providertest.ID)
-	if r := Rules(fake); placeholder.MatchString(r) || fake.LongCommand == "" || !strings.Contains(r, fake.LongCommand) || strings.Contains(r, "timeout: 600000") {
+	if r := Rules(fake, nil); placeholder.MatchString(r) || fake.LongCommand == "" || !strings.Contains(r, fake.LongCommand) || strings.Contains(r, "timeout: 600000") {
 		t.Errorf("the fake tool's rules use its own words for a long command:\n%s", r)
 	}
 }
@@ -86,7 +87,7 @@ func TestRulesSayHowToLeaveAWorktree(t *testing.T) {
 	if r := claudeRules(); !strings.Contains(r, "Report what it kept, and why.\n- Before this session moves on from a worktree") || !strings.Contains(r, "ExitWorktree tool (`action: keep`)") {
 		t.Errorf("claude rules:\n%s", r)
 	}
-	if r := Rules(nil); strings.Contains(r, "moves on from a worktree") || !strings.Contains(r, "Report what it kept, and why.\n- Work ends") {
+	if r := Rules(nil, nil); strings.Contains(r, "moves on from a worktree") || !strings.Contains(r, "Report what it kept, and why.\n- Work ends") {
 		t.Errorf("neutral rules:\n%s", r)
 	}
 }
@@ -101,5 +102,26 @@ func TestRulesNameOnlyExistingCommands(t *testing.T) {
 		if !known[m[1]] {
 			t.Errorf("rules name `reeve %s`, which doesn't exist yet", m[1])
 		}
+	}
+}
+
+// Only a repo with decisions: gets the rules about them, still within the
+// cap on context.
+func TestDecisionRules(t *testing.T) {
+	t.Parallel()
+	if r := claudeRules(); strings.Contains(r, "decision is deep") {
+		t.Errorf("no decisions:, yet:\n%s", r)
+	}
+	settings := &config.Settings{}
+	settings.Decisions = []string{"DECISIONS.md", "docs/adr"}
+	c := &call{in: &event.Call{Provider: "claude"}, f: &memFacts{cfg: settings}}
+	r := sessionStart(c, nil).res.Context
+	for _, want := range []string{"`DECISIONS.md`, `docs/adr`", "Read them before you plan", "ask the human and stop until they answer", "Add only what they decided", "\n- Work ends with"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("lacks %q:\n%s", want, r)
+		}
+	}
+	if len(r) > 10000 {
+		t.Errorf("%d characters, over Claude Code's cap", len(r))
 	}
 }

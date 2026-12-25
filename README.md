@@ -111,7 +111,7 @@ reeve done: pushed feature/greet-name to origin
 
 A review finding blocks the push until the agent answers it
 (`reeve answer <id> fixed`, or a reason). Deleting a test file `main`
-has, or editing a file it [protects](docs/config.md#protected-files),
+has, or editing the file that holds your [decisions](docs/config.md#decisions),
 needs you: the agent's run prints `Needs you: deleting 1 test file
 to approve.` and waits a few minutes. You run `reeve approve <branch>` in your
 terminal, from the main checkout or any worktree; it runs no check, only shows what

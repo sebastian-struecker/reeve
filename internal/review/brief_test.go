@@ -115,9 +115,13 @@ func TestBriefForADeltaListsEarlierFindingsAndAnswers(t *testing.T) {
 func TestAnswerText(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{"": "not answered yet", "fixed": "fixed", "too slow": "not fixing: too slow"} {
-		if got := answerText(in); got != want {
-			t.Errorf("answerText(%q) = %q, want %q", in, got, want)
+		if got := (Answered{Answer: in}).answerText(); got != want {
+			t.Errorf("Answered{Answer: %q}.answerText() = %q, want %q", in, got, want)
 		}
+	}
+	agreed := Answered{Answer: "it scales", Agreed: true}
+	if got := agreed.answerText(); got != "not fixing: it scales (the human agreed, so this one is settled)" {
+		t.Errorf("agreed: %q", got)
 	}
 }
 
@@ -201,17 +205,17 @@ func TestBriefAsksAboutDependencies(t *testing.T) {
 
 // Only the general lens weighs a change against what the human decided; the
 // breaker reports what it can prove with a test.
-func TestProtectedFiles(t *testing.T) {
+func TestDecisions(t *testing.T) {
 	t.Parallel()
-	b := Brief{Lens: "general", Protected: []string{"DECISIONS.md", "docs/adr"}}
-	if s := b.Text(); !strings.Contains(s, "## Protected files\n\n") || !strings.Contains(s, "`DECISIONS.md`, `docs/adr`") {
+	b := Brief{Lens: "general", Decisions: []string{"DECISIONS.md", "docs/adr"}}
+	if s := b.Text(); !strings.Contains(s, "## Decisions\n\n") || !strings.Contains(s, "`DECISIONS.md`, `docs/adr`") {
 		t.Errorf("general:\n%s", s)
 	}
 	b.Lens = "breaker"
-	if strings.Contains(b.Text(), "Protected files") {
+	if strings.Contains(b.Text(), "Decisions") {
 		t.Error("the breaker gets them")
 	}
-	if strings.Contains(Brief{}.Text(), "Protected files") {
-		t.Error("none protected, still a section")
+	if strings.Contains(Brief{}.Text(), "Decisions") {
+		t.Error("no decisions, still a section")
 	}
 }

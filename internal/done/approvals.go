@@ -21,7 +21,7 @@ func (r *run) recordApprovals() error {
 func unaskedNotes(asks []ask, testDeletes []string) []string {
 	var out []string
 	if len(asks) > 0 {
-		out = append(out, "changes to the checks, the rules or a protected file, not asked (approvals: off): "+textx.Printable(askDetails(asks)))
+		out = append(out, "changes to the checks, the rules or the decisions, not asked (approvals: off): "+textx.Printable(askDetails(asks)))
 	}
 	if n := len(testDeletes); n > 0 {
 		out = append(out, fmt.Sprintf("this branch deletes %s main has, not asked (approvals: off): %s",

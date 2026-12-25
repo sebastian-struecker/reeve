@@ -8,6 +8,9 @@ type Kind struct{ Slug, Means string }
 // OtherKind is a finding that fits none of Kinds.
 const OtherKind = "other"
 
+// AgainstDecision is a finding only a fix or the human clears.
+const AgainstDecision = "against-decision"
+
 // Kinds is the closed list a reviewer picks from, so the same problem gets
 // the same kind on every branch and the kinds can be counted.
 var Kinds = []Kind{
@@ -29,6 +32,7 @@ var Kinds = []Kind{
 	{"convention", "goes against the repo's own conventions"},
 	{"out-of-scope-change", "more than the task asks for"},
 	{"spec-drift", "the change and the task, plan or spec disagree"},
+	{AgainstDecision, "goes against an entry in the repo's decisions files, where the brief names them"},
 	{"behaviour-change", "a chore that changes behaviour"},
 	{"symptom-fix", "a fix for the symptom, not the cause"},
 	{"new-dependency", "a dependency the change doesn't need, or one the repo already has"},

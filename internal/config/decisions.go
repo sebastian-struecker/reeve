@@ -8,9 +8,9 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-// IsProtected: protected: names file, from the repo root, or a folder it is in.
-func (c *Config) IsProtected(file string) bool {
-	for _, p := range c.Protected {
+// IsDecision: decisions: names file, from the repo root, or a folder it is in.
+func (c *Config) IsDecision(file string) bool {
+	for _, p := range c.Decisions {
 		if Names(p, file) {
 			return true
 		}
@@ -18,9 +18,9 @@ func (c *Config) IsProtected(file string) bool {
 	return false
 }
 
-// validateProtected refuses an entry that could never match, such as
-// `/DECISIONS.md` or `docs/`, as it would protect nothing without a word.
-func validateProtected(p string) error {
+// validateDecisions refuses an entry that could never match, such as
+// `/DECISIONS.md` or `docs/`, as reeve would guard nothing without a word.
+func validateDecisions(p string) error {
 	switch {
 	case p == "" || !doublestar.ValidatePattern(p):
 		return fmt.Errorf("%q is not a valid path or glob", p)

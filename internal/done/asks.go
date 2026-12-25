@@ -14,7 +14,7 @@ import (
 // checks (an edit on the branch to a file one of main's command lines runs,
 // as the branch's copy runs, or a line of main's the branch drops or
 // changes; a line new on the branch asks nothing), or an edit to a file
-// main protects.
+// of main's decisions.
 type ask struct {
 	Part   string // in "Needs you": "the change to Makefile"
 	Detail string // what reeve approve shows
@@ -75,14 +75,14 @@ func checkOf(st slots.Step) check {
 	return check{st.Line.Dir, st.Line.Run, st.Name()}
 }
 
-// fileAsks are the edits to what main's checks run and to what it protects.
+// fileAsks are the edits to what main's checks run and to its decisions.
 // It leaves out a line whose folder the branch removed: deleting
 // a service is a change to the product, and its line no longer runs.
 func (r *run) fileAsks() []ask {
 	checks := slices.DeleteFunc(mainChecks(r.settings.Settings), func(c check) bool { return r.gone(c.dir) })
 	main, head := refSide(r.root, gitx.BranchRef(gitx.DefaultBranch)), refSide(r.root, "HEAD")
 	run := lineAsks(checks, main.read, head.read)
-	return withProtected(run, protectedPaths(r.files, r.settings.IsProtected), main, head)
+	return withDecisions(run, decisionPaths(r.files, r.settings.IsDecision), main, head)
 }
 
 // refReader reads committed files at ref, once each.

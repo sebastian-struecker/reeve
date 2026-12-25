@@ -13,7 +13,7 @@ type Brief struct {
 	Delta              bool // Diff is the change since the last review
 	Earlier            []Answered
 	Dependencies       []string // the dependency files the change edits
-	Protected          []string // main's protected: paths, folders and globs
+	Decisions          []string // main's decisions: paths, folders and globs
 }
 
 // Answered holds the builder's answer: "fixed", a reason for not fixing it, or
@@ -21,6 +21,7 @@ type Brief struct {
 type Answered struct {
 	Finding
 	Answer string
+	Agreed bool // the human approved the reason for not fixing it
 }
 
 const generalLens = `Review this change as a careful senior engineer. Look for bugs, missing error handling, security problems, missing or weak tests, unclear code, and anything that goes against the repo's own conventions (read its CLAUDE.md or AGENTS.md if there is one).
@@ -53,7 +54,7 @@ func (b Brief) Text() string {
 	b.intro(&s)
 	b.earlier(&s)
 	b.dependencies(&s)
-	b.protected(&s)
+	b.decisions(&s)
 	b.diff(&s)
 	s.WriteString("\n" + outputRules + "\n")
 	return s.String()
@@ -92,7 +93,7 @@ func (b Brief) earlier(s *strings.Builder) {
 	}
 	s.WriteString("## Earlier findings and the builder's answers\n\n")
 	for _, a := range b.Earlier {
-		fmt.Fprintf(s, "- %s %s %s: %s\n", a.ID, place(a.Finding), a.Title, answerText(a.Answer))
+		fmt.Fprintf(s, "- %s %s %s: %s\n", a.ID, place(a.Finding), a.Title, a.answerText())
 	}
 	s.WriteString("\nDon't repeat these. Report one again only if a \"fixed\" answer isn't true in the code, or a reason for not fixing doesn't hold: say why, and add \"again\": \"<its id>\" to that finding.\n\n")
 }
@@ -104,14 +105,16 @@ func place(f Finding) string {
 	return f.File
 }
 
-func answerText(answer string) string {
-	switch answer {
-	case "":
+func (a Answered) answerText() string {
+	switch {
+	case a.Answer == "":
 		return "not answered yet"
-	case "fixed":
+	case a.Answer == "fixed":
 		return "fixed"
+	case a.Agreed:
+		return "not fixing: " + a.Answer + " (the human agreed, so this one is settled)"
 	}
-	return "not fixing: " + answer
+	return "not fixing: " + a.Answer
 }
 
 // dependencies asks the general lens about each new dependency; the audit
@@ -125,13 +128,13 @@ func (b Brief) dependencies(s *strings.Builder) {
 	fmt.Fprintf(s, "## Dependency files\n\nThis change edits %s. Check each dependency it adds, and report one (new-dependency) only when the change doesn't need it, or the repo already has something that does the same job; say which. A dependency the change needs is no finding, nor is a changed version.\n\n", strings.Join(b.Dependencies, ", "))
 }
 
-// protected asks the general lens to hold the change against what the human
+// decisions asks the general lens to hold the change against what the human
 // decided for the repo; reeve itself asks them about an edit to the files.
-func (b Brief) protected(s *strings.Builder) {
-	if len(b.Protected) == 0 || b.Lens == "breaker" {
+func (b Brief) decisions(s *strings.Builder) {
+	if len(b.Decisions) == 0 || b.Lens == "breaker" {
 		return
 	}
-	fmt.Fprintf(s, "## Protected files\n\nThe human decides what these say: `%s` (paths, folders or globs from the repo root). Read those that exist, and report code in this change that goes against one as spec-drift, naming the entry. An edit to one of them is no finding by itself: the human approves it.\n\n", strings.Join(b.Protected, "`, `"))
+	fmt.Fprintf(s, "## Decisions\n\nThe human decided what these files say: `%s` (paths, folders or globs from the repo root). Read those that exist, and report any code in this change that goes against an entry as against-decision, naming the entry. An edit to one of the files is no finding by itself: the human approves it.\n\n", strings.Join(b.Decisions, "`, `"))
 }
 
 func (b Brief) diff(s *strings.Builder) {

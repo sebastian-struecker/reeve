@@ -202,18 +202,21 @@ func holdPassLine(lines []string, pending bool) (now, held []string) {
 // marks the change as reviewed.
 func (r *run) saveFindings(st *store, answers map[string]string, found []review.Finding, reviewed bool, readable map[string]bool) error {
 	cleared := mergeFindings(st, answers, found, readable)
+	st.SeenFixed = r.seenFixed(st, answers, cleared, reviewed)
 	if reviewed {
 		st.Reviewed.Head, st.Reviewed.Main = r.headSHA, r.mainSHA
-		st.Reviewed.Reviewers, st.Reviewed.Protected = r.reviewerKeys(), r.settings.Protected
+		st.Reviewed.Reviewers, st.Reviewed.Decisions = r.reviewerKeys(), r.settings.Decisions
 	}
 	if err := state.WriteJSON(r.work.Review(r.branch), st); err != nil {
 		return err
 	}
-	answers, err := clearAnswers(r.work, r.branch, cleared)
+	now, err := clearAnswers(r.work, r.branch, cleared)
 	if err != nil {
 		return err
 	}
-	r.findings, r.answers = st.Findings, answers
+	r.holdLateFixes(st, answers, now)
+	r.findings, r.answers = st.Findings, now
+	r.askContradictions()
 	return nil
 }
 

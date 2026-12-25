@@ -11,7 +11,7 @@ import (
 // the last review plus the earlier findings and answers. A nil brief comes
 // with the reason there is nothing to review.
 func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, string, error) {
-	facts, base, err := r.reviewFacts(st)
+	facts, base, err := r.reviewFacts(st, answers)
 	if err != nil {
 		return nil, "", err
 	}
@@ -37,7 +37,7 @@ func (r *run) reviewBrief(st *store, answers map[string]string) (*review.Brief, 
 	if kind == briefFull && why == "" {
 		return b, "", nil // a first review: nothing earlier
 	}
-	b.Earlier = earlier(st, answers)
+	b.Earlier = r.earlier(st, answers)
 	if kind == briefFull {
 		r.notes = append(r.notes, "full review: "+why)
 		return b, "", nil
@@ -57,22 +57,24 @@ type reviewFacts struct {
 	reviewed         bool // there was a review
 	carried          bool // what it covered could be put onto today's main
 	sameReviewers    bool
-	protectedChanged bool // the protected files changed since, on main or here
+	decisionsChanged bool // the decisions changed since, on main or here
+	unseenFix        bool // no review saw a contradiction's "fixed" yet
 }
 
 // reviewFacts also gives the state last reviewed, on today's main, when it
 // could be carried.
-func (r *run) reviewFacts(st *store) (reviewFacts, string, error) {
+func (r *run) reviewFacts(st *store, answers map[string]string) (reviewFacts, string, error) {
 	base, carried := r.reviewedOnMain(st)
 	f := reviewFacts{
-		changed: len(r.files) > 0, reviewed: st.Reviewed.Head != "", carried: carried,
+		unseenFix: r.unseenFix(st, answers),
+		changed:   len(r.files) > 0, reviewed: st.Reviewed.Head != "", carried: carried,
 		sameReviewers: strings.Join(st.Reviewed.Reviewers, "\n") == strings.Join(r.reviewerKeys(), "\n"),
 	}
 	if !carried {
 		return f, "", nil
 	}
 	var err error
-	f.protectedChanged, err = r.protectedChanged(st, base)
+	f.decisionsChanged, err = r.decisionsChanged(st, base)
 	return f, base, err
 }
 
@@ -96,8 +98,10 @@ func briefPlan(f reviewFacts) (briefKind, string) {
 		return briefFull, "the last reviewed state couldn't be carried onto the new main"
 	case !f.sameReviewers:
 		return briefFull, "the reviewers changed since the last review"
-	case f.protectedChanged:
-		return briefFull, "the protected files changed since the last review"
+	case f.decisionsChanged:
+		return briefFull, "the decisions changed since the last review"
+	case f.unseenFix:
+		return briefFull, "code that went against a decision was answered fixed since the last review"
 	}
 	return briefDelta, ""
 }
@@ -120,10 +124,10 @@ func (r *run) reviewedOnMain(st *store) (string, bool) {
 	return tree, err == nil && tree != ""
 }
 
-func earlier(st *store, answers map[string]string) []review.Answered {
+func (r *run) earlier(st *store, answers map[string]string) []review.Answered {
 	var out []review.Answered
 	for _, f := range st.Findings {
-		out = append(out, review.Answered{Finding: f, Answer: answers[f.ID]})
+		out = append(out, review.Answered{Finding: f, Answer: answers[f.ID], Agreed: r.agreed(f, answers[f.ID])})
 	}
 	return out
 }

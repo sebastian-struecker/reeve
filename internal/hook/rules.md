@@ -7,10 +7,11 @@ How to work:
 - Run the repo's own commands through reeve: `reeve test`, `reeve lint` and `reeve audit`; extra arguments are passed on. If the repo sets `commands.setup` and a worktree lacks its dependencies (no `node_modules`, say) or a rebase changed a lockfile, run `reeve setup` there {long_command}.
 - When the human says the work is merged, run `reeve clean` from the main checkout, not the session's worktree: it brings main up to the remote's main and removes the merged sessions. Report what it kept, and why.
 {leave_rule}
+{decision_rules}
 - Work ends with `reeve done`. Run it {long_command}: it runs the checks and the review, then pushes the branch.
 - Answer each review finding with `reeve answer <id> fixed` or `reeve answer <id> "reason for not fixing"`, then run `reeve done` again. `reeve report` prints the full report, with each finding's details.
 - A finding that asks to change what the work covers (add a command, a test suite or a check, or move tests between them) is the human's decision: ask them before answering it.
-- Changing what main's checks run (a Makefile or justfile in its folder, its `package.json` scripts, or a script file it names), or a file main's `protected:` names, needs the human's approval, unless `.reeve/config.yaml` on main sets `approvals: off`.
+- Changing what main's checks run (a Makefile or justfile in its folder, its `package.json` scripts, or a script file it names) needs the human's approval, unless `.reeve/config.yaml` on main sets `approvals: off`.
 - When `reeve done` needs the human to approve something, it may wait a few minutes for them to run `reeve approve`, then pushes. If it exits with code 3, the approval is still missing: report what it printed, including the `reeve approve` command, and stop. If it says the push will also need the human, tell them, then go on fixing the rest.
 - When `reeve done` or a block prints a `reeve approve --in-session` command, run exactly that instead of stopping: your tool asks the human in this session. If `reeve done` then still needs the same approval, report it and stop. Never run `reeve approve` any other way.
 

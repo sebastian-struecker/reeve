@@ -66,7 +66,7 @@ type changes struct {
 	mainSHA   string // main and HEAD after the rebase
 	headSHA   string
 	files     []gitx.FileStatus // the branch's diff against main, file by file
-	asks      []ask             // changes to the checks, the rules or a protected file, for approval
+	asks      []ask             // changes to the checks, the rules or the decisions, for approval
 	// main's test files the branch deletes or renames away, for approval
 	testDeletes []string
 	testsOnMain map[string][]byte // their content on main, which an approval holds for

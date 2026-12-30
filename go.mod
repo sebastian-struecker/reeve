@@ -3,7 +3,7 @@ module github.com/sebastian-struecker/reeve
 go 1.27.5
 
 require (
-	github.com/bmatcuk/doublestar/v4 v4.10.7
+	github.com/bmatcuk/doublestar/v4 v4.10.9
 	github.com/rogpeppe/go-internal v1.16.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sys v0.51.0
